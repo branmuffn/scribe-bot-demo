@@ -12,7 +12,7 @@
   {# E2 (Brian, 2026-11-23): one row on top: back, then Summarize (talks without AI notes) and ⋯ on the right #}
   <div class="cv-bar">
     {# D-SP-4 (Brian, 2026-11-26: 4A): the same text back link as every other page #}
-    <a class="back-link cv-back" href="/conversations">‹ Talks</a>
+    <a class="back-link cv-back" href="/conversations">{{ m.icon_go(1) }}Talks</a>
     <span class="grow"></span>
     {% if not c.summary and preview and not rerun_pending and not c.deleted_at %}{{ m.spend_button("/conversations/" ~ c.id ~ "/rerun/confirm", "Summarize", "rerun-confirm", "btn btn-primary cv-sum", "sparkle") }}{% endif %}
     {% if rerun_pending %}<span class="badge badge-outline">{{ m.icon("clock") }}AI notes on the way</span>{% endif %}
@@ -59,9 +59,9 @@
         <option value="{{ k }}" {{ 'selected' if c.type == k }}>{{ label }}</option>{% endfor %}</select></form>
     {# M4 tags (Brian picked A): yours are solid, the AI's picks are dotted (✓ keeps one) #}
     {% for t in tags %}<span class="tag-chip{{ ' by-ai' if t.by_ai }}" title="{{ 'Suggested by the AI' if t.by_ai else 'Your tag' }}"><a href="/conversations?tag={{ t.id }}">#{{ t.name }}</a>
-      {% if t.by_ai %}<form method="post" action="/conversations/{{ c.id }}/tags/{{ t.id }}/keep"><button aria-label="Keep tag {{ t.name }}">✓</button></form>{% endif %}
-      <form method="post" action="/conversations/{{ c.id }}/tags/{{ t.id }}/remove"><button aria-label="Remove tag {{ t.name }}">✕</button></form></span>{% endfor %}
-    <details class="tag-add"><summary class="tag-chip tag-plus">＋ Tag</summary>
+      {% if t.by_ai %}<form method="post" action="/conversations/{{ c.id }}/tags/{{ t.id }}/keep"><button aria-label="Keep tag {{ t.name }}">{{ m.icon("check") }}</button></form>{% endif %}
+      <form method="post" action="/conversations/{{ c.id }}/tags/{{ t.id }}/remove"><button aria-label="Remove tag {{ t.name }}">{{ m.icon("x") }}</button></form></span>{% endfor %}
+    <details class="tag-add"><summary class="tag-chip tag-plus">{{ m.icon("plus") }} Tag</summary>
       <form method="post" action="/conversations/{{ c.id }}/tags" class="row tag-form" novalidate><input name="name" data-tag-input placeholder="Tag name" aria-label="Tag name" autocomplete="off" maxlength="40" class="grow"><button class="btn btn-sm btn-primary">Add</button></form>
       <datalist id="tag-list">{% for n in tag_names %}<option value="{{ n }}">{% endfor %}</datalist></details>
   </div>
@@ -72,44 +72,54 @@
   <div class="sp-line">
   <button type="button" class="talk sp-bar" data-sp-open aria-haspopup="dialog" aria-label="Who talked how much: {% for s in speakers %}{{ s.name }} {{ (s.share * 100)|round|int }}%{{ ', ' if not loop.last }}{% endfor %}. Tap for details.">
     {#- B5: tap a color to open that speaker; B12: the ones still to name are striped and marked "?" -#}
-    {%- for s in speakers %}<span class="sp-seg{{ ' sp-seg-open' if not s.person_id and not s.unknown }}" data-sp-id="{{ s.id }}" style="flex-grow:{{ [s.share, 0.004]|max }}{% if s.color %};background-color:{{ s.color }}{% endif %}"><i class="sp-lab">{% if not s.person_id and not s.unknown %}? {% endif %}{{ s.name|first_name if s.person_id else s.name }} {{ (s.share * 100)|round|int }}%</i></span>{% endfor -%}
+    {%- for s in speakers %}<span class="sp-seg{{ ' sp-seg-open' if not s.person_id and not s.unknown }}{{ ' sp-seg-idk' if not s.person_id and s.unknown }}" data-sp-id="{{ s.id }}" style="flex-grow:{{ [s.share, 0.004]|max }}{% if s.color %};--sc:{{ s.color }}{% endif %}"><i class="sp-lab">{% if not s.person_id and not s.unknown %}? {% endif %}{{ s.name|first_name if s.person_id else s.name }} {{ (s.share * 100)|round|int }}%</i></span>{% endfor -%}
   </button>
   {% if n_open %}<button type="button" class="sp-todo" data-sp-open data-sp-first-open title="Opens the first one still to name">{{ n_open }} to name</button>{% endif %}
   </div>
   <div class="sp-sheet" id="sp-sheet" hidden role="dialog" aria-label="Speakers">
     <div class="sp-sheet-back" data-sp-close></div>
     <div class="sp-sheet-body"><div class="fx-grab" aria-hidden="true"></div>
-      <div class="fx-head"><b>Speakers</b><button type="button" class="pp-x" data-sp-close aria-label="Close">✕</button></div>
+      <div class="fx-head"><b>Speakers</b><button type="button" class="pp-x" data-sp-close aria-label="Close">{{ m.icon("x") }}</button></div>
   <div class="legend speakers show-all" id="speakers">
+    {# Brian, 2026-11-26: "Don't know the rest" sits at the top, where it's quick to reach (it was under the list) #}
+    {% if n_open >= 2 %}<form {{ m.hx("/conversations/" ~ c.id ~ "/speakers-unknown", "conv") }} class="sp-idk-all"><button class="chip" title="For big groups: stop asking about the {{ n_open }} speakers not named yet. You can still name any of them later.">Don't know the rest ({{ n_open }})</button></form>{% endif %}
     {% for s in speakers %}
     {# a dotted name = not named yet; tap a row to name, play, recolor or say "This isn't X" #}
+    {# Brian, 2026-11-26: each row says where it stands (To name · Don't know · named), and a speaker still to name has
+       a one-tap Don't know beside it, without opening "Who is it?" #}
+    {% set todo = not s.person_id and not s.unknown %}
+    <div class="sp-row-wrap{{ ' sp-todo-row' if todo }}">
+    {% if todo %}<form {{ m.hx("/speakers/" ~ s.id ~ "/unknown", "conv") }} class="sp-quick-idk"><button class="chip" title="Stop asking about this voice; you can still name them later">Don't know</button></form>{% endif %}
     <details data-sp-id="{{ s.id }}" class="speaker-chip{{ ' sp-unnamed' if not s.person_id and not s.unknown }}{{ ' sp-idk' if not s.person_id and s.unknown }}">
-      <summary><i aria-hidden="true"{% if s.color %} style="background:{{ s.color }}"{% endif %}></i><span class="sp-who"><span class="speaker-name">{{ s.name }}</span>{% if not s.person_id and s.unknown %}<span class="sp-idk-q" title="Don't know">?</span>{% endif %}
-        <small>{{ (s.share * 100)|round|int }}% · {{ s.seconds|duration }}{% if s.turns %} · {{ s.turns }} turn{{ 's' if s.turns != 1 }}{% endif %}{% if not s.person_id and not s.unknown %} · tap to name{% endif %}</small></span>
-        {% if s.seconds < short_speaker_s and speakers|length > 1 %}<span class="badge badge-outline">Merge?</span>{% endif %}{% if not s.person_id %}<span class="sr-only"> (not named yet)</span>{% endif %}<span class="sp-chev" aria-hidden="true"></span></summary>
+      <summary><i aria-hidden="true"{% if s.color %} style="--sc:{{ s.color }}"{% endif %}></i><span class="sp-who"><span class="speaker-name">{{ s.name }}</span>{% if todo %}<span class="sp-state sp-state-todo">To name</span>{% elif not s.person_id %}<span class="sp-state sp-state-idk">Don't know</span>{% endif %}
+        <small>{{ (s.share * 100)|round|int }}% · {{ s.seconds|duration }}{% if s.turns %} · {{ s.turns }} turn{{ 's' if s.turns != 1 }}{% endif %}</small></span>
+        {% if s.maybe_part %}<span class="badge badge-outline">Merge?</span>{% endif %}{% if not s.person_id %}<span class="sr-only"> (not named yet)</span>{% endif %}<span class="sp-chev" aria-hidden="true"></span></summary>
       <div class="chip-panel">
-        {% if s.seconds < short_speaker_s and speakers|length > 1 %}<form method="post" action="/speakers/{{ s.id }}/fold" class="picker-form">
+        {% if s.maybe_part %}<form method="post" action="/speakers/{{ s.id }}/fold" class="picker-form">
           <p class="meta">Only {{ s.seconds|duration }} of talking: probably part of someone else. Move these lines to:</p>
           <select name="into" aria-label="Whose lines these are">{% for o in speakers if o.id != s.id %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
           <button class="btn">Move lines</button></form>{% endif %}
         <form {{ m.hx("/speakers/" ~ s.id ~ "/name", "conv") }} class="picker-form sp-pick">
           <label class="sr-only" for="sp-{{ s.id }}">Person</label>
           <select id="sp-{{ s.id }}" name="person_id" data-autosave><option value="">Who is it?</option>
-            {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if p.id == s.person_id }}>{{ (p.name|me_label) if p.id == 1 else p.name }}</option>{% endfor %}<option value="__new">＋ Someone new…</option>
-            {% if s.person_id %}<option value="__not">✕ Not {{ s.name }}</option>{% elif not s.unknown %}<option value="__idk">Don't know (stop asking)</option>{% if n_open >= 2 %}<option value="__idk_rest">Don't know this one or the other {{ n_open - 1 }}</option>{% endif %}{% endif %}</select>{% if s.clip_path is file_there %}{{ m.voice("/audio/speaker/" ~ s.id) }}{% endif %}
+            {# Brian, 2026-11-26: Don't know comes first (it was at the very bottom, under everyone) #}
+            {% if not s.person_id and not s.unknown %}<option value="__idk">Don't know (stop asking)</option>{% if n_open >= 2 %}<option value="__idk_rest">Don't know this one or the other {{ n_open - 1 }}</option>{% endif %}{% endif %}
+            {% for p in people %}<option value="{{ p.id }}" {{ 'selected' if p.id == s.person_id }}>{{ (p.name|me_label) if p.id == 1 else p.name }}</option>{% endfor %}<option value="__new">＋ Someone new</option>
+            {% if s.person_id %}<option value="__not">✕ Not {{ s.name }}</option>{% endif %}</select>{% if s.clip_path is file_there %}{{ m.voice("/audio/speaker/" ~ s.id) }}{% endif %}
           <input type="hidden" name="special" value="">
           <input name="new_name" placeholder="New person's name" aria-label="New person's name" class="grow qp-new" hidden data-enter-submits>
         </form>
         <form {{ m.hx("/speakers/" ~ s.id ~ "/color", "conv") }} class="swatches" aria-label="Color in this talk">
           <span class="meta">Color</span>{% for hex, l in person_colors.items() %}<button name="color" value="{{ hex }}" class="swatch{{ ' on' if s.color == hex }}" style="background:{{ hex }}" aria-label="{{ l }}" title="{{ l }}"></button>{% endfor %}
-          <button name="color" value="" class="btn btn-ghost" title="Back to the automatic color">Auto</button></form>
+          {# T08 A1 (Brian picked 2026-12-08): "Auto" is a small round reset button at the end of the row, so the row fits on one line #}
+          <button name="color" value="" class="icon-btn sw-auto{{ ' on' if not s.color }}" title="Back to the automatic color" aria-label="Automatic color">{{ m.icon("undo") }}</button></form>
         {# B3 (Brian, 2026-11-25): the two person links on one compact row (they took two full lines) #}
-        {% if s.person_id %}<div class="sp-links"><a class="chip" href="/people/{{ s.person_id }}">{{ 'Your' if s.person_id == 1 else s.name|first_name ~ "'s" }} page ›</a>
+        {% if s.person_id %}<div class="sp-links"><a class="chip" href="/people/{{ s.person_id }}">{{ 'Your' if s.person_id == 1 else s.name|first_name ~ "'s" }} page {{ m.icon_go() }}</a>
         <form {{ m.hx("/speakers/" ~ s.id ~ "/unassign", "conv") }}><button class="chip chip-quiet">Not {{ 'me' if s.person_id == 1 else s.name|first_name }}</button></form></div>{% endif %}
       </div>
     </details>
+    </div>
     {% endfor %}
-    {% if n_open >= 2 %}<form {{ m.hx("/conversations/" ~ c.id ~ "/speakers-unknown", "conv") }} class="sp-idk-all"><button class="chip" title="For big groups: stop asking about the {{ n_open }} speakers not named yet. You can still name any of them later.">Don't know the rest</button></form>{% endif %}
     <p class="meta sp-help">Naming a speaker relabels all their lines and teaches Scribe Bot their voice for next time.</p>
   </div>
     </div></div>
@@ -144,7 +154,7 @@
 {% set all_tasks = mine + theirs %}
 <section class="card glance" id="glance" aria-label="At a glance">
   {# Brian, 2026-11-20: Show everything was a long scroll away; it's at the top too, and the choice is remembered #}
-  <div class="glance-top"><h3>In one line</h3><button type="button" class="btn btn-sm" data-glance-open data-remember>Show everything ›</button></div>
+  <div class="glance-top"><h3>In one line</h3><button type="button" class="btn btn-sm" data-glance-open data-remember>Show everything {{ m.icon_go() }}</button></div>
   <p class="glance-line">{{ (c.summary.split('. ')[0] ~ ('.' if '. ' in c.summary else ''))|truncate(240) }}</p>
   {% if decisions %}<h3>Decisions · {{ decisions|length }}</h3>
   <ul>{% for d in decisions[:3] %}<li><a class="plain" href="#sec-decisions" data-glance-open>{{ d.text }}</a></li>{% endfor %}{% if decisions|length > 3 %}<li class="meta">+{{ decisions|length - 3 }} more</li>{% endif %}</ul>{% endif %}
@@ -152,15 +162,15 @@
   <ul>{% for t in all_tasks[:4] %}<li{% if t.status == 'done' %} class="done"{% endif %}><b>{% if t.owner_person_id == 1 %}You{% else %}<a href="/people/{{ t.owner_person_id }}">{{ t.owner_name }}</a>{% endif %}</b>: <a class="plain" href="#{{ 'sec-mine' if t.owner_person_id == 1 else 'sec-theirs' }}" data-glance-open>{{ t.short_title or t.title }}</a>{% if t.due %} <span class="meta">· {{ t.due|local_date }}</span>{% endif %}</li>{% endfor %}
     {% if all_tasks|length > 4 %}<li class="meta">+{{ all_tasks|length - 4 }} more</li>{% endif %}</ul>{% endif %}
   {% if speakers|length > 1 %}<h3>Who talked</h3>
-  <div class="talk">{% for s in speakers %}<span style="width:{{ (s.share * 100)|round(1) }}%{% if s.color %};background:{{ s.color }}{% endif %}"></span>{% endfor %}</div>
-  <div class="meta glance-who">{% for s in speakers %}<span><i style="background:{{ s.color }}"></i>{% if s.person_id %}<a href="/people/{{ s.person_id }}">{{ s.name }}</a>{% else %}<a href="#speakers" data-glance-open>{{ s.name }}</a>{% endif %} {{ (s.share * 100)|round|int }}%</span>{% endfor %}</div>{% endif %}
+  <div class="talk">{% for s in speakers %}<span style="width:{{ (s.share * 100)|round(1) }}%{% if s.color %};--sc:{{ s.color }}{% endif %}"></span>{% endfor %}</div>
+  <div class="meta glance-who">{% for s in speakers %}<span><i style="--sc:{{ s.color }}"></i>{% if s.person_id %}<a href="/people/{{ s.person_id }}">{{ s.name }}</a>{% else %}<a href="#speakers" data-glance-open>{{ s.name }}</a>{% endif %} {{ (s.share * 100)|round|int }}%</span>{% endfor %}</div>{% endif %}
   {% if mentioned %}<h3>Mentioned</h3><p class="meta">{% for n in mentioned %}{% set pid = facts[n][0].person_id %}{% if pid %}<a href="/people/{{ pid }}">{{ n }}</a>{% else %}<a href="/people#mentioned">{{ n }}</a>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
   <div class="row glance-actions"><button type="button" class="btn btn-primary" data-glance-open data-remember>Show everything</button>
     <a class="btn btn-ghost" href="#transcript" data-glance-open data-open-tx>Transcript</a></div>
 </section>
 {% endif %}
 <div class="conv-full">
-{% if has_glance %}<button type="button" class="btn btn-ghost btn-sm glance-back" data-glance-back>‹ At a glance</button>{% endif %}
+{% if has_glance %}<button type="button" class="btn btn-ghost btn-sm glance-back" data-glance-back>{{ m.icon_go(1) }}At a glance</button>{% endif %}
 <nav class="check-strip" id="check-strip" aria-label="What to check">
   <span class="check-label">What to check</span>
   {# Brian, 2026-11-23 (less low-value space): only counts above zero #}
@@ -172,13 +182,13 @@
 </nav>
 
 {% set learning = c.type == 'learning' %}{# Learning: key ideas only, no tasks or decisions (Brian 2026-10-21) #}
-{{ m.jump_bar(([("sec-plain", "About")] if bare else [("sec-summary", "Summary")] + ([] if learning else [("sec-mine", "You owe"), ("sec-theirs", "They owe you"), ("sec-decisions", "Decisions")])
-              + ([] if learning and not n_facts else [("sec-facts", "People notes")])) + ([("sec-speaking", "Your speaking")] if speaking else [])
+{{ m.jump_bar(([("sec-plain", "About")] if bare else [("sec-summary", "Summary")] + ([] if learning else ([("sec-mine", "You owe")] if mine else []) + ([("sec-theirs", "They owe you")] if theirs else []) + ([("sec-decisions", "Decisions")] if decisions else []))
+              + ([("sec-facts", "People notes")] if n_facts else [])) + ([("sec-speaking", "Your speaking")] if speaking else [])
               + [("processing", "How it was processed"), ("transcript", "Transcript")]) }}
 <div class="conv-grid">
 <div class="conv-items">
-{% if processing and not processing.done %}{# still processing: the live card, refreshed every 15 s #}
-<div id="conv-progress" hx-get="{{ request.url.path }}" hx-trigger="every 15s" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
+{% if processing and not processing.done %}{# still processing: the live card, refreshed every 5 s (S1) #}
+<div id="conv-progress" hx-get="{{ request.url.path }}" hx-trigger="every 5s" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
   <section class="section"><div class="card">{{ m.progress_item(processing, here=True) }}</div></section></div>
 {% endif %}
 {% if bare %}{# no AI notes: one short card instead of empty headings (Brian, 2026-11-21) #}
@@ -187,7 +197,7 @@
     <p class="plain-kicker">Transcript only</p>
     {% if topics %}<p class="plain-topics"><span class="meta">Talked about most</span><br>{{ topics }}</p>{% endif %}
     {% if opening %}<p class="inbox-preview">“{{ opening }}”</p>{% endif %}
-    <div class="chips-row"><a class="chip" href="#transcript" data-jump>Read the transcript ›</a></div>{# Summarize is at the top (E2) #}
+    <div class="chips-row"><a class="chip" href="#transcript" data-jump>Read the transcript {{ m.icon_go() }}</a></div>{# Summarize is at the top (E2) #}
     {{ m.confirm_slot("plain-confirm") }}
   </div>
 </section>
@@ -196,17 +206,19 @@
   {# Q4-A (Brian, 2026-11-21): Short | Detailed are tabs in the heading line; the notes card stays full width #}
   <div class="section-head sum-head"><h2>Summary</h2>
     {% if c.summary and not c.private %}<nav class="notes-tabs" aria-label="Notes length">
-      <button type="button" class="{{ 'on' if notes_view == 'short' }}" data-notes="short">Short</button>
-      <button type="button" class="{{ 'on' if notes_view == 'detailed' }}" data-notes="detailed">Detailed</button></nav>{% endif %}</div>
+      <button type="button" class="{{ 'on' if notes_view == 'short' }}" data-notes="short" aria-pressed="{{ 'true' if notes_view == 'short' else 'false' }}">Short</button>
+      <button type="button" class="{{ 'on' if notes_view == 'detailed' }}" data-notes="detailed" aria-pressed="{{ 'true' if notes_view == 'detailed' else 'false' }}">Detailed</button></nav>{% endif %}</div>
   <div class="card" {{ 'data-hold-copy' if c.summary }}>
     {% if c.summary %}
     {% if not c.private %}
     <div class="notes-detailed" {{ 'hidden' if notes_view != 'detailed' }}>
-      {% if c.detailed %}<div class="detail-notes">{{ c.detailed|detail_html }}</div>
+      <div id="detail-body">{% if c.detailed %}<div class="detail-notes">{{ c.detailed|detail_html }}</div>
         <p class="meta">Made {{ c.detailed_at|local_datetime }}. {{ m.spend_button("/conversations/" ~ c.id ~ "/detail/confirm", "Make them again", "detail-confirm", "linkish") }}</p>
-      {% elif detail_pending %}<p class="meta">{{ m.icon("clock") }} Making detailed notes… about a minute. Refresh to see them.</p>
+      {% elif detail_pending %}{# P5-03 (2026-11-26): no manual refresh: this checks every 10 s and the notes appear by themselves #}
+      <div id="detail-wait" hx-get="{{ request.url.path }}" hx-trigger="every 10s" hx-select="#detail-body" hx-target="#detail-body" hx-swap="outerHTML" hx-disinherit="*">
+        <p class="meta"><span class="busy">Making detailed notes</span> (about a minute). They appear here when ready.</p></div>
       {% else %}<p class="meta">A longer version by topic: what was said, the reasons, numbers and open questions.</p>
-        {{ m.spend_button("/conversations/" ~ c.id ~ "/detail/confirm", "Make detailed notes", "detail-confirm", "btn btn-primary btn-sm", "cloud") }}{% endif %}
+        {{ m.spend_button("/conversations/" ~ c.id ~ "/detail/confirm", "Make detailed notes", "detail-confirm", "btn btn-primary btn-sm", "cloud") }}{% endif %}</div>
       {{ m.confirm_slot("detail-confirm") }}
     </div>{% endif %}
     <div class="summary notes-short" {{ 'hidden' if notes_view == 'detailed' and not c.private }}>
@@ -236,35 +248,39 @@ Decisions:
   </div>
 </section>
 
+{# P2.5 (2026-11-26, Brian's "lots of info, never cluttered"): an empty section no longer shows a box that only says
+   "None found"; the empty ones are named on one quiet line instead, so you still know nothing was found. #}
 {% if not learning %}<div id="sec-owe">
-<section class="section" id="sec-mine">
+{% if mine %}<section class="section" id="sec-mine">
   {{ m.section("You owe", mine|length, help="Things you agreed to do. Tap Done when finished, or Change person if it's someone else's.") }}
-  <div class="card" data-limit="5">{% for t in mine %}{{ m.task_row(t, people, tgt="sec-owe", oob="check-strip") }}{% else %}{{ m.none_found() }}{% endfor %}</div>
-</section>
+  <div class="card" data-limit="5">{% for t in mine %}{{ m.task_row(t, people, tgt="sec-owe", oob="check-strip", keep_done=True) }}{% endfor %}</div>
+</section>{% endif %}
 
-<section class="section" id="sec-theirs">
+{% if theirs %}<section class="section" id="sec-theirs">
   {{ m.section("They owe you", theirs|length, help="Things other people agreed to do for you.") }}
-  <div class="card" data-limit="5">{% for t in theirs %}{{ m.task_row(t, people, show_owner=True, tgt="sec-owe", oob="check-strip") }}{% else %}{{ m.none_found() }}{% endfor %}</div>
-</section>
+  <div class="card" data-limit="5">{% for t in theirs %}{{ m.task_row(t, people, show_owner=True, tgt="sec-owe", oob="check-strip", keep_done=True) }}{% endfor %}</div>
+</section>{% endif %}
 </div>
 
-<section class="section" id="sec-decisions">
+{% if decisions %}<section class="section" id="sec-decisions">
   {{ m.section("Decisions", decisions|length, help="What was settled.") }}
   <div class="card" data-limit="5">
-    {% for d in decisions %}{{ m.decision_row(d, tgt="sec-decisions") }}{% else %}{{ m.none_found() }}{% endfor %}
+    {% for d in decisions %}{{ m.decision_row(d, tgt="sec-decisions") }}{% endfor %}
   </div>
-</section>
+</section>{% endif %}
 {% endif %}
+{{ m.none_line(([] if learning else [("You owe", mine), ("They owe you", theirs), ("Decisions", decisions)]) + ([] if learning else [("People notes", n_facts)])) }}
 
-{# B15 (Brian, 2026-11-25): a Learning talk with no people notes skips the empty section (and its jump link) #}
-{% if not (learning and not n_facts) %}<details class="section transcript" id="sec-facts" data-remember="conv-facts">
+{# B15 (Brian, 2026-11-25): a Learning talk with no people notes skips the empty section (and its jump link); P2.5: every
+   talk does, and a non-Learning talk names it on the "Nothing found" line above #}
+{% if n_facts %}<details class="section transcript" id="sec-facts" data-remember="conv-facts">
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>People notes</h2><span class="count meta">{{ n_facts }}</span></summary>
   <p class="section-help">Saved to each person's page.</p>
   <div class="card">
     {% for who, rows in facts.items() %}
     <h3 class="group-label">{% if rows[0].person_id %}<a class="person-link" href="/people/{{ rows[0].person_id }}">{{ who }}</a>{% else %}{{ who }}{% endif %}</h3>
     {% for f in rows %}{{ m.fact_row(f, people, tgt="sec-facts", oob="check-strip") }}{% endfor %}
-    {% else %}{{ m.none_found() }}{% endfor %}
+    {% endfor %}
   </div>
 </details>{% endif %}
 {% endif %}
@@ -307,7 +323,7 @@ Decisions:
 <details class="section transcript" id="transcript">
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>Transcript</h2><span class="count meta">{{ segments|length }} line{{ "s" if segments|length != 1 }}</span></summary>
   <div id="tx-body"{% if not tx_inline %} hx-get="/conversations/{{ c.id }}?part=lines" hx-trigger="load-tx once" hx-swap="outerHTML"{% endif %}>
-  {% if tx_inline %}{% include "_tx_body.html" %}{% else %}<p class="meta" style="padding:var(--s3)">Loading the transcript…</p>{% endif %}</div>
+  {% if tx_inline %}{% include "_tx_body.html" %}{% else %}<p class="meta busy" style="padding:var(--s3)">Loading the transcript</p>{% endif %}</div>
 </details>
 
 </div>

@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Costs · Scribe Bot{% endblock %}
-{% block back %}<a class="back-link" href="/">‹ Today</a>{% endblock %}
+{% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
-<div class="page-head"><div><h1>Costs</h1><div class="meta">Every AI call, from the Data Ledger. Speech-to-text on the M14 is free.</div></div>
-  <a class="btn" href="{{ console_url }}" target="_blank" rel="noopener noreferrer">{{ m.icon("cloud") }} Open Anthropic Console (usage &amp; billing) ↗</a></div>
+<div class="page-head"><div><h1>Costs</h1><div class="meta">Every AI call, from the Data Ledger. Speech-to-text on the M14 is free.</div></div></div>
 
 {% set pct = (month / cap * 100) if cap else 0 %}
-<div class="tiles">
+{# P2.8 (Brian picked B, 2026-11-26): the boxes fill the row on a computer (no empty right half), and the Anthropic
+   Console link is the last box instead of a lone button by the title. #}
+<div class="tiles tiles-fill">
   {{ m.stat_tile("Today", "$" ~ '%.2f'|format(today_spend), tip="AI calls since midnight.") }}
   {% call m.stat_tile("This month", "$" ~ '%.2f'|format(month), 'bad' if pct >= 100 else 'warn' if pct >= 50 else 'ok',
       level_text="Stopped" if pct >= 100 else None, sub=("%.0f"|format(pct)) ~ "% of the $" ~ ('%.0f'|format(cap)) ~ " monthly cap",
@@ -18,6 +19,8 @@
   {% if credits is not none %}{{ m.stat_tile("Credits left", "$" ~ '%.2f'|format(credits), 'bad' if credits < 1 else 'warn' if credits < 2 else 'ok',
       sub="estimate: console, minus Scribe Bot since " ~ (check.time|local_datetime),
       tip="Your Anthropic credit balance when you last entered it below, minus what Scribe Bot has spent since. Correct it any time from the console.") }}{% endif %}
+  {{ m.stat_tile("Anthropic Console", "Usage & billing ↗", sub="Opens in a new tab", href=console_url, external=True,
+      tip="Anthropic's own usage and billing page") }}
 </div>
 
 {# B19 (Brian picked ⭐, 2026-11-25): the last 30 days, one bar a day, colored by account #}

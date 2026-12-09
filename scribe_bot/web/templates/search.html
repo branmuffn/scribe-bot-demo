@@ -14,7 +14,7 @@
     {% if h.line is defined and h.line is number %}<span>line {{ h.line + 1 }}</span>{% endif %}</div>
 </div></div>
 {% endmacro %}
-{% block back %}<a class="back-link" href="/">‹ Today</a>{% endblock %}
+{% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
 <div class="page-head"><h1>Search</h1></div>
 {% set nf = (1 if f.person else 0) + (1 if f.said else 0) + (1 if f.start else 0) + (1 if f.end else 0) + (1 if f.sort != 'best' else 0) %}
@@ -86,7 +86,7 @@
       <div class="item-actions badges">{{ m.area_badge(g.area, g.status in ('done', 'transcribed')) }}<span class="badge badge-outline">{{ g.hits }} hit{{ 's' if g.hits != 1 }}</span></div></div>
     {% for h in g.rows %}{{ hit(h) }}{% endfor %}
     {% if g.hits > g.rows|length %}<a class="item show-more" href="{{ request.url.remove_query_params(['n']).include_query_params(conv=g.id) }}">
-      All {{ g.hits }} in this talk ›</a>{# F65 (screen pass): links that go on use ›, like the rest of the app (was →) #}{% endif %}
+      All {{ g.hits }} in this talk {{ m.icon_go() }}</a>{# F65 (screen pass): links that go on use ›, like the rest of the app (was →) #}{% endif %}
   </div>
   {% else %}{% if not other %}<div class="card">{{ m.empty("search", "Nothing found for “" ~ q ~ "”", "Try fewer or different words, or clear a filter.") }}</div>{% endif %}
   {% endfor %}

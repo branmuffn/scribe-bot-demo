@@ -6,9 +6,9 @@
 {% set sq = ('&sort=' ~ sort) if sort != 'due' else '' %}{% set pq = ('&person=' ~ person) if person else '' %}
 <div class="page-head tk-head"><h1>Tasks</h1>
   {% if tab not in ('inbox', 'decisions') %}<span class="seg tk-open" role="group" aria-label="Open or done">
-    <a href="/tasks?tab={{ tab }}{{ pq }}{{ sq }}&show=open" class="{{ 'on' if show == 'open' }}">Open</a>
-    <a href="/tasks?tab={{ tab }}{{ pq }}&show=closed" class="{{ 'on' if show in ('done', 'closed', 'not_needed') }}">Closed</a>
-    {% if show == 'old' %}<a href="/tasks?show=old" class="on">Old</a>{% endif %}</span>{% endif %}
+    <a href="/tasks?tab={{ tab }}{{ pq }}{{ sq }}&show=open" class="{{ 'on' if show == 'open' }}" {{ 'aria-current=page' if show == 'open' }}>Open</a>
+    <a href="/tasks?tab={{ tab }}{{ pq }}&show=closed" class="{{ 'on' if show in ('done', 'closed', 'not_needed') }}" {{ 'aria-current=page' if show in ('done', 'closed', 'not_needed') }}>Closed</a>
+    {% if show == 'old' %}<a href="/tasks?show=old" class="on" aria-current="page">Old</a>{% endif %}</span>{% endif %}
   {% if tab in ('mine', 'waiting') %}{# redesign 2026-11-21: adding a task is a + that opens a small sheet, not a form on top of the list #}
   <details class="fx-sheet add-sheet"><summary class="fab" aria-label="Add a task" title="Add a task">{{ m.icon("plus") }}</summary>
     <div class="fx-back" data-fx-close aria-hidden="true"></div>
@@ -17,7 +17,7 @@
       <div class="fx-head"><b>{{ 'Add a task' if tab == 'mine' else 'Add something someone owes you' }}</b></div>
       <input name="title" placeholder="What needs doing?" required class="grow" aria-label="New task" style="width:100%">
       <label class="fx-f"><span>{{ 'Who owes it' if tab == 'waiting' else 'Whose' }}</span>
-      {% if tab == 'waiting' %}<select name="owner" required><option value="">Pick…</option>
+      {% if tab == 'waiting' %}<select name="owner" required><option value="">Pick</option>
         {% for p in people if p.id != 1 %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
       {% else %}<select name="owner">{% for p in people %}<option value="{{ p.id }}" {{ 'selected' if p.id == 1 }}>{{ 'Me' if p.id == 1 else p.name }}</option>{% endfor %}</select>{% endif %}</label>
       <label class="fx-f"><span>Due</span><input type="date" name="due"></label>
@@ -42,17 +42,23 @@
 
 
 
-<form class="toolbar fx-row tk-bar lbar" method="get" action="/tasks" {{ m.live("/tasks") }}>
+{# P2.3 (Brian, 2026-11-23, A3.5: one style for the buttons above every list): the same row as Talks, Inbox and People:
+   search, then the Filter pill (Person inside it, a chip when one is chosen), the Sort pill and Select. #}
+{% set who = (people|selectattr("id", "equalto", person)|first) if person else None %}
+<form class="toolbar fx-row lbar" method="get" action="/tasks" {{ m.live("/tasks") }} aria-label="Search, filter and sort">
   <input type="hidden" name="tab" value="{{ tab }}">
   {{ m.list_search("/tasks", q, "Search tasks", "tasks-q", live=False) }}
+  {{ m.filter_sheet(1 if who else 0, "/tasks?tab=" ~ tab ~ sq) }}
+    <label class="fx-f"><span>Person</span><select name="person"><option value="">Anyone</option>
+      {% for p in people if p.id != 1 %}<option value="{{ p.id }}" {{ 'selected' if person == p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
+  {{ m.filter_sheet_end() }}
   {% if tab != 'inbox' and show == 'open' %}<select name="sort" aria-label="Sort" class="fx-sort">{# Brian, 2026-11-22: the rail jumps between these groups #}
-    <option value="due" {{ 'selected' if sort == 'due' }}>↕ Due date</option><option value="added" {{ 'selected' if sort == 'added' }}>↕ Recently added</option>
-    <option value="talk" {{ 'selected' if sort == 'talk' }}>↕ Talk</option><option value="tag" {{ 'selected' if sort == 'tag' }}>↕ Tag</option></select>{% endif %}
-  <select name="person" aria-label="Person" class="fx-sort"><option value="">Anyone</option>
-    {% for p in people if p.id != 1 %}<option value="{{ p.id }}" {{ 'selected' if person == p.id }}>{{ p.name }}</option>{% endfor %}</select>
+    <option value="due" {{ 'selected' if sort == 'due' }}>Due date</option><option value="added" {{ 'selected' if sort == 'added' }}>Recently added</option>
+    <option value="talk" {{ 'selected' if sort == 'talk' }}>Talk</option><option value="tag" {{ 'selected' if sort == 'tag' }}>Tag</option></select>{% endif %}
   {% if show != 'open' %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
   {# D-SP-1 (Brian, 2026-11-26: 1A): a Select button, the same as Inbox and People #}
   {% if tab != 'inbox' and rows|length > 1 %}<button type="button" class="btn btn-ghost" data-pk-start="task-list">Select</button>{% endif %}
+  {% if who %}<a class="fx-chip" href="/tasks?tab={{ tab }}{{ sq }}" aria-label="Remove filter: {{ who.name }}">{{ who.name }} {{ m.icon_in("x") }}</a>{% endif %}
   <noscript><button class="btn">Filter</button></noscript>
 </form>
 {% if show in ('done', 'closed', 'not_needed') %}<nav class="seg seg-sub" aria-label="Which closed tasks">
@@ -63,18 +69,18 @@
 {% elif tab == 'inbox' %}<p class="section-help">✓ keeps it (tap the tag to change the area first), ✕ removes it.</p>{% endif %}
 {# N4 / A3.2 (Brian, 2026-11-25): pick several, the same way as Inbox and People #}
 <div class="pk2" data-pk-bar="task-list" hidden role="region" aria-label="Selected tasks">
-  <div class="pk-top"><button type="button" class="icon-btn" data-pk-done aria-label="Stop selecting">✕</button>
+  <div class="pk-top"><button type="button" class="icon-btn" data-pk-done aria-label="Stop selecting">{{ m.icon("x") }}</button>
     <span class="pick-n" aria-live="polite">0 selected</span><button type="button" class="linkish pk-all-in" data-pk-all aria-checked="false"><span class="row-cb" aria-hidden="true"></span><span class="pk-all-t">Select all</span></button></div>
   <div class="pk-bot">
-    <button type="button" data-pk-post="/tasks-bulk/done"><i aria-hidden="true">✓</i><span class="pk-l">Done</span></button>
-    <button type="button" data-pk-post="/tasks-bulk/not-needed"><i aria-hidden="true">✕</i><span class="pk-l">Not needed</span></button>
+    <button type="button" data-pk-post="/tasks-bulk/done"><i class="pk-ic" aria-hidden="true">{{ m.icon("check") }}</i><span class="pk-l">Done</span></button>
+    <button type="button" data-pk-post="/tasks-bulk/not-needed"><i class="pk-ic" aria-hidden="true">{{ m.icon("x") }}</i><span class="pk-l">Not needed</span></button>
     <button type="button" data-pk-post="/tasks-bulk/delete" class="pk-danger"><i class="pk-ic" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></i><span class="pk-l">Delete</span></button>
   </div></div>
-<div class="card" id="task-list"{% if tab != 'inbox' %} data-picker{% endif %}>
+<div class="card" id="task-list"{% if tab != 'inbox' %} data-picker{% endif %} data-found="{{ total }}">
   {% set gs = namespace(g="") %}
   {% for t in rows %}
     {% if show in ('done', 'closed', 'not_needed') %}{{ m.list_head(t.updated_at|date_group, gs) }}{% elif tab != 'inbox' and show != 'old' and sort in ('talk', 'tag') %}{% set key = 'k' ~ ((t.conversation_id or 0)|string if sort == 'talk' else (t.first_tag or '')) %}
-      {% if key != gs.g %}{% set gs.g = key %}<h2 class="list-head lh-group">{% if sort == 'talk' %}<span class="cut">{{ t.conv_title or 'Not from a talk' }}</span>{% if t.conversation_id %}<a href="/conversations/{{ t.conversation_id }}">Open ›</a>{% endif %}
+      {% if key != gs.g %}{% set gs.g = key %}<h2 class="list-head lh-group">{% if sort == 'talk' %}<span class="cut">{{ t.conv_title or 'Not from a talk' }}</span>{% if t.conversation_id %}<a href="/conversations/{{ t.conversation_id }}">Open {{ m.icon_go() }}</a>{% endif %}
         {% else %}<span class="cut">{{ '# ' ~ t.first_tag if t.first_tag else 'No tag' }}</span>{% endif %}</h2>{% endif %}
     {% elif tab != 'inbox' and show != 'old' %}{{ m.list_head(t.created_at|date_group|group_phrase("Added") if sort == 'added' else t.due|due_group, gs) }}{% endif %}
     {% if tab == 'inbox' %}{{ m.unsure_row(t, "task-list") }}

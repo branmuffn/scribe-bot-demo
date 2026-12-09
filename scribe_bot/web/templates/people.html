@@ -6,24 +6,24 @@
 {{ m.talks_head("people") }}
 {% if mentioned %}{# Brian, 2026-11-21: one row that opens a sheet (it took the top of the page) #}
 <details class="fx-sheet mention-sheet" id="mentioned">
-  <summary class="item tap-row mention-row"><span class="ib">＋</span><div class="item-main"><div class="item-title">{{ mentioned|length }} name{{ 's' if mentioned|length != 1 }} mentioned, not added</div>
+  <summary class="item tap-row mention-row"><span class="ib lead" aria-hidden="true">{{ m.icon("plus") }}</span><div class="item-main"><div class="item-title">{{ mentioned|length }} name{{ 's' if mentioned|length != 1 }} mentioned, not added</div>
     <div class="item-sub"><span>{{ mentioned[:3]|map(attribute='name')|join(', ') }}{{ '…' if mentioned|length > 3 }}</span></div></div><span class="chev-r" aria-hidden="true">›</span></summary>
   <div class="fx-back" data-fx-close aria-hidden="true"></div>
   <div class="fx-body"><div class="fx-grab" aria-hidden="true"></div>
   <div class="sh-head"><b>Mentioned, not added</b><button type="button" class="icon-btn" data-fx-close aria-label="Close">{{ m.icon("x") }}</button></div>
-  <p class="meta">Add, link to someone (Same as…), or ✕ hide.</p>
+  <p class="meta">Add, link to someone (Same as), or ✕ hide.</p>
   <div class="card">
     {% for g in mentioned %}
     <div class="item mentioned-item"><div class="item-main"><div class="item-title">{{ g.name }}</div>
       <div class="item-sub"><span>{{ g.facts }} note{{ 's' if g.facts != 1 }}</span><span>{{ g.convs }} talk{{ 's' if g.convs != 1 }}</span><span>last {{ g.last|local_date }}</span></div>
       {% if g.samples %}<p class="inbox-preview">“{{ g.samples|join('”, “') }}”</p>{% endif %}</div>
       <div class="item-actions">
-        <form method="post" action="/people/mentioned"><input type="hidden" name="name" value="{{ g.name }}"><input type="hidden" name="action" value="add"><button class="btn btn-primary btn-sm">{{ m.icon("plus") }} Add</button></form>
-        <details class="row-menu same-as"><summary class="btn btn-sm">Same as…</summary>
-          <form method="post" action="/people/mentioned" class="menu-panel picker-form"><input type="hidden" name="name" value="{{ g.name }}"><input type="hidden" name="action" value="same">
+        <form method="post" action="/people/mentioned" data-quick="fold"><input type="hidden" name="name" value="{{ g.name }}"><input type="hidden" name="action" value="add"><button class="btn btn-primary btn-sm">{{ m.icon("plus") }} Add</button></form>
+        <details class="row-menu same-as"><summary class="btn btn-sm">Same as</summary>
+          <form method="post" action="/people/mentioned" class="menu-panel picker-form" data-quick="fold"><input type="hidden" name="name" value="{{ g.name }}"><input type="hidden" name="action" value="same">
             <select name="person_id" aria-label="Who {{ g.name }} is">{% for p in everyone if p.id != 1 %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select>
             <button class="btn">Link</button></form></details>
-        <form method="post" action="/people/mentioned"><input type="hidden" name="name" value="{{ g.name }}"><input type="hidden" name="action" value="hide"><button class="btn btn-ghost btn-icon" aria-label="Hide {{ g.name }}" title="Don't list this name again">{{ m.icon("x") }}</button></form>
+        <form method="post" action="/people/mentioned" data-quick="fold"><input type="hidden" name="name" value="{{ g.name }}"><input type="hidden" name="action" value="hide"><button class="btn btn-ghost btn-icon" aria-label="Hide {{ g.name }}" title="Don't list this name again">{{ m.icon("x") }}</button></form>
       </div></div>
     {% endfor %}
   </div></div>
@@ -31,7 +31,7 @@
 {% endif %}
 {% if unnamed %}{# Brian, 2026-11-21: voices heard but not named yet wait here, like Mentioned; naming one updates it everywhere #}
 <details class="fx-sheet mention-sheet" id="unnamed">
-  <summary class="item tap-row mention-row"><span class="ib">?</span><div class="item-main"><div class="item-title">{{ unnamed|length }} voice{{ 's' if unnamed|length != 1 }} not named yet</div>
+  <summary class="item tap-row mention-row"><span class="ib lead" aria-hidden="true">{{ m.icon("q") }}</span><div class="item-main"><div class="item-title">{{ unnamed|length }} voice{{ 's' if unnamed|length != 1 }} not named yet</div>
     <div class="item-sub"><span>Tap to name them</span></div></div><span class="chev-r" aria-hidden="true">›</span></summary>
   <div class="fx-back" data-fx-close aria-hidden="true"></div>
   <div class="fx-body"><div class="fx-grab" aria-hidden="true"></div>
@@ -42,7 +42,7 @@
     <div class="item unnamed-item"><div class="item-main"><div class="item-title">Speaker {{ u.num }} · <a href="/conversations/{{ u.cid }}#speakers">{{ u.conv_title or 'Conversation' }}</a></div>
       <div class="item-sub"><span>{{ u.at|local_date }}</span>{% if u.talk_seconds %}<span>{{ u.talk_seconds|duration }} talking</span>{% endif %}{% if u.n_tasks %}<span>{{ u.n_tasks }} task{{ 's' if u.n_tasks != 1 }}</span>{% endif %}{% if u.n_facts %}<span>{{ u.n_facts }} note{{ 's' if u.n_facts != 1 }}</span>{% endif %}</div>
       <form method="post" action="/speakers/{{ u.sid }}/name" class="row sp-pick" style="margin-top:6px">
-        <select name="person_id" aria-label="Who this is" class="grow" data-autosave><option value="">Who is it?</option>{% for p in everyone %}<option value="{{ p.id }}">{{ (p.name|me_label) if p.id == 1 else p.name }}</option>{% endfor %}<option value="__new">＋ Someone new…</option></select>{% if u.clip_path is file_there %}{{ m.voice("/audio/speaker/" ~ u.sid) }}{% endif %}
+        <select name="person_id" aria-label="Who this is" class="grow" data-autosave><option value="">Who is it?</option>{% for p in everyone %}<option value="{{ p.id }}">{{ (p.name|me_label) if p.id == 1 else p.name }}</option>{% endfor %}<option value="__new">＋ Someone new</option></select>{% if u.clip_path is file_there %}{{ m.voice("/audio/speaker/" ~ u.sid) }}{% endif %}
         <input name="new_name" placeholder="New person's name" aria-label="New person's name" class="grow qp-new" hidden data-enter-submits></form></div></div>
     {% endfor %}
   </div></div>
@@ -54,11 +54,11 @@
   <div class="card">
     {% for d in duplicates %}
     <div class="item tap-row"><div class="item-main"><a class="item-link" href="/people/{{ d.from_id }}/merge?into={{ d.into_id }}">{{ d.from_name }} and {{ d.into_name }}</a>
-      </div>{# "See what would move…" line dropped (low-value space, 2026-11-23): Review merge shows it first anyway #}
+      </div>{# "See what would move" line dropped (low-value space, 2026-11-23): Review merge shows it first anyway #}
       {# Brian, 2026-11-25: Merge / Don't merge / ✕ on each suggestion (Merge opens the review first; both others can be undone) #}
       <div class="item-actions dup-acts"><a class="btn btn-sm btn-primary" href="/people/{{ d.from_id }}/merge?into={{ d.into_id }}">Merge</a>
-        <form method="post" action="/people/{{ d.from_id }}/not-same"><input type="hidden" name="into" value="{{ d.into_id }}"><button class="btn btn-sm">Don't merge</button></form>
-        <form method="post" action="/people/{{ d.from_id }}/not-same"><input type="hidden" name="into" value="{{ d.into_id }}"><input type="hidden" name="later" value="1"><button class="icon-btn" aria-label="Hide this suggestion for 30 days" title="Hide for 30 days">{{ m.icon("x") }}</button></form></div></div>
+        <form method="post" action="/people/{{ d.from_id }}/not-same" data-quick="fold"><input type="hidden" name="into" value="{{ d.into_id }}"><button class="btn btn-sm">Don't merge</button></form>
+        <form method="post" action="/people/{{ d.from_id }}/not-same" data-quick="fold"><input type="hidden" name="into" value="{{ d.into_id }}"><input type="hidden" name="later" value="1"><button class="icon-btn" aria-label="Hide this suggestion for 30 days" title="Hide for 30 days">{{ m.icon("x") }}</button></form></div></div>
     {% endfor %}
   </div>
   {% if more_duplicates > 0 %}<p class="meta" style="margin-top:var(--s2)">…and {{ more_duplicates }} more. Merge these first; the list updates.</p>{% endif %}
@@ -67,8 +67,15 @@
 {% endif %}
 <form class="toolbar fx-row people-tools lbar" method="get" action="/people" role="search" {{ m.live("/people") }}>
   {{ m.list_search("/people", q, "Find a person", "people-q", live=False) }}
+  {% set n_on = (1 if has else 0) + (1 if when else 0) %}
+  {{ m.filter_sheet(n_on, "/people" ~ ("?sort=" ~ sort if sort != "name" else "")) }}
+    <label class="fx-f"><span>Has</span><select name="has"><option value="">Anyone</option>
+      {% for k, (label, _) in people_has.items() %}<option value="{{ k }}" {{ 'selected' if has == k }}>{{ label }}</option>{% endfor %}</select></label>
+    <label class="fx-f"><span>Talked</span><select name="when"><option value="">Any time</option>
+      {% for k, (label, _) in people_when.items() %}<option value="{{ k }}" {{ 'selected' if when == k }}>{{ label }}</option>{% endfor %}</select></label>
+  {{ m.filter_sheet_end() }}
   <label class="inline-label"><span class="sr-only">Sort</span><select name="sort" class="fx-sort" aria-label="Sort">{% for k, (label, _) in sorts.items() %}
-    <option value="{{ k }}" {{ 'selected' if sort == k }}>↕ {{ label }}</option>{% endfor %}</select></label>
+    <option value="{{ k }}" {{ 'selected' if sort == k }}>{{ label }}</option>{% endfor %}</select></label>
   <details class="fx-sheet"><summary class="btn" aria-label="Add a person">{{ m.icon("plus") }}</summary>
     <div class="fx-back" data-fx-close aria-hidden="true"></div>
     <div class="fx-body"><div class="fx-grab" aria-hidden="true"></div><div class="fx-head"><b>Add a person</b></div>
@@ -76,20 +83,22 @@
       <label class="fx-f"><span>Area</span><select form="add-person" name="area"><option value="both">Any</option><option value="work">Work</option><option value="personal">Home</option><option value="school">School</option><option value="other">Other</option></select></label>
       <div class="fx-foot"><button type="button" class="btn btn-ghost" data-fx-close>Cancel</button><button form="add-person" class="btn btn-primary">Add</button></div></div></details>
   <button type="button" class="btn btn-ghost" data-pk-start="people-list">Select</button>
+  {% if has %}<a class="fx-chip" href="{{ request.url.remove_query_params(['has', 'n']) }}" aria-label="Remove filter: {{ people_has[has][0] }}">{{ people_has[has][0] }} {{ m.icon_in("x") }}</a>{% endif %}
+  {% if when %}<a class="fx-chip" href="{{ request.url.remove_query_params(['when', 'n']) }}" aria-label="Remove filter: {{ people_when[when][0] }}">{{ people_when[when][0] }} {{ m.icon_in("x") }}</a>{% endif %}
   <noscript><button class="btn">Find</button></noscript>{% if q %}<a class="btn btn-ghost" href="/people{{ '?sort=' ~ sort if sort != 'name' }}">Clear</a>{% endif %}
 </form>
 <div class="pk2" data-pk-bar="people-list" hidden role="region" aria-label="Selected people">
-  <div class="pk-top"><button type="button" class="icon-btn" data-pk-done aria-label="Stop selecting">✕</button>
+  <div class="pk-top"><button type="button" class="icon-btn" data-pk-done aria-label="Stop selecting">{{ m.icon("x") }}</button>
     <span class="pick-n" aria-live="polite">0 selected</span><button type="button" class="linkish pk-all-in" data-pk-all aria-checked="false"><span class="row-cb" aria-hidden="true"></span><span class="pk-all-t">Select all</span></button></div>
   <div class="pk-bot">
     <button type="button" data-pk-go="/people/merge-many" data-pk-min="2" title="Same person: keep one name"><i class="pk-ic" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-merge"/></svg></i><span class="pk-l">Merge</span></button>
     <button type="button" data-pk-post="/people/delete-many" data-pk-confirm="Remove these people? Undo works for 10 minutes." class="pk-danger"><i class="pk-ic" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></i><span class="pk-l">Remove</span></button>
   </div></div>
-<div class="card" id="people-list" data-picker>
+<div class="card" id="people-list" data-picker data-found="{{ total }}">
   {% set gs = namespace(g="") %}
   {% for p in rows %}
   {% if p.id != 1 and not q %}{% if sort == 'name' %}{{ m.list_head((p.name or "?")[:1]|upper, gs) }}{% elif sort == 'recent' %}{{ m.list_head(p.last_spoken_at|date_group if p.last_spoken_at else "Never recorded", gs) }}{% endif %}{% endif %}
-  <div class="item tap-row person-row"{% if p.id != 1 %} data-pick-id="{{ p.id }}"{% endif %}>{% if p.id != 1 %}<span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick"></span>{% else %}<span class="row-cb pk-cb pk-cb-none" aria-hidden="true"></span>{% endif %}{{ m.avatar(p.name) }}<div class="item-main"><a class="item-link" href="/people/{{ p.id }}">{{ (p.name|me_label) if p.id == 1 else p.name }}</a>
+  <div class="item tap-row person-row"{% if p.id != 1 %} data-pick-id="{{ p.id }}"{% endif %}>{% if p.id != 1 %}<span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick: {{ p.name }}" tabindex="0"></span>{% else %}<span class="row-cb pk-cb pk-cb-none" aria-hidden="true"></span>{% endif %}{{ m.avatar(p.name) }}<div class="item-main"><a class="item-link" href="/people/{{ p.id }}">{{ (p.name|me_label) if p.id == 1 else p.name }}</a>
       {# F62: "talked 9 min", like every other duration (was "9 m") #}
       <div class="item-sub">{% if sort == 'talked' and p.talked %}<span>talked {{ p.talked|mins }}</span>{% endif %}
         {% if p.last_spoken_at %}<span>{{ p.last_spoken_at|local_date }}</span>{% endif %}{% if p.n_facts %}<span>{{ p.n_facts }} note{{ 's' if p.n_facts != 1 }}</span>{% endif %}

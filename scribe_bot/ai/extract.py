@@ -15,7 +15,7 @@ import re
 import sqlite3
 from datetime import datetime
 
-from scribe_bot.core.names import first_name
+from scribe_bot.core.names import first_name, short_names
 from scribe_bot.ai import costs, prompts, router
 from scribe_bot.core import people
 from scribe_bot.core.db import now, transaction
@@ -130,7 +130,7 @@ def _person_id(conn: sqlite3.Connection, name: str, area: str | None, create: bo
         if key in [p["name"].lower()] + [a.lower() for a in json.loads(p["aliases"])]:
             return p["id"]
     if " " not in key:
-        firsts = [p["id"] for p in rows if first_name(p["name"]).lower() == key]
+        firsts = [p["id"] for p in rows if key in short_names(p["name"])]   # P3-04: "Dean" finds "Dean Smith"
         if len(firsts) == 1:
             return firsts[0]
     if not create:
@@ -402,7 +402,6 @@ def extract_conversation(conn: sqlite3.Connection, conversation_id: int, *, appr
 # version in setting 'compare:<id>' until Brian keeps one of the two. Keeping the other one replaces the AI rows the
 # same way Re-run AI does (items Brian already acted on stay).
 COMPARE_KEY = "compare:{}"
-COMPARE_MODELS = (router.SONNET, router.HAIKU)
 
 
 def other_model(conn: sqlite3.Connection, conversation_id: int) -> list:

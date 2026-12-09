@@ -1,12 +1,16 @@
-{# Live Processing card for Today (DECISION S). Polls itself every 15 s only while something is running. #}
+{# Live Processing card for Today (DECISION S). Polls itself every 5 s only while something is running (S1, Brian 2026-12-08: was 15 s). #}
 {% import "macros.html" as m %}
-<div id="progress-live"{% if jobs %} hx-get="/progress/active" hx-trigger="every 15s" hx-swap="outerHTML"{% endif %}>
+<div id="progress-live"{% if jobs %} hx-get="/progress/active" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
 {% if jobs %}
 <section class="section">
   {{ m.section("Processing", jobs|length) }}
-  <div class="card">
-    {{ m.progress_list(jobs) }}
-  </div>
+  {% set j = jobs[0] %}
+  {# C2a (Brian, 2026-12-08; kept, classic removed 12-08): Today shows Processing as one line (L8): what's running now, how far, when it's
+     ready, how many wait behind it. Pause, Cancel and each step are one tap away on the Processing page. #}
+  <div class="card prog-one"><a class="row1" href="/processing"><span class="rdot acc" aria-hidden="true"></span>
+    <span class="r1-t">{{ j.title|recorder_title }}<small>{% if j.paused and not j.pausing %}Paused{% if j.resume_label %} · resumes {{ j.resume_label }}{% endif %}{% elif j.pausing %}Pausing{% else %}{{ j.current.label if j.current else ('Waiting its turn' if not j.started else 'Finishing') }} {{ j.percent }}%{% endif %} · ready ~{{ j.eta }}{% if jobs|length > 1 %} · {{ jobs|length - 1 }} more waiting{% endif %}</small></span>
+    <span class="go">›</span></a>
+    <div class="prog-line" role="progressbar" aria-label="Processing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.percent }}"><span style="width:{{ j.percent }}%"></span></div></div>
 </section>
 {% endif %}
 </div>

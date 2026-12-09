@@ -9,7 +9,7 @@ Code, and it runs on a 2014 MacBook Pro at home.
 
 | Today (laptop) | A conversation (phone) |
 | --- | --- |
-| ![Today page: next tasks and late promises](docs/screenshots/today-desktop.png) | ![A made-up conversation with its summary and tasks](docs/screenshots/conversation-phone.png) |
+| ![Today page: counts of what is waiting, your day in time order, late promises](docs/screenshots/today-desktop.png) | ![A made-up conversation with its summary and tasks](docs/screenshots/conversation-phone.png) |
 
 Screenshots are from Demo mode: made-up meetings only. More in [`docs/screenshots/`](docs/screenshots/).
 
@@ -31,8 +31,10 @@ someone else's cloud.
 - **Asks first.** Each new recording waits in the Inbox with its length, an estimated processing time, and an estimated
   AI cost: AI notes, Transcript only, Remind me later, Delete, or Process at a set time. Overnight, recordings still
   waiting get a transcript with no AI. Every outbound AI call is written to a Data Ledger, and spend has hard monthly caps.
-- **Web app** (installable on phone and desktop): Today, Conversations (click any line to play from that word),
-  People, Tasks (swipe to finish or snooze), Search, Costs, Status, Settings. Exports to Markdown or PDF.
+- **Web app** (installable on phone and desktop): Today (only what needs you: counts on top, your day in time order,
+  late promises), Conversations (click any line to play from that word), People, Tasks (swipe to finish or snooze),
+  Search, Costs, Status, Settings. Exports to Markdown or PDF. A short tour shows new visitors around, and it works
+  with a keyboard and screen readers.
 - **Stays up on its own:** every processing step saves its output, so jobs resume after a crash or power cut;
   nightly encrypted backups with a monthly restore test; one-command deploys that roll back if the health check fails.
 

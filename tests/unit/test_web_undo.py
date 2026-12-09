@@ -35,7 +35,7 @@ def test_undo_too_late(env):
     client, conn, _ = env
     client.post("/tasks/1/done")
     conn.execute("UPDATE undo_action SET created_at = '2020-01-01T00:00:00+00:00'")
-    assert 'id="undo-bar" class="undo-bar" role="status" aria-live="polite" hidden' in client.get("/tasks").text
+    assert 'id="undo-bar" class="undo-bar" hidden' in client.get("/tasks").text   # SB-02: #sr-status reads it out now
     assert client.post(f"/undo/{last_undo(conn)}").status_code == 410
     assert one(conn, "SELECT status FROM task WHERE id = 1") == "done"
 

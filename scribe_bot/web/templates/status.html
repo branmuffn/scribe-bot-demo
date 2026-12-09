@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Status · Scribe Bot{% endblock %}
-{% block back %}<a class="back-link" href="/">‹ Today</a>{% endblock %}
+{% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
 {% set healthy = h.ok and h.worker.alive %}
 <div class="page-head"><div><h1>Status</h1><div class="meta">M14 · checked {{ now|local_datetime }} · <a href="/status{{ '?range=' ~ range if range != '24h' }}">Refresh</a></div></div>
-  <span class="badge {{ 'badge-ok' if healthy else 'badge-bad' }}">{{ '● Healthy' if healthy else '● Needs attention' }}</span></div>
+  <span class="badge {{ 'badge-ok' if healthy else 'badge-bad' }}"><i class="bdot" aria-hidden="true"></i>{{ 'Healthy' if healthy else 'Needs attention' }}</span></div>
 <div class="card">
   <div class="item"><div class="item-main"><b>Worker</b></div>
     {% if h.worker.alive %}<span class="ok"><span class="status-dot ok"></span>running (seen {{ h.worker.last_seen_s }} s ago)</span>
@@ -47,7 +47,7 @@
   {% if charts %}<div class="charts">
     {% for c in charts %}
     <details class="card chart-card chart" id="chart-{{ c.key }}" data-points='{{ c.points|tojson }}'>
-      <summary class="chart-head"><span class="chev" aria-hidden="true">▶</span><b>{{ c.title }}</b>
+      <summary class="chart-head"><span class="chev" aria-hidden="true">{{ m.icon("chev") }}</span><b>{{ c.title }}</b>
         <span class="chart-tip" hidden></span><span class="now" title="The latest 5-minute reading">{{ c.now_at }}: {{ c.now }}</span></summary>
       <div class="chart-stats">low {{ c.low }} · average {{ c.avg }} · high {{ c.high }}</div>
       <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ c.title }} history: now {{ c.now }}, low {{ c.low }}, average {{ c.avg }}, high {{ c.high }}">

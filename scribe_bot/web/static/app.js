@@ -1,3 +1,54 @@
+/* P4 (2026-11-26): one copy-to-clipboard for the whole app (there were three, each with its own fallback).
+   sbCopy(text) -> Promise<boolean>. The clipboard API where the page is secure, else the textarea way (plain http). */
+window.sbCopy = function (text) {
+  text = String(text == null ? "" : text).trim();
+  function old() {
+    var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0";
+    document.body.appendChild(ta); ta.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (_) {} ta.remove();
+    return ok;
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext)
+    return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return old(); });
+  return Promise.resolve(old());
+};
+
+/* A11y (2026-12-08, triage SB-02, SB-19): sbSay(text) is a short note for screen readers, read from the empty
+   #sr-status region (base.html). A region that arrives with its text already in it is not read aloud, so the text goes
+   in a moment after the region is cleared. Nothing shows on screen. */
+(function () {
+  var t = 0;
+  window.sbSay = function (text) {
+    var r = document.getElementById("sr-status"); text = String(text || "").trim();
+    if (!r || !text) return;
+    r.textContent = ""; clearTimeout(t);
+    t = setTimeout(function () { r.textContent = text; }, 300);
+  };
+})();
+
+/* A11y (2026-12-08, triage SB-01, SB-04, SB-07, SB-08, SB-11): sbKb() is true after a key press (or a click made by
+   the keyboard or a screen reader, which has no pointer), false again at the next mouse, pen or finger press.
+   html.kb-nav mirrors it, so app.css keeps its focus rings keyboard-only and focus only moves for keyboard users. */
+(function () {
+  var kb = false, root = document.documentElement;
+  function set(v) { if (kb !== v) { kb = v; root.classList.toggle("kb-nav", v); } }
+  // typing in a box (a phone's own keyboard too) doesn't count; Tab and Escape do
+  function field(t) { return t && (t.isContentEditable || t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/.test(t.type))); }
+  addEventListener("keydown", function (e) {
+    if (/^(Shift|Control|Alt|Meta|CapsLock|Fn|Unidentified|Process)$/.test(e.key) || e.isComposing) return;
+    if (field(e.target) && e.key !== "Tab" && e.key !== "Escape") return;
+    set(true);
+  }, true);
+  addEventListener("pointerdown", function (e) { if (e.isTrusted) set(false); }, true);
+  addEventListener("click", function (e) { if (e.isTrusted && e.detail === 0 && !e.pointerType) set(true); }, true);
+  window.sbKb = function () { return kb; };
+})();
+
+/* A11y (2026-12-08): smooth scrolling, unless the device asks for less motion (then the jump is instant) */
+window.sbSmooth = (function () {
+  var still = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  return function () { return still && still.matches ? "auto" : "smooth"; };
+})();
+
 /* No vibration (Brian, 2026-11-23: his browser can't vibrate, so the setting and every buzz are gone). */
 (function () {
   // a talk page that was loaded early (on press) reports that it was really opened, so its New badge goes
@@ -15,6 +66,41 @@
   });
   function typing(el) { return el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); }
   function player() { return document.getElementById("player"); }
+  /* T09 (Brian, 2026-11-28, Firefox on the Pixel: a tap on a line jumped there and showed playing, but no sound, and
+     the app hung until closed). Setting the time before the browser knows the file's length is ignored or stalls on
+     some browsers, and a play() that never starts left nothing to see. Now: wait for the file's index, then jump and
+     play; the line's time shows the spinning ring until sound starts; a newer tap replaces an older one; after 15 s
+     (or an error) it stops cleanly with a note, and the half-done download is dropped so it can't clog the link. */
+  var playJob = null;
+  function playFrom(a, t, line) {
+    if (playJob) playJob.end();
+    var job = { done: false }, timer = null, tb = line && line.querySelector("[data-seek]");
+    playJob = job;
+    function off() { a.removeEventListener("playing", ok); a.removeEventListener("seeked", seeked); a.removeEventListener("error", bad); a.removeEventListener("loadedmetadata", go); }
+    job.end = function () { job.done = true; clearTimeout(timer); off(); if (tb) tb.classList.remove("busy"); if (playJob === job) playJob = null; };
+    function ok() { job.end(); }
+    function seeked() { if (!a.paused && a.readyState >= 3) job.end(); }
+    function bad() {
+      if (job.done) return; job.end(); a.pause();
+      if (a.readyState < 3) { try { var s = a.getAttribute("src"); a.removeAttribute("src"); a.load(); a.setAttribute("src", s); a.preload = "none"; } catch (_) {} }
+      if (window.ScribeToast) ScribeToast("Audio didn't load. Tap the line to try again.");
+    }
+    function go() {
+      if (job.done) return;
+      try { a.currentTime = t; } catch (_) {}
+      if (!a.paused && a.readyState >= 3) { job.end(); return; }
+      var pr = a.play(); if (pr && pr.catch) pr.catch(function (err) { if (err && err.name === "NotAllowedError") bad(); });
+    }
+    a.addEventListener("playing", ok); a.addEventListener("seeked", seeked); a.addEventListener("error", bad);
+    if (tb) tb.classList.add("busy");
+    timer = setTimeout(bad, 15000);
+    if (a.readyState >= 1) go();
+    else { a.addEventListener("loadedmetadata", go); a.preload = "auto"; if (a.networkState === 0 || a.networkState === 3) { try { a.load(); } catch (_) {} } }
+  }
+  window.sbPlayFrom = playFrom;
+  // Leaving the page while audio is still loading (not playing) drops the download, so the next page isn't stuck behind it.
+  addEventListener("pagehide", function () { var a = player(); if (a && a.paused && a.getAttribute("src")) { try { a.dataset.src = a.getAttribute("src"); a.removeAttribute("src"); a.load(); } catch (_) {} } });
+  addEventListener("pageshow", function () { var a = player(); if (a && !a.getAttribute("src") && a.dataset.src) { a.preload = "none"; a.setAttribute("src", a.dataset.src); } });
   function lines() { return Array.prototype.slice.call(document.querySelectorAll(".line[data-start]")); }
   function openTranscript() { var d = document.getElementById("transcript"); if (d) d.open = true; }
   /* F117 (live check): a "line 6" link marked line 6 but left the old k mark on line 1, so k went on from line 1.
@@ -24,6 +110,7 @@
     document.querySelectorAll(".line.cursor").forEach(function (l) { if (l !== ln) l.classList.remove("cursor"); });
     ln.classList.add("cursor"); ln.scrollIntoView({ block: "center" });
   }
+  window.sbMarkLine = markLine;   // P4: the transcript loader below uses this same one
   window.addEventListener("hashchange", function () {
     if (/^#L\d+$/.test(location.hash)) { openTranscript(); markLine(document.getElementById(location.hash.slice(1))); }
   });
@@ -80,7 +167,7 @@
         if (r ? txt.contains(r.startContainer) : p && txt.contains(p.offsetNode))
           at += (end - at) * Math.min(1, off / txt.textContent.length);
       }
-      if (a) { a.currentTime = Math.max(0, at - 0.3); var pr = a.play(); if (pr && pr.catch) pr.catch(function () {}); }
+      if (a) playFrom(a, Math.max(0, at - 0.3), ln || seek.closest(".line"));
       return;
     }
     var lnk = e.target.closest('a[href^="#L"]');   // same link twice gives no hashchange, so mark it here too (F117)
@@ -117,15 +204,15 @@
          1.6 s kept "Copied ✓" for good). */
       var done = function () {
         if (!copy.dataset.was) copy.dataset.was = copy.innerHTML;
-        copy.textContent = "Copied ✓"; clearTimeout(copy._t);
+        copy.innerHTML = 'Copied <svg class="icon ic-in" aria-hidden="true"><use href="#i-check"/></svg>'; clearTimeout(copy._t);
         copy._t = setTimeout(function () { copy.innerHTML = copy.dataset.was; delete copy.dataset.was; }, 1600);
         /* F116 (live check): Chrome still lays out a button inside a shut <details> (it hides it with content-visibility),
            so getClientRects() alone said "on screen" and the note never showed. A shut menu now counts as unseen too. */
         var unseen = !copy.getClientRects().length || !!copy.closest("details:not([open])") || (copy.checkVisibility && !copy.checkVisibility());
         if (window.ScribeToast && unseen) ScribeToast(copy.dataset.copy === "#recap" ? "Summary copied" : "Copied");
+        else if (window.sbSay) window.sbSay("Copied");   // a11y (2026-12-08): the button's own "Copied" isn't read aloud
       };
-      if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text.trim()).then(done, function () { if (window.ScribeToast) ScribeToast("Couldn't copy"); });
-      else { src.hidden = false; src.select(); document.execCommand("copy"); src.hidden = true; done(); }
+      window.sbCopy(text).then(function (ok) { if (ok) done(); else if (window.ScribeToast) ScribeToast("Couldn't copy"); });
     }
   });
 
@@ -228,6 +315,9 @@
       var open = document.querySelectorAll(".line-edit[open], details.edit[open], .speaker-chip[open], .row-menu[open]");
       open.forEach(function (d) { d.open = false; });
       if (open.length) { var s = open[0].querySelector("summary"); if (s) s.focus(); }
+      // P5-17 (2026-11-26): Esc in a search box lets go of it, so g-then-letter, j/k and ? work again at once
+      var ae = document.activeElement;
+      if (!open.length && ae && ae.matches && ae.matches('input[type="search"], input[name="q"]')) ae.blur();
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement)) return;
@@ -282,7 +372,7 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideRecent(); });
   document.addEventListener("submit", hideRecent);
 
-  // 5-step tour: Record, Approve, Read, Fix, Find (the same five steps as the Today help card). Progress lives in this
+  // The tour (N6 below). Progress lives in this
   // browser only (localStorage), so it survives the page changes between steps.
   // Status history charts: point or tap to see the time and value of the nearest reading (server-drawn SVG, no library).
   function chartHover(e) {
@@ -310,37 +400,92 @@
     if (card) card.querySelectorAll(".hair, .hdot, .chart-tip").forEach(function (el) { el.hidden = true; });
   }, true);
 
+  // N6 (Brian picked T-A, 2026-11-26): a new 6-step tour that points at the real thing on each page. The page dims, the
+  // thing gets a cut-out with a blue ring, the card sits at the bottom with step dots. Never a pop-up on a pop-up: every
+  // other sheet, menu or card closes before a step shows.
   var TOUR = [
-    { path: "/", spot: ".page-head", title: "1. Record",
-      text: "Record in Google Recorder as usual. The recording syncs to the M14 in seconds and shows up here on Today." },
-    { path: "/", spot: "#needs-you|.page-head", title: "2. Approve",
-      text: "New recordings wait here under Needs you. Each shows how long it takes and what it costs. Summarize gives a summary and tasks; Transcribe is free and stays on the M14." },
-    { path: "conv", spot: "#check-strip", title: "3. Read",
-      text: "Each talk opens with this strip: what you owe, what others owe you, and anything worth a second look." },
-    { path: "conv", spot: "#sec-owe .item|#speakers", title: "4. Fix",
-      text: "Tap Done when a task is finished. The ⋯ button has Change person, Edit and Remove. Tap a speaker's name to rename them. Every change can be undone." },
-    { path: "/search", spot: '.main input[name="q"]', title: "5. Find",
-      text: "Search finds any word in any transcript, task, decision or person, one card per talk, with filters and your recent searches. Everything else is under ⋯ and ⚙. That's the tour!" },
+    { path: "/inbox", spot: "#inbox-list .in-row|#inbox-list .item|.page-head", title: "Inbox: new recordings land here",
+      text: "Each recording from your phone shows up here within seconds. Summarize = AI notes and tasks (the cost shows first). Transcribe = free, done on the M14.",
+      // T3 sweep (2026-12-08): with automatic processing (the default) new recordings don't wait here, so say so
+      textAuto: "New recordings from your phone are transcribed on their own (free, on the M14), so this list is often empty. Anything that still needs a choice waits here: Summarize = AI notes and tasks (the cost shows first)." },
+    { path: "/conversations", spot: "#conv-list .item|.page-head", title: "Talks: everything you recorded",
+      text: "Every talk, newest first. Search, Filter and Sort sit on top. Tap a talk to open it." },
+    { path: "conv", spot: "#check-strip|.conv-head", title: "A talk: what matters first",
+      text: "The top of a talk shows what you owe, what others owe you, and anything worth a second look. Short and Detailed switch the notes." },
+    { path: "conv", spot: ".conv-head .sp-bar|.sp-todo|.conv-head", title: "Speakers: who said what",
+      text: "The color bar shows who talked how much. If it says \u201cto name\u201d, tap it to name the voices; Scribe Bot learns them for next time." },
+    { path: "/tasks", spot: "#task-list .task-row|.page-head", title: "Tasks: tap the circle when done",
+      text: "Every task from every talk. Tap the circle to mark it done (it turns green). Tap the task to edit it. Press and hold to pick several." },
+    { path: "/", spot: '.topbar a[href="/search"]|form[action="/search"][role="search"]|.page-head', title: "Today and Search",
+      text: "Today shows only what needs you, with your day in time order. Search finds any word in any talk, task or person. That's the tour!" },
   ];
+  // T3 (Brian, 2026-12-08): no finished talk yet = the two talk steps are left out (no half-loaded talk, no talk list
+  // described as a talk); the count and dots then say "of 4".
+  function tourSteps(st) { return TOUR.filter(function (s) { return s.path !== "conv" || (st && st.conv); }); }
   function tourState() { try { return JSON.parse(localStorage.getItem("tour") || "null"); } catch (_) { return null; } }
   function setTour(st) { try { if (st) localStorage.setItem("tour", JSON.stringify(st)); else localStorage.removeItem("tour"); } catch (_) {} }
   function tourPath(step, st) { return step.path === "conv" ? (st.conv ? "/conversations/" + st.conv : "/conversations") : step.path; }
+  function closeOtherPops() {   // nothing else open while the tour shows (Brian, 2026-11-26: no pop-up on a pop-up)
+    document.querySelectorAll("details[open]").forEach(function (d) { if (!d.closest("#tour") && !d.matches(".section, .fold-sec, .chart, details.transcript, details.steps")) d.open = false; });
+    document.querySelectorAll("#demo-welcome, .pp-sheet, #sp-sheet, .undo-bar, .copy-note, .recent-pop").forEach(function (el) { if (!el.hidden) { el.hidden = true; } });
+    try { localStorage.setItem("demo-welcome", "1"); } catch (_) {}
+    document.documentElement.classList.remove("pop-lock");
+  }
+  var tourSpot = null;
+  /* T10 (Brian, 2026-11-28): the ringed part could sit under the top bar or the list's pinned search bar, it moved when
+     the page scrolled, and each step landed somewhere different. Now the page stays still during the tour; each step
+     scrolls its part to just under the pinned bars (or as high as the page allows), and the ring never draws over the
+     bars or the card. */
+  function tourZone() {
+    var top = 0, bar = document.querySelector(".topbar"), dt = document.querySelector(".dtop");
+    [bar, dt].forEach(function (b) { if (b && !(tourSpot && b.contains(tourSpot)) && b.getClientRects().length && getComputedStyle(b).display !== "none") top = Math.max(top, b.getBoundingClientRect().bottom); });
+    var lb = document.querySelector(".lbar");
+    if (lb && tourSpot && lb.getClientRects().length && getComputedStyle(lb).position === "sticky" && (lb.compareDocumentPosition(tourSpot) & Node.DOCUMENT_POSITION_FOLLOWING))
+      top += lb.offsetHeight;
+    var card = document.getElementById("tour"), bot = card && !card.hidden ? card.getBoundingClientRect().top - 10 : innerHeight;
+    return { top: Math.max(0, top), bot: bot };
+  }
+  function placeHole() {
+    var hole = document.getElementById("tour-hole"); if (!hole) return;
+    if (!tourSpot || !tourState()) { hole.hidden = true; return; }
+    var z = tourZone(), r = tourSpot.getBoundingClientRect(), pad = 6, top = Math.max(r.top - pad, z.top), bot = Math.min(r.bottom + pad, z.bot);
+    hole.hidden = false;
+    hole.style.left = (r.left - pad) + "px"; hole.style.top = top + "px";
+    hole.style.width = (r.width + pad * 2) + "px"; hole.style.height = Math.max(bot - top, 0) + "px";
+  }
+  addEventListener("scroll", placeHole, { passive: true }); addEventListener("resize", placeHole);
+  /* SB-10 (a11y, 2026-12-08): the tour card and the welcome card take the focus when they show (the card itself, with
+     no ring and no scroll, so nothing looks different), so the keyboard and screen readers start there. When a card
+     closes with the keyboard inside it, the keyboard goes on to the page's main part. */
+  function takeFocus(card) { if (!card.contains(document.activeElement)) card.focus({ preventScroll: true }); }
+  function leaveCard(card) {
+    if (card.contains(document.activeElement) && window.sbKb && window.sbKb() && window.sbFocusBox) window.sbFocusBox(document.getElementById("content"));
+  }
   function showTour() {
     var st = tourState(), card = document.getElementById("tour");
     document.querySelectorAll(".tour-spot").forEach(function (el) { el.classList.remove("tour-spot"); });
+    tourSpot = null; document.documentElement.classList.remove("tour-on");
     if (!card) return;
-    if (!st) { card.hidden = true; return; }
-    var step = TOUR[st.i];
+    var steps = tourSteps(st);
+    if (!st || !steps[st.i]) { if (!card.hidden) leaveCard(card); card.hidden = true; placeHole(); return; }
+    var step = steps[st.i];
     if (location.pathname !== tourPath(step, st)) { location.href = tourPath(step, st); return; }
-    card.hidden = false;
-    document.getElementById("tour-count").textContent = "Step " + (st.i + 1) + " of " + TOUR.length;
+    closeOtherPops();
+    card.hidden = false; document.documentElement.classList.add("tour-on");
+    document.getElementById("tour-count").textContent = "Step " + (st.i + 1) + " of " + steps.length;
     document.getElementById("tour-title").textContent = step.title;
-    document.getElementById("tour-text").textContent = step.text;
+    document.getElementById("tour-text").textContent = step.textAuto && card.dataset.ask === "0" ? step.textAuto : step.text;
+    var dots = document.getElementById("tour-dots");
+    if (dots) dots.innerHTML = steps.map(function (_, i) { return '<i class="' + (i === st.i ? "on" : "") + '"></i>'; }).join("");
     card.querySelector('[data-tour="back"]').hidden = st.i === 0;
-    card.querySelector('[data-tour="next"]').textContent = st.i === TOUR.length - 1 ? "Finish" : "Next";
-    var spot = null;   // "a|b": the first of these that's on the page
-    step.spot.split("|").some(function (sel) { spot = document.querySelector(sel); return spot; });
-    if (spot) { spot.classList.add("tour-spot"); spot.scrollIntoView({ block: "start", behavior: "smooth" }); }   // top of the screen: the card sits at the bottom
+    card.querySelector('[data-tour="next"]').textContent = st.i === steps.length - 1 ? "Finish" : "Next";
+    step.spot.split("|").some(function (sel) { tourSpot = document.querySelector(sel); return tourSpot && tourSpot.getClientRects().length; });
+    document.documentElement.classList.remove("bars-away");
+    if (tourSpot) { tourSpot.classList.add("tour-spot");
+      var z = tourZone(), r = tourSpot.getBoundingClientRect();
+      window.scrollTo({ top: Math.max(0, scrollY + r.top - z.top - 14), behavior: "instant" }); }
+    placeHole(); setTimeout(placeHole, 60); setTimeout(placeHole, 350);
+    takeFocus(card);
   }
   document.addEventListener("click", function (e) {
     var start = e.target.closest("[data-tour-start]");
@@ -348,12 +493,21 @@
     var b = e.target.closest("[data-tour]");
     var st = tourState();
     if (!st) return;
-    // B26 (Brian, 2026-11-25): a tap anywhere outside the tour card ends the tour, like the ✕ (and Escape).
-    if (!b) { var card = document.getElementById("tour"); if (card && !card.hidden && !card.contains(e.target)) { setTour(null); showTour(); } return; }
-    if (b.dataset.tour === "skip" || (b.dataset.tour === "next" && st.i === TOUR.length - 1)) setTour(null);
+    if (!b) return;   // a tap outside the card is handled below, before anything else sees it
+    if (b.dataset.tour === "skip" || (b.dataset.tour === "next" && st.i === tourSteps(st).length - 1)) setTour(null);
     else { st.i = Math.max(0, st.i + (b.dataset.tour === "next" ? 1 : -1)); setTour(st); }
     showTour();
   });
+  // B26 (Brian, 2026-11-25): a tap anywhere outside the tour card ends the tour, like the ✕ (and Escape).
+  // F5 (2026-12-07, Firefox pre-check): it ONLY ends the tour. This listener runs first (capture) and eats the tap,
+  // so the talk or button under the dimmed area doesn't open as well.
+  document.addEventListener("click", function (e) {
+    var card = document.getElementById("tour");
+    if (!card || card.hidden || !tourState() || card.contains(e.target)) return;
+    if (e.target.closest && e.target.closest("[data-tour-start]")) return;   // "Take the tour" again restarts it
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    setTour(null); showTour();
+  }, true);
   document.addEventListener("keydown", function (e) {
     var card = document.getElementById("tour");
     if (e.key === "Escape" && card && !card.hidden && tourState()) { setTour(null); showTour(); }
@@ -364,13 +518,13 @@
     var w = document.getElementById("demo-welcome");
     if (!w) return;
     var seen = function () { try { return localStorage.getItem("demo-welcome") === "1"; } catch (_) { return true; } };
-    var close = function () { w.hidden = true; try { localStorage.setItem("demo-welcome", "1"); } catch (_) {} };
-    if (!seen() && !tourState() && !document.documentElement.classList.contains("in-pane")) w.hidden = false;
+    var close = function () { leaveCard(w); w.hidden = true; try { localStorage.setItem("demo-welcome", "1"); } catch (_) {} };
+    if (!seen() && !tourState() && !document.documentElement.classList.contains("in-pane")) { w.hidden = false; takeFocus(w); }
     w.addEventListener("click", function (e) { if (e.target.closest("[data-demo-welcome]")) close(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !w.hidden) close(); });
   })();
 
-  // Today's Processing card is replaced every 15 s: an opened "Each step" list stays open.
+  // Today's Processing card is replaced every 5 s: an opened "Each step" list stays open.
   var openSteps = [];
   document.addEventListener("htmx:beforeSwap", function (e) {
     if (e.detail.target.id !== "progress-live") return;
@@ -409,12 +563,39 @@
   document.addEventListener("htmx:afterSettle", tidy);
 
   // The Undo bar fades after 6 s (Undo still works from a page reload for 10 min via the server).
-  var undoTimer;
+  // SB-02 (a11y, 2026-12-08): it waits while the mouse is over it or the keyboard is in it, and starts its 6 s again
+  // when they leave; screen readers hear what it says (sbSay). Fingers: no change (a touch never counts as hovering).
+  var undoTimer, undoMouse = false;
   function undoAutoHide() {
     var b = document.getElementById("undo-bar");
     clearTimeout(undoTimer);
-    if (b && !b.hidden && !b.classList.contains("net-note")) undoTimer = setTimeout(function () { b.hidden = true; }, 6000);
+    if (b && !b.hidden && !b.classList.contains("net-note")) undoTimer = setTimeout(function () {
+      if ((undoMouse && b.matches(":hover")) || b.matches(":focus-within")) return;   // held open; mouse-out or focus-out starts it again
+      b.hidden = true;
+    }, 6000);
+    undoSay(b);
   }
+  window.sbUndoSay = function () { var b = document.getElementById("undo-bar"); if (b) { b._said = null; undoSay(b); } };   // the quick actions reuse the bar
+  // each bar (a new one arrives with every swap, the quick actions rewrite it) is read out once
+  function undoSay(b) {
+    if (!b || b.hidden || b.classList.contains("net-note") || !window.sbSay) return;
+    var lab = b.querySelector(".undo-label"), text = lab ? lab.textContent.replace(/\s+/g, " ").trim() : "";
+    if (!text || b._said === text + b.childElementCount) return;
+    b._said = text + b.childElementCount;
+    window.sbSay(text + (b.querySelector(".undo-btn") ? ". Undo is available." : ""));
+  }
+  document.addEventListener("pointerover", function (e) {
+    if (e.target.closest && e.target.closest("#undo-bar")) undoMouse = e.pointerType === "mouse";
+  });
+  document.addEventListener("pointerout", function (e) {
+    var b = e.target.closest && e.target.closest("#undo-bar");
+    if (!b || !undoMouse || (e.relatedTarget && b.contains(e.relatedTarget))) return;
+    undoMouse = false; undoAutoHide();
+  });
+  document.addEventListener("focusout", function (e) {
+    var b = e.target.closest && e.target.closest("#undo-bar");
+    if (b && !(e.relatedTarget && b.contains(e.relatedTarget))) setTimeout(function () { if (!b.matches(":focus-within")) undoAutoHide(); }, 0);
+  });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", undoAutoHide); else undoAutoHide();
   document.addEventListener("htmx:afterSettle", undoAutoHide);
   // Brian, 2026-11-20: it also hides by itself after fixes that refresh without htmx (fix who said what), and a
@@ -449,8 +630,6 @@
     var t = e.target;
     if (e.key === "Enter" && !e.shiftKey && t.matches && t.matches("textarea[data-enter-submits]")) { e.preventDefault(); t.form.requestSubmit(); }
   });
-  // Pickers that apply at once (Conversations › Sort): choosing an option submits its form.
-  document.addEventListener("change", function (e) { if (e.target.matches && e.target.matches("[data-submit-on-change]")) e.target.form.requestSubmit(); });
 
   // Edit in place: ✎ or double-tap turns the text into an edit box right where it is. Enter (single-line) or Save posts it
   // like the other in-place actions; Esc or Cancel puts the text back.
@@ -487,7 +666,11 @@
   function cancelEdit(f, away) {
     var el = f.previousElementSibling, pen = el && el.parentElement.querySelector(":scope > [data-edit-pencil]");
     if (el) el.hidden = false; if (pen) pen.hidden = false;
-    f.remove(); if (el && !away) (pen || el).focus && (pen || el).focus();   // clicked away: leave focus where it went
+    f.remove();
+    var to = el && !away ? pen || el : null;   // clicked away: leave focus where it went
+    // SB-14: a sheet's title only takes the focus back for the keyboard (a click on Cancel stays as it was)
+    if (to === el && el.matches("[data-edit-tap][role=button]") && !(window.sbKb && window.sbKb())) to = null;
+    if (to && to.focus) to.focus();
   }
   document.addEventListener("click", function (e) {
     var pen = e.target.closest("[data-edit-pencil]");
@@ -542,7 +725,7 @@
     var d = e.target; if (!d.open || !d.matches || !d.matches("details.line-edit")) return;
     var a = document.getElementById("player"); if (a && !a.paused) a.pause();
   }, true);
-  // R4-11: picking who said the line saves it at once; "Someone new…" asks for the name first
+  // R4-11: picking who said the line saves it at once; "Someone new" asks for the name first
   document.addEventListener("change", function (e) {
     var sel = e.target; if (!sel.matches || !sel.matches("select[data-le-who]")) return;
     var f = sel.form, extra = f.querySelectorAll(".le-new");
@@ -603,14 +786,14 @@
           var f = new FormData();
           var stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "_");
           f.append("file", new Blob(chunks, { type: "audio/webm" }), "Voice note " + stamp + ".webm");
-          // R5-13: a failed upload kept "Uploading…" for good; now it says so and the next tap sends the same note again
+          // R5-13: a failed upload kept saying Uploading for good; now it says so and the next tap sends the same note again
           var up = function () {
-            rec.textContent = "Uploading…";
+            rec.textContent = "Uploading"; rec.classList.add("busy");
             fetch("/capture/upload", { method: "POST", body: f }).then(function (r) {
               if (!r.ok) throw r.status;
               location.href = "/capture?saved=audio";
             }).catch(function (st) {
-              rec.textContent = "Didn't save · Tap to try again"; rec.dataset.retry = "1"; rec._retry = up;
+              rec.classList.remove("busy"); rec.textContent = "Didn't save · Tap to try again"; rec.dataset.retry = "1"; rec._retry = up;
               window.sbNote(window.sbFail(typeof st === "number" ? st : 0));
             });
           };
@@ -664,20 +847,20 @@
   // Jump bar: open the section (and any folded parent) before scrolling to it, so its header and content show. A
   // section in the wide-screen right column (.conv-side) scrolls inside that column only; the left one stays put.
   document.addEventListener("click", function (e) {
-    var a = e.target.closest(".jump-bar a, .rail-src a, .rail-out a");
+    var a = e.target.closest(".rail-src a, .rail-out a");
     if (!a) return;
     e.preventDefault();
     var side = document.querySelector(".conv-side"), wide = side && getComputedStyle(side).overflowY === "auto";
     if (a.hasAttribute("data-jump-top")) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      if (wide) side.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: window.sbSmooth() });
+      if (wide) side.scrollTo({ top: 0, behavior: window.sbSmooth() });
       return;
     }
     var t = document.getElementById(a.getAttribute("href").slice(1));
     if (!t) return;
     for (var d = t; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
-    if (wide && side.contains(t)) side.scrollTo({ top: side.scrollTop + t.getBoundingClientRect().top - side.getBoundingClientRect().top, behavior: "smooth" });
-    else t.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (wide && side.contains(t)) side.scrollTo({ top: side.scrollTop + t.getBoundingClientRect().top - side.getBoundingClientRect().top, behavior: window.sbSmooth() });
+    else t.scrollIntoView({ behavior: window.sbSmooth(), block: "start" });
     // A short glow on where you landed (Brian, 2026-11-20, like his portfolio). A long section glows only its heading.
     // Only the heading glows (Brian, 2026-11-21: a glow around the whole section looked cut off and muddy)
     var g = t.matches(".line, .list-head, .section-head, .part-div") ? t
@@ -699,14 +882,14 @@
       b.setAttribute("aria-expanded", "true");
       var p = document.getElementById(b.dataset.panel); p.hidden = false;
       var f = p.querySelector("input, select, textarea"); if (f) f.focus({ preventScroll: true });
-      if (p.scrollIntoView) setTimeout(function () { p.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 30);
+      if (p.scrollIntoView) setTimeout(function () { p.scrollIntoView({ block: "nearest", behavior: window.sbSmooth() }); }, 30);
     }
   });
   // Autosave forms ([data-autosave], hx-trigger=change): say "Saved" after each change.
   document.addEventListener("htmx:afterRequest", function (e) {
     var f = e.detail.elt; if (!f || !f.matches || !f.matches("[data-autosave]")) return;
     var st = f.querySelector(".save-state"); if (!st) return;
-    st.textContent = e.detail.successful ? "Saved ✓" : "Couldn't save. Check your connection and try again.";
+    if (e.detail.successful) st.innerHTML = 'Saved <svg class="icon ic-in" aria-hidden="true"><use href="#i-check"/></svg>'; else st.textContent = "Couldn't save. Check your connection and try again.";
     st.classList.toggle("saved", e.detail.successful);
   });
   document.addEventListener("DOMContentLoaded", onPage);
@@ -737,7 +920,7 @@
       rows.forEach(function (r, i) { if (i >= n) r.classList.add("cap-hidden"); });
       var bar = document.createElement("div"); bar.className = "cap-more";
       bar.innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-cap-more>See ' + (rows.length - n) + ' more</button>' +
-        (card.dataset.all ? '<a class="btn btn-ghost btn-sm" href="' + card.dataset.all + '">See all ›</a>' : "");
+        (card.dataset.all ? '<a class="btn btn-ghost btn-sm" href="' + card.dataset.all + '">See all <svg class="icon ic-go" aria-hidden="true"><use href="#i-chev"/></svg></a>' : "");
       card.appendChild(bar);
     });
   }
@@ -793,12 +976,12 @@
     bar = document.createElement("div"); bar.className = "split-bar"; bar.hidden = true; bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", "Fix these words");
     var sp = []; try { sp = JSON.parse(lines.dataset.splitSpeakers || "[]"); } catch (_) {}
-    bar.innerHTML = '<button type="button" class="btn btn-primary btn-sm" data-split>✂ Split here</button>' +
+    bar.innerHTML = '<button type="button" class="btn btn-primary btn-sm" data-split><svg class="icon ic-in" aria-hidden="true"><use href="#i-cut"/></svg>Split here</button>' +
       '<button type="button" class="btn btn-sm split-who" data-who aria-expanded="false">Who said this? ▾</button>' +
       '<div class="split-menu" hidden>' + sp.map(function (s) {
         return '<button type="button" data-sp="' + s[0] + '"><i style="background:' + s[2] + '"></i>' +
           String(s[1]).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }) + '</button>';
-      }).join("") + '<form data-split-new><input name="n" placeholder="Someone else…" aria-label="Someone else\'s name"><button class="btn btn-sm">OK</button></form></div>';
+      }).join("") + '<form data-split-new><input name="n" placeholder="Someone else" aria-label="Someone else\'s name"><button class="btn btn-sm">OK</button></form></div>';
     document.body.appendChild(bar);
     // Keep the selection while tapping the bar (a tap would otherwise clear it before the click lands)
     bar.addEventListener("pointerdown", function (e) { if (!e.target.closest("input")) e.preventDefault(); });
@@ -896,7 +1079,7 @@
     if (head.getBoundingClientRect().top >= top) { p.hidden = true; return; }   // its name is still on screen
     var s = sp(cur.dataset.sp);
     pinLine = cur;
-    p.querySelector("i").style.background = s[2]; p.querySelector("b").textContent = s[1];
+    p.querySelector("i").style.setProperty("--sc", s[2]); p.querySelector("b").textContent = s[1];
     p.querySelector("span").textContent = "talking since " + mmss(parseFloat(head.dataset.start) || 0);
     p.hidden = false;
   }
@@ -931,7 +1114,7 @@
       var fresh = document.createElement("details");
       fresh.className = "line-edit"; fresh.setAttribute("hx-get", "/segments/" + r.id + "/edit"); fresh.setAttribute("hx-trigger", "toggle once");
       fresh.setAttribute("hx-target", "find .chip-panel"); fresh.setAttribute("hx-swap", "outerHTML");
-      fresh.innerHTML = d.querySelector("summary").outerHTML + '<div class="chip-panel"><p class="meta">Loading…</p></div>';
+      fresh.innerHTML = d.querySelector("summary").outerHTML + '<div class="chip-panel"><p class="meta busy">Loading</p></div>';
       d.replaceWith(fresh);
       if (window.htmx) htmx.process(fresh);
     }
@@ -955,6 +1138,7 @@
       u.innerHTML = '<span class="undo-label">' + esc(j.undo.label) + '</span><form method="post" action="/undo/' + j.undo.id +
         '"><button class="btn btn-ghost undo-btn">Undo</button></form><button type="button" class="icon-btn" data-dismiss-undo aria-label="Dismiss" title="Hide this bar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>';
       u.classList.remove("net-note"); u.hidden = false;
+      if (window.sbUndoSay) window.sbUndoSay();   // SB-02: read out each fix, even one with the same words
     }
   }
   function send(url, data) {
@@ -964,7 +1148,7 @@
       return r.json();
     }).then(apply).catch(function () {
       var u = document.getElementById("undo-bar");
-      if (u) { u.innerHTML = '<span class="undo-label">That didn\'t save. Reloading…</span>'; u.hidden = false; }
+      if (u) { u.innerHTML = '<span class="undo-label">That didn\'t save. <span class="busy">Reloading</span></span>'; u.hidden = false; if (window.sbUndoSay) window.sbUndoSay(); }
       setTimeout(function () { location.reload(); }, 1200);
     });
   }
@@ -982,7 +1166,7 @@
     }, 1500);
   }
   var lastPart = 0;
-  window.ScribeFix = { send: send, regroup: regroup, busy: function () { return !!part || Date.now() - lastPart < 900; } };
+  window.ScribeFix = { send: send, busy: function () { return !!part || Date.now() - lastPart < 900; } };
   function closeMenu() { if (menu) { menu.remove(); menu = null; } }
   function endPart() {
     if (!part) return;
@@ -1020,14 +1204,14 @@
   function names(skip, mark) {
     return speakers().filter(function (s) { return String(s[0]) !== String(skip); }).map(function (s) {
       return '<button type="button" data-sp="' + s[0] + '"><i style="background:' + esc(s[2]) + '"></i>' + esc(s[1]) +
-        (String(s[0]) === String(mark) ? " ✓" : "") + "</button>";
-    }).join("") + '<form><input name="n" placeholder="Someone else…" aria-label="Someone else\'s name"><button class="btn btn-sm">OK</button></form>';
+        (String(s[0]) === String(mark) ? ' <svg class="icon ic-in" aria-hidden="true"><use href="#i-check"/></svg>' : "") + "</button>";
+    }).join("") + '<form><input name="n" placeholder="Someone else" aria-label="Someone else\'s name"><button class="btn btn-sm">OK</button></form>';
   }
   function whoMenu(line, anchor) {
     var blk = block(line), here = line.dataset.sp;
     openMenu(anchor, '<div class="split-menu"><p class="fix-title">Who said ' + (blk.length > 1 ? "these " + blk.length + " lines" : "this line") + "?</p>" +
-      names(null, here) + '<button type="button" data-part class="fix-part">✂ Only part of it?</button>' +
-      '<button type="button" data-fixwords class="fix-part">✎ Fix words in this line</button></div>', function (c) {
+      names(null, here) + '<button type="button" data-part class="fix-part"><svg class="icon ic-in" aria-hidden="true"><use href="#i-cut"/></svg>Only part of it?</button>' +
+      '<button type="button" data-fixwords class="fix-part"><svg class="icon ic-in" aria-hidden="true"><use href="#i-pencil"/></svg>Fix words in this line</button></div>', function (c) {
       if (c.part) return startPart(blk);
       if (c.fixwords) { var x = line.querySelector("[data-edit-url]"); if (x && window.ScribeEdit) { delete x.dataset.wrapped; x.textContent = x.dataset.editValue || x.textContent; window.ScribeEdit(x); } return; }
       if (c.speaker_id && c.speaker_id === here) return;
@@ -1101,7 +1285,7 @@ window.ScribeUpload = (function () {
   function el() {
     if (card) return card;
     card = document.createElement("div"); card.className = "up-card"; card.setAttribute("role", "status"); card.setAttribute("aria-live", "polite");
-    card.innerHTML = '<div class="up-head"><b class="up-title"></b><button type="button" class="up-x" aria-label="Close">✕</button></div>' +
+    card.innerHTML = '<div class="up-head"><b class="up-title"></b><button type="button" class="up-x" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>' +
       '<div class="up-bar"><i></i></div><div class="up-now meta"></div><ul class="up-list"></ul><div class="up-actions"></div>';
     document.body.appendChild(card);
     card.querySelector(".up-x").addEventListener("click", close);
@@ -1166,7 +1350,7 @@ window.ScribeUpload = (function () {
     var acts = c.querySelector(".up-actions");
     acts.innerHTML = '<div class="up-choose" role="radiogroup" aria-label="What to make">' +
       '<button type="button" class="up-opt" data-up-ai="0" role="radio"><i class="qs-radio"></i><span><b>Transcribe only</b><small>Free · Summarize any of them later</small></span></button>' +
-      '<button type="button" class="up-opt" data-up-ai="1" role="radio"><i class="qs-radio"></i><span><b>Transcribe + AI notes</b><small class="up-cost">Summary, tasks and decisions · working out the cost…</small></span></button></div>' +
+      '<button type="button" class="up-opt" data-up-ai="1" role="radio"><i class="qs-radio"></i><span><b>Transcribe + AI notes</b><small class="up-cost">Summary, tasks and decisions · <span class="busy">working out the cost</span></small></span></button></div>' +
       '<div class="up-btns"><button type="button" class="btn btn-ghost up-cancel">Cancel</button><button type="button" class="btn btn-primary up-go">Upload</button></div>';
     var pick = last === "1" ? "1" : "0";
     function paintPick() { acts.querySelectorAll(".up-opt").forEach(function (b) { var on = b.dataset.upAi === pick; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); }); }
@@ -1201,7 +1385,7 @@ window.ScribeUpload = (function () {
     function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
     function precheck() {
       if (!(window.crypto && crypto.subtle)) return Promise.resolve();
-      title.textContent = "Checking for duplicates…";
+      title.innerHTML = '<span class="busy">Checking for duplicates</span>';
       var hs = [], k = 0;
       return files.reduce(function (p, f) {
         return p.then(function () {
@@ -1227,7 +1411,7 @@ window.ScribeUpload = (function () {
       li.className = "up-row up-now-row"; li.querySelector(".up-st").textContent = "Uploading";
       li.scrollIntoView({ block: "nearest" });
       send(f, function (done, size) {
-        if (done < 0) { now.textContent = f.name + " · Checking and saving on the M14…"; li.querySelector(".up-st").textContent = "Checking"; return; }
+        if (done < 0) { now.innerHTML = esc(f.name) + ' · <span class="busy">Checking and saving on the M14</span>'; li.querySelector(".up-st").textContent = "Checking"; return; }
         now.textContent = f.name + " · " + mb(done) + " of " + mb(size) + " (" + Math.round(done / size * 100) + "%)";
         bar.style.width = Math.min(100, (before + done) / total * 100) + "%";
       }).then(function (res) {
@@ -1248,7 +1432,7 @@ window.ScribeUpload = (function () {
       if (dup) parts.push(dup + " already in Scribe Bot");
       if (bad) parts.push(bad + " didn't upload");
       title.textContent = demo && !added && !bad ? "Demo: nothing was uploaded" :
-        (bad ? "Done, with problems: " : "✓ Done: ") + (parts.join(" · ") || "nothing sent");
+        (bad ? "Done, with problems: " : "Done: ") + (parts.join(" · ") || "nothing sent");
       now.textContent = added ? (withAi ? "New recordings show in Talks within a minute; AI notes follow a few minutes after each transcript." : "New recordings show in Talks within a minute, transcript only. Summarize any of them when you like.") :
         dup && !bad ? "Nothing new: Scribe Bot already had these." :
         demo ? "This demo is for looking around. To add recordings, run Scribe Bot on your own computer." : "";
@@ -1383,7 +1567,7 @@ window.ScribeUpload = (function () {
     // Headed sections, Today's group titles and list date headings (2026-11-20: Today, Inbox, Talks, People and Tasks
     // all get a rail once they're taller than about a screen and a half).
     var hs = [].filter.call(document.querySelectorAll("#content .section-head h2, #content details.section > summary h2, #content section > h2, " +
-      "#content h2.group-title, #content .list-head"), function (h) { return h.offsetParent !== null && h.textContent.trim(); });
+      "#content .list-head"), function (h) { return h.offsetParent !== null && h.textContent.trim(); });
     if (hs.length < 2 || document.documentElement.scrollHeight < innerHeight * 1.4) return [];
     return [{ id: "content", label: "Top", top: true }].concat(hs.map(function (h, i) {
       var box = h.classList.contains("list-head") ? h : h.closest("section, details.section, .section-head") || h;
@@ -1488,6 +1672,24 @@ window.ScribeUpload = (function () {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", build); else build();
 })();
 
+/* F2 (2026-12-07, Firefox pre-check): Firefox on Android does its own long-press at about 500 ms: it cancels the touch
+   and sends "contextmenu". The lists' holds wait 480 ms, so on a busy phone Firefox could get there first and the hold
+   did nothing. Each list hands its hold to arm(); Firefox's long-press on that same row then does it at once, and
+   whichever comes first (our timer or Firefox) wins: it never runs twice. Lifting the finger or moving 8px cancels it. */
+function holdBackup(rowSel) {
+  var run = null, at = 0, x = 0, y = 0;
+  document.addEventListener("pointerup", function () { run = null; });
+  document.addEventListener("pointermove", function (e) { if (run && Math.hypot(e.clientX - x, e.clientY - y) > 8) run = null; });
+  document.addEventListener("contextmenu", function (e) {
+    if (run && Date.now() - at < 1500 && e.target.closest && e.target.closest(rowSel)) { var f = run; run = null; f(); }
+  });
+  return { arm: function (fn, e) {
+    var done = false; at = Date.now(); x = e.clientX; y = e.clientY;
+    run = function () { if (done) return; done = true; run = null; fn(); };
+    return run;
+  } };
+}
+
 /* FX-A filter panel: tap outside, Cancel or Esc closes it. */
 (function () {
   document.addEventListener("click", function (e) {
@@ -1512,7 +1714,7 @@ window.ScribeUpload = (function () {
     var mc = document.querySelector("[data-pick-all]"); if (mc && l) { var tot = l.querySelectorAll(".item [data-row-cb]").length; mc.setAttribute("aria-checked", n() && n() >= tot ? "true" : n() ? "mixed" : "false"); }
     if (bar) { bar.hidden = !on; bar.querySelector(".pick-n").textContent = n() + " selected"; /* F59: same word as the other select bars */
       [].forEach.call(bar.querySelectorAll("[data-pick-export], [data-pick-act]"), function (x) { x.disabled = !n(); }); }
-    var b = document.querySelector("[data-pick-mode]:not(.pk-x)"); if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.textContent = on ? "Done" : "Select"; }
+    var b = document.querySelector("[data-pick-mode]:not(.pk-x)"); if (b) { b.setAttribute("aria-pressed", on ? "true" : "false"); b.hidden = on; }   // P2 (2026-11-26): no second "Done" while picking; ✕ ends it
     var head = document.querySelector("[data-export-head]");
     if (head) head.innerHTML = on && n() ? "<b>Export " + n() + " selected talk" + (n() > 1 ? "s" : "") + "</b>" : '<b>Export the talks shown</b> <span class="muted">(up to 100)</span>';
     [].forEach.call(document.querySelectorAll(".fx-more .dl-list a[href]"), function (a) {
@@ -1549,7 +1751,7 @@ window.ScribeUpload = (function () {
       if (act.dataset.pickAct === "ai") { location.href = "/talks-bulk/ai?ids=" + ids; return; }   // the cost first
       var lab = act.querySelector("span") || act;   // the label next to the icon
       if (act.dataset.pickAct === "merge" && n() < 2) { lab.textContent = "Pick 2+"; setTimeout(function () { lab.textContent = "Merge"; }, 1500); return; }
-      act.disabled = true; if (act.dataset.pickAct === "merge") lab.textContent = "Merging.";
+      act.disabled = true; if (act.dataset.pickAct === "merge") { lab.textContent = "Merging"; act.classList.add("busy"); }
       var f = new FormData(); f.append("ids", ids); f.append("what", act.dataset.pickAct);
       fetch("/talks-bulk", { method: "POST", body: f, credentials: "same-origin" }).then(function (r) {
         if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.detail || window.sbFail(r.status)); });
@@ -1572,14 +1774,14 @@ window.ScribeUpload = (function () {
   }, true);
   document.addEventListener("keydown", function (e) { var L = list(); if (e.key === "Escape" && L && L.classList.contains("picking")) { L.classList.remove("picking"); picked = {}; paint(); } });
   // Long-press a talk to start picking (Brian, 2026-11-22: "unable to click and hold and select them"), like the Inbox
-  var held = null, heldAt = 0, heldIt = null;
+  var held = null, heldAt = 0, heldIt = null, hb = holdBackup("#conv-list .item");
   document.addEventListener("pointerdown", function (e) {
     var it = e.target.closest && e.target.closest("#conv-list .item"), l = list();
     if (!it || !l || l.classList.contains("picking") || e.pointerType === "mouse") return;
-    held = setTimeout(function () {
+    held = setTimeout(hb.arm(function () {
       held = null; heldAt = Date.now(); heldIt = it; l.classList.add("picking"); picked = {};
       var id = idOf(it); if (id) picked[id] = 1; paint();
-    }, 480);
+    }, e), 480);
     held0 = [e.clientX, e.clientY];
   });
   var held0 = [0, 0];   // moving 8px any way (a swipe or a scroll) cancels the long-press (2026-11-22)
@@ -1617,7 +1819,7 @@ window.ScribeUpload = (function () {
     var rows = document.querySelectorAll("#inbox-list .in-row"), n = Object.keys(picked).length;
     rows.forEach(function (r) { var on = !!picked[r.dataset.pickId]; r.classList.toggle("picked", on); var cb = r.querySelector("[data-in-cb]"); if (cb) cb.setAttribute("aria-checked", on); });
     var all = b.querySelector(".pk-all-in"); if (all) all.setAttribute("aria-checked", n && n === rows.length ? "true" : n ? "mixed" : "false");
-    var sb = document.querySelector('[data-inpick="start"]'); if (sb) sb.textContent = picking ? "Done" : "Select";
+    var sb = document.querySelector('[data-inpick="start"]'); if (sb) sb.hidden = picking;   // P2: the ✕ in the picking bar ends it
     // F60 (screen pass): with nothing selected the actions looked ready but did nothing; dimmed like Talks' bar
     b.querySelectorAll(".pk-bot button").forEach(function (x) { x.disabled = !n; });
   }
@@ -1650,7 +1852,7 @@ window.ScribeUpload = (function () {
       if (what === "merge") {
         var lb = b.querySelector(".pk-l") || b;
         if (ids.length < 2) { lb.textContent = "Pick 2+"; setTimeout(function () { lb.textContent = "Merge"; }, 1500); return; }
-        // Brian, 2026-11-21: "merging takes a while". The list changes at once (the picked rows fold into one "Merging…"
+        // Brian, 2026-11-21: "merging takes a while". The list changes at once (the picked rows fold into one Merging
         // row) and the joining carries on in the background; the new recording drops in when it's ready. Leaving the page
         // doesn't stop it (the M14 finishes the merge either way).
         var rows = ids.map(function (id) { return document.getElementById("rec-" + id); }).filter(Boolean);
@@ -1668,7 +1870,7 @@ window.ScribeUpload = (function () {
             var doc = new DOMParser().parseFromString(html, "text/html"), fresh = doc.getElementById("inbox-list"), cur = document.getElementById("inbox-list");
             if (fresh && cur) { cur.replaceWith(fresh); if (window.htmx) htmx.process(fresh); }
             var nid = (r.url.split("#rec-")[1] || ""), nr = nid && document.getElementById("rec-" + nid);
-            if (nr) { nr.classList.add("jump-glow"); nr.scrollIntoView({ block: "center", behavior: "smooth" }); }
+            if (nr) { nr.classList.add("jump-glow"); nr.scrollIntoView({ block: "center", behavior: window.sbSmooth() }); }
           });
         }).catch(function (err) {
           ph.remove(); rows.forEach(function (r) { r.hidden = false; });
@@ -1679,7 +1881,7 @@ window.ScribeUpload = (function () {
       // R5-24: Summarize shows the total cost first (it used to spend straight away)
       if (what === "ai") { location.href = "/inbox-bulk/ai?ids=" + ids.join(","); return; }
       // one request for the lot; older recordings are got ready on the way (2026-11-22: they used to be skipped silently)
-      b.disabled = true; var bl = b.querySelector(".pk-l"); if (bl) bl.textContent = "Working.";
+      b.disabled = true; var bl = b.querySelector(".pk-l"); if (bl) bl.textContent = "Working"; b.classList.add("busy");
       var bf = new FormData(); bf.append("ids", ids.join(",")); bf.append("what", what);
       fetch("/inbox/bulk", { method: "POST", body: bf, credentials: "same-origin" }).then(function (r) {
         if (!r.ok) throw new Error("bulk " + r.status);
@@ -1697,11 +1899,11 @@ window.ScribeUpload = (function () {
   document.addEventListener("pointerdown", function (e) {
     var r = e.target.closest && e.target.closest("#inbox-list .in-row > summary");
     if (!r || picking || e.pointerType === "mouse") return;
-    held = setTimeout(function () { held = null; heldAt = Date.now(); start(); var id = r.parentElement.dataset.pickId; if (id) picked[id] = 1; paint(); }, 480);
+    held = setTimeout(hbIn.arm(function () { held = null; heldAt = Date.now(); start(); var id = r.parentElement.dataset.pickId; if (id) picked[id] = 1; paint(); }, e), 480);
     held0 = [e.clientX, e.clientY];
   });
   // a finger that moves 8px any way (scroll OR a sideways swipe) is not a long-press (2026-11-22: a slow swipe selected)
-  var held0 = [0, 0];
+  var held0 = [0, 0], hbIn = holdBackup("#inbox-list .in-row > summary");
   ["pointerup", "pointercancel", "pointermove"].forEach(function (ev) { document.addEventListener(ev, function (e) { if (held && (ev !== "pointermove" || Math.hypot(e.clientX - held0[0], e.clientY - held0[1]) > 8)) { clearTimeout(held); held = null; } }); });
   document.addEventListener("contextmenu", function (e) { if (e.target.closest && e.target.closest("#inbox-list .in-row")) e.preventDefault(); });
   document.addEventListener("htmx:afterSettle", function () { if (!bar()) { picking = false; picked = {}; } });
@@ -1768,11 +1970,11 @@ document.addEventListener("change", function (e) {
       // F60 (screen pass): People, Tasks and Trash dim their actions at 0 selected too, like Talks and Inbox
       var k = Object.keys(picked).length; b.querySelectorAll(".pk-bot button").forEach(function (x) { x.disabled = !k; });
     });
-    document.querySelectorAll("[data-pk-start]").forEach(function (b) { b.textContent = b.dataset.pkStart === on ? "Done" : "Select"; });
+    document.querySelectorAll("[data-pk-start]").forEach(function (b) { b.hidden = b.dataset.pkStart === on; });   /* P2: the ✕ in the picking bar ends it */
   }
   function start(id) { on = id; picked = {}; paint(); }
   function stop() { on = null; picked = {}; paint(); }
-  window.ScribePick = { stop: stop, active: function () { return !!on; } };
+  window.ScribePick = { active: function () { return !!on; } };
   document.addEventListener("click", function (e) {
     if (!e.target.closest) return;
     var s = e.target.closest("[data-pk-start]");
@@ -1827,9 +2029,14 @@ document.addEventListener("change", function (e) {
     var r = e.target.closest && e.target.closest("[data-picker] [data-pick-id]");
     if (!r || on || e.pointerType === "mouse") return;
     var l = r.closest("[data-picker]");
-    held = setTimeout(function () { held = null; heldAt = Date.now(); start(l.id); picked[r.dataset.pickId] = 1; paint(); }, 480);
+    held = setTimeout(hbPk.arm(function () { held = null; heldAt = Date.now(); start(l.id); picked[r.dataset.pickId] = 1; paint(); }, e), 480);
+    hx = e.clientX; hy = e.clientY;
   });
-  ["pointerup", "pointercancel", "pointermove"].forEach(function (ev) { document.addEventListener(ev, function (e) { if (held && (ev !== "pointermove" || Math.abs(e.movementY) > 4)) { clearTimeout(held); held = null; } }); });
+  var hbPk = holdBackup("[data-picker] [data-pick-id]");
+  /* T01 (2026-11-28): only up/down movement cancelled the hold here, so a slow sideways swipe on Tasks or People also
+     started Select. Moving 8px any way cancels it, like the Talks and Inbox lists. */
+  var hx = 0, hy = 0;
+  ["pointerup", "pointercancel", "pointermove"].forEach(function (ev) { document.addEventListener(ev, function (e) { if (held && (ev !== "pointermove" || Math.hypot(e.clientX - hx, e.clientY - hy) > 8)) { clearTimeout(held); held = null; } }); });
   document.addEventListener("contextmenu", function (e) { if (e.target.closest && e.target.closest("[data-picker] [data-pick-id]")) e.preventDefault(); });
   document.addEventListener("htmx:afterSettle", function () { if (on && !list()) { on = null; picked = {}; } paint(); });
 })();
@@ -1849,22 +2056,15 @@ document.addEventListener("click", function (e) {
   var d = document.getElementById(t.dataset.openSheet); if (d) { e.preventDefault(); d.open = true; }
 });
 
-/* "+N more" / "Hide" speakers on a talk (2026-11-21). */
-document.addEventListener("click", function (e) {
-  var b = e.target.closest && e.target.closest("[data-sp-more]"); if (!b) return;
-  var on = b.closest(".legend").classList.toggle("show-all");
-  b.textContent = on ? "Hide" : "+" + b.dataset.n + " more";
-});
-
 /* Tasks (Brian, 2026-11-21): long-press a task also opens its sheet (the ⋯ is gone). */
 (function () {
-  var held = null, at = 0, x0 = 0, y0 = 0;
+  var held = null, at = 0, x0 = 0, y0 = 0, hb = holdBackup(".task-row [data-open-sheet]");
   document.addEventListener("pointerdown", function (e) {
     var r = e.target.closest && e.target.closest(".task-row [data-open-sheet]");
     // N4 (2026-11-25): in a list you can pick from, a long-press starts picking (like Inbox and People); a tap opens it
     if (!r || e.pointerType === "mouse" || r.closest("[data-picker]") || (window.ScribePick && window.ScribePick.active())) return;
     x0 = e.clientX; y0 = e.clientY;
-    held = setTimeout(function () { held = null; at = Date.now(); var d = document.getElementById(r.dataset.openSheet); if (d) d.open = true; }, 480);
+    held = setTimeout(hb.arm(function () { held = null; at = Date.now(); var d = document.getElementById(r.dataset.openSheet); if (d) d.open = true; }, e), 480);
   });
   document.addEventListener("pointermove", function (e) { if (held && (Math.abs(e.clientX - x0) > 8 || Math.abs(e.clientY - y0) > 8)) { clearTimeout(held); held = null; } });
   ["pointerup", "pointercancel"].forEach(function (ev) { document.addEventListener(ev, function () { if (held) { clearTimeout(held); held = null; } }); });
@@ -1889,7 +2089,7 @@ document.addEventListener("input", function (e) {
 document.addEventListener("click", function (e) {
   var b = e.target.closest && e.target.closest("[data-notes]"); if (!b) return;
   var card = b.closest("section") || b.closest(".card"), d = b.dataset.notes === "detailed";
-  b.parentNode.querySelectorAll("[data-notes]").forEach(function (x) { x.classList.toggle("on", x === b); });
+  b.parentNode.querySelectorAll("[data-notes]").forEach(function (x) { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b ? "true" : "false"); });   // SB-38
   var s = card.querySelector(".notes-short"), dt = card.querySelector(".notes-detailed");
   if (s) s.hidden = d; if (dt) dt.hidden = !d;
   // Scrolled down inside the summary (tabs pinned)? Start the other one at its top (Brian, 2026-11-23)
@@ -1899,23 +2099,23 @@ document.addEventListener("click", function (e) {
 
 /* One-tap pickers (Brian, 2026-11-21: "too many extra clicks"). A row marked data-quick-pick opens its date / date-and-time
    picker straight away; any data-autosave field saves the moment you choose (no Save / OK buttons). A person list's
-   "＋ Someone new…" shows a name box instead: Enter or tapping away saves it. Sheets marked data-keep-open stay open
+   "＋ Someone new" shows a name box instead: Enter or tapping away saves it. Sheets marked data-keep-open stay open
    after the save so you can change the next thing. */
 (function () {
   function fill(sel) {
     var tpl = document.getElementById("people-options");
     if (!tpl || sel.dataset.filled) return;
     sel.appendChild(tpl.content.cloneNode(true));
-    if (sel.hasAttribute("data-autosave")) { var o = document.createElement("option"); o.value = "__new"; o.textContent = "＋ Someone new…"; sel.appendChild(o); }
+    if (sel.hasAttribute("data-autosave")) { var o = document.createElement("option"); o.value = "__new"; o.textContent = "＋ Someone new"; sel.appendChild(o); }
     sel.value = sel.dataset.selected || ""; sel.dataset.filled = "1";
   }
   ["pointerdown", "focusin"].forEach(function (ev) {
     document.addEventListener(ev, function (e) { var s = e.target.closest && e.target.closest("select[data-people]"); if (s) fill(s); }, true);
   });
-  document.addEventListener("toggle", function (e) {   // the "＋ Someone new…" option for lists filled by the older code
+  document.addEventListener("toggle", function (e) {   // the "＋ Someone new" option for lists filled by the older code
     if (!e.target.open || !e.target.querySelectorAll) return;
     e.target.querySelectorAll("select[data-people][data-autosave]").forEach(function (s) {
-      if (!s.querySelector('option[value="__new"]')) { var o = document.createElement("option"); o.value = "__new"; o.textContent = "＋ Someone new…"; s.appendChild(o); }
+      if (!s.querySelector('option[value="__new"]')) { var o = document.createElement("option"); o.value = "__new"; o.textContent = "＋ Someone new"; s.appendChild(o); }
     });
   }, true);
   document.addEventListener("click", function (e) {
@@ -2049,7 +2249,7 @@ document.addEventListener("click", function (e) {
       // when it would end under the tab bar or below the screen
       if (d.tagName === "DETAILS" && d.open && d.matches(".speaker-chip, .line-edit, .tag-add, details.edit")) {
         var c = d.querySelector(":scope > .chip-panel, :scope > :not(summary)");
-        if (c && getComputedStyle(c).position !== "absolute" && getComputedStyle(c).position !== "fixed") c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        if (c && getComputedStyle(c).position !== "absolute" && getComputedStyle(c).position !== "fixed") c.scrollIntoView({ block: "nearest", behavior: window.sbSmooth() });
       }
     });
   }, true);
@@ -2071,7 +2271,7 @@ document.addEventListener("click", function (e) {
      back under 55% the other buttons return. Letting go earlier keeps the buttons open (past 40% of their width, or
      after a flick) or springs the row back.
    - Every settle is a spring that starts at the finger's own speed, so a flick and a slow let-go both feel natural,
-     with a hint of bounce when buttons open and none when the row closes. A row that leaves (Delete, Done, Dismiss…)
+     with a hint of bounce when buttons open and none when the row closes. A row that leaves (Delete, Done, Dismiss)
      flies off at the finger's speed and the gap folds shut. */
 (function () {
   var BW = 76, FULL = 0.55, st = null, open = null;
@@ -2093,9 +2293,11 @@ document.addEventListener("click", function (e) {
     var top = row.offsetTop + (h === row ? 0 : h.offsetTop), left = row.offsetLeft + (h === row ? 0 : h.offsetLeft);
     var pl = Math.max(0, left), pr = Math.max(0, box.clientWidth - left - h.offsetWidth);
     L.style.cssText += ";top:" + (top + 1) + "px;left:0;width:" + box.clientWidth + "px;height:" + (h.offsetHeight - 2) + "px";   // 1px in from the row edges: no colour fringe
-    var bg = getComputedStyle(box).backgroundColor;
-    h.style.setProperty("--sw-bg", bg && bg !== "rgba(0, 0, 0, 0)" ? bg : "var(--surface)");
-    h.style.boxShadow = "-" + pl + "px 0 0 var(--sw-bg), " + pr + "px 0 0 var(--sw-bg)";
+    // T01: the first ancestor that paints a background (a list inside a card used the page's --surface, a lighter grey)
+    var bg = "", el = box; while (el && el.nodeType === 1) { var c = getComputedStyle(el).backgroundColor; if (c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent") { bg = c; break; } el = el.parentElement; }
+    h.style.setProperty("--sw-bg", bg || "var(--surface)");
+    L.style.setProperty("--sw-near", "var(--sw-" + (a[a.length - 1].c || "ink") + ")");   // the strip behind the seam = the button next to the row
+    h.style.setProperty("--sw-sh", "-" + pl + "px 0 0 var(--sw-bg), " + pr + "px 0 0 var(--sw-bg)");
     a.forEach(function (x) {
       var b = document.createElement("button"); b.type = "button"; b.className = "sw-b sw-c-" + (x.c || "ink"); b.dataset.sel = x.f;
       b.setAttribute("aria-label", x.t);
@@ -2104,14 +2306,36 @@ document.addEventListener("click", function (e) {
       var t = document.createElement("span"); t.className = "sw-t"; t.textContent = x.t; w.appendChild(t);
       b.appendChild(w); L.appendChild(b);
     });
-    box.insertBefore(L, row); h.classList.add("sw-host");
+    // F8 (2026-12-07): the strip goes at the END of the list, not just before its row. It's placed by top/left and sits
+    // under the row either way, but a new element in the middle of a 40-row list made the browser restyle every row
+    // after it (23-31 ms at phone speed, a visible stall as a Talks swipe began); at the end it costs about 7 ms.
+    box.appendChild(L); h.classList.add("sw-host");
     return L;
+  }
+  // F8 (2026-12-07, Firefox pre-check): a button word's width, measured on an off-screen canvas in the label's own font
+  // (.sw-in in app.css: 600 .72rem system-ui, letter-spacing .01em). Reading it from the strip forced the browser to lay
+  // out the whole page mid-swipe: on the 40-row Talks list that was a 36-75 ms stall as every swipe started.
+  // The root font size is read when the finger first touches (nothing changed yet, so it's free), never mid-swipe.
+  var wc = null, wcache = {}, rem = 16;
+  function readRem() { var r = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; if (r !== rem) { rem = r; wcache = {}; }
+    if (!wc) { wc = document.createElement("canvas").getContext("2d"); wc.font = "600 " + (0.72 * rem) + "px system-ui, sans-serif"; wc.measureText("x"); } }
+  function wordW(s) {
+    if (wcache[s] == null) {
+      if (!wc) wc = document.createElement("canvas").getContext("2d");
+      wc.font = "600 " + (0.72 * rem) + "px system-ui, sans-serif";
+      wcache[s] = Math.ceil(wc.measureText(s).width + s.length * 0.0072 * rem);
+    }
+    return wcache[s];
   }
   // one place moves a row: its transform, and the strip's gap (--p) that sizes the buttons
   function put(row, x) {
     var h = host(row); h._x = x;
     h.style.transform = x ? "translate3d(" + x.toFixed(2) + "px,0,0)" : "";
-    var L = layer(row); if (L) L.style.setProperty("--p", Math.abs(x).toFixed(1));
+    var L = layer(row); if (!L) return;
+    L.style.setProperty("--p", Math.abs(x).toFixed(1));
+    var w = Math.abs(x) / (+L.style.getPropertyValue("--n") || 1);   // each button's width now
+    if (!L._lw) L._lw = Math.max.apply(null, [].map.call(L.querySelectorAll(".sw-t"), function (t) { return wordW(t.textContent); }).concat(0)) + 16;   // the widest word
+    L.classList.toggle("sw-ico", w >= 34); L.classList.toggle("sw-lab", w >= Math.max(56, L._lw));
   }
   function stop(row) { var h = host(row); if (h._raf) { cancelAnimationFrame(h._raf); h._raf = 0; } }
   // a damped spring from where the row is, at velocity v (px/ms), to x = to; done() when it rests there
@@ -2143,7 +2367,7 @@ document.addEventListener("click", function (e) {
   }
   function cleanup(row) {
     var h = host(row);
-    stop(row); h.classList.remove("sw-host"); h.style.boxShadow = ""; h.style.transform = ""; h._x = 0; h._leaving = false;
+    stop(row); h.classList.remove("sw-host"); h.style.removeProperty("--sw-sh"); h.style.transform = ""; h._x = 0; h._leaving = false;
     var L = layer(row); if (L) L.remove();
     if (row.parentElement && !row.parentElement.querySelector(":scope > .sw-layer")) row.parentElement.classList.remove("sw-box");
   }
@@ -2179,6 +2403,7 @@ document.addEventListener("click", function (e) {
     // sent rows to Trash)
     if (e.touches[0].clientX <= 28 && innerWidth < 960 && document.getElementById("drawer")) { st = null; return; }
     var h = host(row); if (h._leaving) { st = null; return; }   // already on its way out
+    readRem();
     st = { row: row, x: e.touches[0].clientX - (h._x || 0), y: e.touches[0].clientY, dx: h._x || 0, on: false, w: h.offsetWidth,
            v: 0, lx: e.touches[0].clientX, lt: e.timeStamp, side: null };
     if (h._raf) { stop(row); st.on = true; st.side = h._x < 0 ? "l" : h._x > 0 ? "r" : null; st.L = layer(row); }   // caught mid-settle: carry on from there
@@ -2249,7 +2474,11 @@ document.addEventListener("click", function (e) {
       var b = t.getBoundingClientRect();
       if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) { e.preventDefault(); t.close(); return; }
     }
-    var open = [].filter.call(document.querySelectorAll(OPEN), function (d) { return !d.contains(t); });
+    // F6 (2026-12-07): a control drawn ON an open pop-up but kept outside it in the page ("Don't know" sits over the
+    // speaker chip) is part of it: a tap inside the pop-up's own box is never "outside", so it isn't swallowed.
+    function inBox(d) { if (!e.clientX && !e.clientY) return false; var r = d.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }
+    var open = [].filter.call(document.querySelectorAll(OPEN), function (d) { return !d.contains(t) && !inBox(d); });
     // A bottom sheet whose dimmed backdrop sits under the top bar (Status): a tap on the dimmed top bar closes it too.
     [].forEach.call(document.querySelectorAll("details.fx-sheet[open]"), function (d) {
       if (window.ScribeDp && window.ScribeDp.on() && d.matches(window.ScribeDp.SHEETS)) return;   // T8: the reading pane stays open
@@ -2308,9 +2537,7 @@ document.addEventListener("click", function (e) {
   document.addEventListener("htmx:afterSettle", function (e) {
     if (!e.target || !e.target.querySelector || !/^#L\d+$/.test(location.hash)) return;
     var ln = e.target.querySelector(location.hash) || (e.target.id === location.hash.slice(1) ? e.target : null);
-    if (!ln) return;
-    document.querySelectorAll(".line.cursor").forEach(function (l) { if (l !== ln) l.classList.remove("cursor"); });   // F117: one mark
-    ln.classList.add("cursor"); ln.scrollIntoView({ block: "center" });
+    if (ln && window.sbMarkLine) window.sbMarkLine(ln);   // F117: one mark (P4: one helper)
   });
 })();
 
@@ -2443,7 +2670,14 @@ document.addEventListener("click", function (e) {
         .then(function (d) { if (!d || mark === null) return; (d.gone || []).forEach(apply); if (d.last > mark) mark = d.last; }).catch(function () {});
     } catch (_) {}
   }
-  setInterval(ping, 25000);
+  /* T13 (Brian, 2026-11-28: deleted on the Pixel, the computer only updated after a refresh): the check ran every 25 s,
+     so watching both screens it looked broken. Now every 5 s while this page is on screen and was used in the last
+     3 minutes (a tiny request), every 25 s when idle; any tap, key or mouse move after idling checks at once. */
+  var used = Date.now(), lastPing = 0;
+  function tick() { var idle = Date.now() - used > 180000; if (Date.now() - lastPing >= (idle ? 25000 : 5000) - 300) { lastPing = Date.now(); ping(); } }
+  setInterval(tick, 5000);
+  ["pointerdown", "keydown", "mousemove", "touchstart"].forEach(function (ev) { addEventListener(ev, function () {
+    var wasIdle = Date.now() - used > 180000; used = Date.now(); if (wasIdle) { lastPing = Date.now(); ping(); } }, { passive: true, capture: true }); });
   addEventListener("focus", ping);   // B7: back to this window: catch up at once
   document.addEventListener("visibilitychange", ping);
   addEventListener("online", ping);   // R4-01: the computer's network changed (Wi-Fi switch, wake): warm the new connection before the next tap
@@ -2470,13 +2704,17 @@ document.addEventListener("click", function (e) {
    narrows it; "＋ Add … as a new person" appears for a name not on the list. The list's own extra choices
    ("✕ Not X", "Don't know") show at the bottom. Picking sets the list and saves exactly as before. */
 (function () {
-  var COLORS = ["#2563eb", "#7c3aed", "#0d9488", "#db2777", "#ea580c", "#16a34a", "#ca8a04", "#4f46e5", "#0891b2", "#be123c"];
+  var COLORS = ["#2563eb", "#7c3aed", "#0f766e", "#db2777", "#c2410c", "#15803d", "#a16207", "#4f46e5", "#0e7490", "#be123c"];   // V5-5: white initials 4.5:1+
   function isPicker(s) { return s && s.tagName === "SELECT" && (s.hasAttribute("data-people") || !!s.querySelector('option[value="__new"]')); }
-  var TITLE = /^(?:(?:dr|doctor|mr|mrs|ms|mx|miss|prof|professor|rev|reverend|pastor|rabbi|fr|sir|dame|hon|judge|coach|capt|captain|sgt|lt|col|gen|officer|nurse|dean)\.?\s+)+(?=\S+\s+\S)/i;   // B8: titles in general
+  var TITLE = /^(?:(?:dr|doctor|mr|mrs|ms|mx|miss|prof|professor|rev|reverend|pastor|rabbi|fr|sir|dame|hon|judge|coach|capt|captain|sgt|lt|col|gen|officer|nurse)\.?\s+)+(?=\S+\s+\S)/i;   // B8: titles in general
   function initials(n) { return n.replace(/^Me \(Brian\)$/, "Brian").replace(TITLE, "").split(/\s+/).filter(function (w) { return /^\p{L}/u.test(w); }).map(function (w) { return w[0]; }).join("").slice(0, 2).toUpperCase(); }
   function color(n) { var h = 0; for (var i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0; return COLORS[h % COLORS.length]; }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }   // R5-06: quotes too (used in attributes)
   var sheet = null, sel = null, data = null, cache = {};
+  // SB-03 (a11y, 2026-12-08): opened with the keyboard, the search box takes the focus (a tap doesn't, so the phone's
+  // keyboard doesn't pop up), Tab stays inside the sheet, and closing it puts the keyboard back where it was.
+  var byKey = false, opener = null;
+  function kbNow() { return byKey || !!(window.sbKb && window.sbKb()); }
   function row(p, cls) {
     return '<button type="button" class="pp-row ' + (cls || "") + '" data-id="' + p.id + '"><span class="pp-av" style="background:' + color(p.name) + '">' + esc(initials(p.name)) +
       '</span><span class="pp-tx"><b>' + esc(p.name) + '</b>' + (p.sub ? '<small>' + esc(p.sub) + '</small>' : "") + '</span></button>';
@@ -2486,7 +2724,7 @@ document.addEventListener("click", function (e) {
     q = (q || "").trim().toLowerCase();
     var extras = [].filter.call(sel.options, function (o) { return /^__(?!new)/.test(o.value); });
     var canNew = !!sel.querySelector('option[value="__new"]');
-    if (!data) { list.innerHTML = '<p class="pp-msg">Loading…</p>'; return; }
+    if (!data) { list.innerHTML = '<p class="pp-msg busy">Loading</p>'; return; }
     if (q) {
       var hits = data.all.filter(function (p) { return p.name.toLowerCase().indexOf(q) >= 0; })
         .sort(function (a, b) { return (a.name.toLowerCase().indexOf(q) === 0 ? 0 : 1) - (b.name.toLowerCase().indexOf(q) === 0 ? 0 : 1); });
@@ -2500,7 +2738,7 @@ document.addEventListener("click", function (e) {
       h += '<h4 class="pp-sec">Everyone · A–Z</h4>';
       var last = "";
       data.all.forEach(function (p) { var L = (p.name.replace(TITLE, "")[0] || "#").toUpperCase(); if (L !== last) { last = L; letters.push(L); L = esc(L); h += '<span class="pp-l" id="pp-l-' + L + '"></span>'; } h += row(p); });
-      if (canNew) h += '<button type="button" class="pp-row pp-new" data-new="1"><span class="pp-av pp-plus">＋</span><span class="pp-tx"><b>Someone new…</b></span></button>';
+      if (canNew) h += '<button type="button" class="pp-row pp-new" data-new="1"><span class="pp-av pp-plus">＋</span><span class="pp-tx"><b>Someone new</b></span></button>';
       rail.innerHTML = letters.length > 6 ? letters.map(function (L) { L = esc(L); return '<button type="button" data-l="' + L + '">' + L + '</button>'; }).join("") : "";
       rail.hidden = letters.length <= 6;
     }
@@ -2511,13 +2749,20 @@ document.addEventListener("click", function (e) {
   }
   function build() {
     sheet = document.createElement("div"); sheet.className = "pp-sheet"; sheet.hidden = true;
-    sheet.innerHTML = '<div class="pp-back"></div><div class="pp-body" role="dialog" aria-label="Pick a person"><div class="pp-grab"></div>' +
-      '<div class="pp-head"><b class="pp-title">Who is it?</b><button type="button" class="pp-x" aria-label="Close">✕</button></div>' +
-      '<label class="pp-search"><svg class="icon"><use href="#i-search"/></svg><input class="pp-q" type="search" autocomplete="off" placeholder="Search or type a new name"></label>' +
+    sheet.innerHTML = '<div class="pp-back"></div><div class="pp-body" role="dialog" aria-modal="true" aria-label="Pick a person"><div class="pp-grab"></div>' +
+      '<div class="pp-head"><b class="pp-title">Who is it?</b><button type="button" class="pp-x" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button></div>' +
+      '<label class="pp-search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input class="pp-q" type="search" autocomplete="off" aria-label="Search people" placeholder="Search or type a new name"></label>' +
       '<div class="pp-scroll"><div class="pp-list"></div></div><div class="pp-rail" hidden></div></div>';
     document.body.appendChild(sheet);
     sheet.querySelector(".pp-q").addEventListener("input", function (e) { render(e.target.value); });
     sheet.querySelector(".pp-q").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); var f = sheet.querySelector(".pp-list .pp-row"); if (f) f.click(); } });
+    sheet.addEventListener("keydown", function (e) {   // SB-03: Tab goes round the sheet, not out behind it
+      if (e.key !== "Tab") return;
+      var fs = [].filter.call(sheet.querySelectorAll(".pp-body button, .pp-body input"), function (x) { return !x.disabled && x.getClientRects().length; });
+      if (!fs.length) return;
+      var i = fs.indexOf(document.activeElement), j = e.shiftKey ? (i <= 0 ? fs.length - 1 : i - 1) : (i < 0 || i === fs.length - 1 ? 0 : i + 1);
+      e.preventDefault(); fs[j].focus();
+    });
     sheet.addEventListener("click", function (e) {
       if (e.target.closest(".pp-back, .pp-x")) return close();
       var L = e.target.closest(".pp-rail button"); if (L) { jump(L); return; }
@@ -2548,20 +2793,48 @@ document.addEventListener("click", function (e) {
     sheet.addEventListener("touchstart", function (e) { if (e.target.closest(".pp-grab, .pp-head")) y0 = e.touches[0].clientY; }, { passive: true });
     sheet.addEventListener("touchend", function (e) { if (y0 != null && e.changedTouches[0].clientY - y0 > 60) close(); y0 = null; });
   }
-  function close() { if (sheet) { sheet.hidden = true; document.documentElement.classList.remove("pop-lock"); } sel = null; }
-  function open(s) {
+  function close() {
+    var back = sheet && !sheet.hidden && opener && opener.isConnected && kbNow() && (byKey || sheet.contains(document.activeElement)) ? opener : null;
+    if (sheet) { sheet.hidden = true; document.documentElement.classList.remove("pop-lock"); } sel = null;
+    byKey = false; opener = null;
+    if (back) { if (!back.getClientRects().length && back.closest) back = back.closest("details") && back.closest("details").querySelector(":scope > summary") || back; back.focus(); }
+  }
+  function open(s, by) {
     if (!sheet) build();
-    sel = s; data = null;
-    var m = s.form && /\/speakers\/(\d+)\//.exec(s.form.getAttribute("action") || s.form.getAttribute("hx-post") || ""), c = /\/conversations\/(\d+)/.exec(location.pathname);
-    var key = (m ? m[1] : 0) + ":" + (c ? c[1] : 0);
+    sel = s; data = null; byKey = !!by; opener = by || null;
+    var k = keyOf(s), key = k[0] + ":" + k[1];
     sheet.querySelector(".pp-title").textContent = s.getAttribute("aria-label") || "Who is it?";
     sheet.querySelector(".pp-q").value = ""; sheet.querySelector(".pp-scroll").scrollTop = 0;
     sheet.hidden = false; document.documentElement.classList.add("pop-lock"); render("");
-    if (cache[key]) { data = cache[key]; render(""); return; }
-    fetch("/people/pick?sid=" + (m ? m[1] : 0) + "&cid=" + (c ? c[1] : 0), { credentials: "same-origin" }).then(function (r) { return r.json(); })
-      .then(function (j) { cache[key] = j; if (sel === s) { data = j; render(sheet.querySelector(".pp-q").value); } })
-      .catch(function () { close(); s.focus(); if (window.sbNote) window.sbNote("Couldn't load the list of people. Check the connection, then try again."); });
+    // B2 (Brian, 2026-11-26: "Who is it?" is slow to open): never wait on the M4→M14 link. Show the names already in the
+    // list at once (or the last copy), then swap in the full list with suggestions when it arrives.
+    data = cache[key] || quick(s); render("");
+    if (byKey) sheet.querySelector(".pp-q").focus();
+    if (cache[key] && !stale[key]) return;
+    load(s, key).then(function (j) { if (sel === s && j) { data = j; render(sheet.querySelector(".pp-q").value); } })
+      .catch(function () { if (sel === s && !data) { close(); s.focus(); if (window.sbNote) window.sbNote("Couldn't load the list of people. Check the connection, then try again."); } });
   }
+  var stale = {}, pending = {};
+  function keyOf(s) {
+    var m = s.form && /\/speakers\/(\d+)\//.exec(s.form.getAttribute("action") || s.form.getAttribute("hx-post") || ""), c = /\/conversations\/(\d+)/.exec(location.pathname);
+    return [(m ? m[1] : 0), (c ? c[1] : 0)];
+  }
+  function load(s, key) {
+    if (pending[key]) return pending[key];
+    var k = keyOf(s);
+    return pending[key] = fetch("/people/pick?sid=" + k[0] + "&cid=" + k[1], { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw r; return r.json(); })
+      .then(function (j) { cache[key] = j; delete stale[key]; delete pending[key]; return j; }, function (err) { delete pending[key]; throw err; });
+  }
+  function quick(s) {   // the names the list already holds (no counts or suggestions yet)
+    var all = [].filter.call(s.options, function (o) { return /^\d+$/.test(o.value); }).map(function (o) { return { id: +o.value, name: o.textContent.trim() }; });
+    return all.length ? { suggested: [], all: all.sort(function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; }) } : null;
+  }
+  // Prefetch while the person reads the row: opening a speaker (or any row holding a picker) starts the load
+  document.addEventListener("toggle", function (e) {
+    var d = e.target; if (!d.open || !d.querySelector) return;
+    var s = [].filter.call(d.querySelectorAll("select"), isPicker)[0]; if (!s) return;
+    var k = keyOf(s), key = k[0] + ":" + k[1]; if (!cache[key] || stale[key]) load(s, key).catch(function () {});
+  }, true);
   function grab(e) { var s = e.target.closest && e.target.closest("select"); if (!isPicker(s) || s.disabled) return; e.preventDefault(); open(s); }
   document.addEventListener("mousedown", grab, true);
   var t0 = null;   // a scroll that happens to start on the list must not open it
@@ -2573,14 +2846,14 @@ document.addEventListener("click", function (e) {
   }, { capture: true, passive: false });
   document.addEventListener("keydown", function (e) {
     if (sheet && !sheet.hidden && e.key === "Escape") { close(); return; }
-    var s = e.target; if (isPicker(s) && (e.key === "Enter" || e.key === " " || e.key === "ArrowDown")) { e.preventDefault(); open(s); }
+    var s = e.target; if (isPicker(s) && (e.key === "Enter" || e.key === " " || e.key === "ArrowDown")) { e.preventDefault(); open(s, s); }
   }, true);
-  document.addEventListener("htmx:afterSettle", function () { cache = {}; });   // a new person may have been added
+  document.addEventListener("htmx:afterSettle", function () { Object.keys(cache).forEach(function (k) { stale[k] = 1; }); });   // a new person may have been added: refresh quietly next time
   // A button that opens a picker in the same pop-up ("Move to someone else" on a note, 2026-11-22)
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-pick-for]"); if (!b) return;
     var s = document.getElementById(b.dataset.pickFor); if (!s) return;
-    e.preventDefault(); s.dispatchEvent(new Event("pointerdown", { bubbles: true })); open(s);
+    e.preventDefault(); s.dispatchEvent(new Event("pointerdown", { bubbles: true })); open(s, e.detail === 0 ? b : null);   // e.detail 0: Enter or Space
   });
 })();
 
@@ -2611,6 +2884,7 @@ document.addEventListener("click", function (e) {
   document.addEventListener("touchstart", function (e) {
     hide(); shown = false;
     var el = e.target.closest && e.target.closest("button, a, summary, [role=button], .icon-btn");
+    if (el && el.matches("[data-edit-tap]")) return;   // a sheet's title is a button only for the keyboard (SB-14): no label on hold
     if (!el || el.closest(OWN) && !el.matches(".icon-btn, .btn-icon, [aria-label]")) return;
     var s = label(el); if (!s) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
@@ -2637,7 +2911,7 @@ document.addEventListener("click", function (e) {
   var it = e.target.closest && e.target.closest("details .menu-item[hx-get], details .menu-item[data-open-sheet]");
   if (!it) return;
   var d = it.closest("details[open]"); if (d) d.open = false;
-  var slot = it.getAttribute("hx-target"); if (slot) setTimeout(function () { var s = document.querySelector(slot); if (s) s.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 250);
+  var slot = it.getAttribute("hx-target"); if (slot) setTimeout(function () { var s = document.querySelector(slot); if (s) s.scrollIntoView({ block: "nearest", behavior: window.sbSmooth() }); }, 250);
 });
 
 /* Talks "See more" (Brian, 2026-11-23): a date group with lots of talks (19 memos in one week) shows the first 5 and
@@ -2732,4 +3006,341 @@ document.addEventListener("click", function (e) {
   document.addEventListener("play", function (e) { if (e.target && e.target.id === "player") stop(); }, true);
   document.addEventListener("htmx:beforeSwap", stop);
   document.addEventListener("toggle", function (e) { if (btn && e.target.tagName === "DETAILS" && !e.target.open && e.target.contains(btn)) stop(); }, true);
+})();
+
+/* F138 (Brian, 2026-11-26: "i tried the marking as done and it's kind of slow, fix that"). A quick action waited for
+   the M14 twice: the post, then a redirect to the whole page built again, and only then did the row change. Now a
+   form marked data-quick shows its result at once and is sent in the background with X-Quick: 1, which app.py answers
+   with a small note (the Undo bar's label and id), never a page:
+     fold  the row folds away now (it leaves this list: Done, Delete, Dismiss, Restore...)
+     stay  the row stays; once saved, that row alone is fetched fresh (a reminder's badge), or leaves if it's gone
+     mark  a talk's own task list, where done tasks stay: the circle fills at once and the request goes on as before
+   Undo puts the rows back where they were at once; a failure puts them back too, with a short note. */
+(function () {
+  var back = {}, busy = 0, empty = [];
+  function rowOf(f) { return f.closest("[data-quick-row]") || f.closest(".item, .in-row"); }
+  function note(t) { if (window.sbNote) window.sbNote(t); }
+  function fail(err) { return err instanceof TypeError ? window.sbFail(0) : (err && err.message) || window.sbFail(500); }
+  function shut(row) {   // the row's own sheet or menu closes first (on a computer the sheet is the reading pane)
+    [].forEach.call(row.querySelectorAll("details[open]"), function (d) { d.open = false; });
+    if (row.matches("details[open]")) row.open = false;
+  }
+  function clean(row) {  // a swipe moved the row aside and folded it: undo that too
+    [row, row.querySelector(":scope > summary")].forEach(function (el) {
+      if (!el) return;
+      [].slice.call(el.classList).forEach(function (c) { if (/^(sw-|qa-)/.test(c)) el.classList.remove(c); });
+      ["transform", "transition-duration", "box-shadow", "height", "overflow"].forEach(function (p) { el.style.removeProperty(p); });
+    });
+  }
+  function uncap(card) {  // Today's short lists ("See 2 more"): the next hidden row takes the folded one's place
+    if (!card || !card.matches || !card.matches("[data-cap]")) return;
+    var n = parseInt(card.dataset.cap, 10) || 3, h = card.querySelector(":scope > .item.cap-hidden");
+    if (h && card.querySelectorAll(":scope > .item:not(.cap-hidden)").length < n) h.classList.remove("cap-hidden");
+    var left = card.querySelectorAll(":scope > .item.cap-hidden").length, b = card.querySelector(":scope > .cap-more [data-cap-more]");
+    if (b) { if (left) b.textContent = "See " + left + " more"; else b.remove(); }
+  }
+  function fold(row, done) {
+    shut(row);
+    var s = { row: row, parent: row.parentNode, next: row.nextSibling, t: [] }, wait = done ? 170 : 0;
+    row.classList.add("qa-gone");
+    if (done) row.classList.add("qa-done");   // the circle fills green with its ✓ first, then the row folds
+    s.t.push(setTimeout(function () {
+      row.style.height = row.offsetHeight + "px"; row.style.overflow = "hidden"; void row.offsetHeight;
+      row.classList.add("qa-fold"); row.style.height = "0px";
+    }, wait));
+    s.t.push(setTimeout(function () {
+      if (!row.parentNode) return;
+      s.parent = row.parentNode; s.next = row.nextSibling;
+      [].slice.call(s.parent.children).forEach(function (c) { if (c._row === row) c.remove(); });   // a swipe's colour layer
+      row.remove(); uncap(s.parent);
+    }, wait + 260));
+    return s;
+  }
+  function putBack(s) {
+    s.t.forEach(clearTimeout); clean(s.row);
+    if (s.row.parentNode) return true;
+    if (!s.parent.isConnected) return false;
+    s.parent.insertBefore(s.row, s.next && s.next.parentNode === s.parent ? s.next : null);
+    return true;
+  }
+  function fresh(id) {   // the server's own version of one row or list; gone from the page = gone here too
+    if (!id || !window.htmx || !document.getElementById(id)) return;
+    htmx.ajax("GET", location.pathname + location.search, { target: "#" + id, select: "#" + id, swap: "outerHTML" });
+  }
+  function post(f, by) {
+    var fd; try { fd = new FormData(f, by || undefined); } catch (_) { fd = new FormData(f); if (by && by.name) fd.append(by.name, by.value); }
+    busy++;
+    return fetch(f.getAttribute("action"), { method: "POST", body: fd, credentials: "same-origin", headers: { "X-Quick": "1" } }).then(function (r) {
+      var js = (r.headers.get("content-type") || "").indexOf("json") >= 0;
+      if (!r.ok) return (js ? r.json() : Promise.resolve({})).catch(function () { return {}; }).then(function (j) {
+        throw new Error(typeof j.detail === "string" ? j.detail : window.sbFail(r.status)); });
+      if (!js) { location.reload(); return new Promise(function () {}); }   // an answer that is a page: show it
+      return r.json();
+    }).then(function (j) {
+      if (j.to && new URL(j.to, location.href).pathname !== location.pathname) { location.href = j.to; return new Promise(function () {}); }
+      return j;
+    }).finally(function () {
+      if (--busy) return;
+      var e = empty; empty = []; e.forEach(fresh);   // a list left empty shows its own "nothing here" once all is saved
+    });
+  }
+  function bar(j, spots) {
+    var u = document.getElementById("undo-bar"); if (!u || (!j.undo && !j.note)) return;
+    var x = '<button type="button" class="icon-btn" data-dismiss-undo aria-label="Dismiss" title="Hide this bar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>';
+    u.innerHTML = '<span class="undo-label"></span>' + (j.undo ? '<form method="post" action="/undo/' + (+j.undo.id) + '" data-quick-undo="' + (+j.undo.id) +
+      '"><button class="btn btn-ghost undo-btn">Undo</button></form>' : "") + x;
+    u.querySelector(".undo-label").textContent = j.undo ? j.undo.label : j.note;
+    if (j.undo) back[j.undo.id] = spots;
+    u.classList.remove("net-note"); u.hidden = false;
+    if (window.sbUndoSay) window.sbUndoSay();   // SB-02: read out even when the words are the same as last time
+  }
+  document.addEventListener("submit", function (e) {
+    var f = e.target;
+    if (e.defaultPrevented || !f.matches) return;
+    var uid = f.getAttribute("data-quick-undo");
+    if (uid && back[uid]) {   // Undo: the rows come back now; the server catches up in the background
+      e.preventDefault(); e.stopImmediatePropagation();
+      var spots = back[uid], ok = true, ub = document.getElementById("undo-bar"); delete back[uid];
+      var wasIn = ub.contains(document.activeElement);   // SB-04: the keyboard was on Undo: it goes back to the row
+      ub.hidden = true;
+      spots.forEach(function (s) { if (s.row && !putBack(s)) ok = false; });
+      if (wasIn && spots[0] && spots[0].keep) spots[0].keep.back(true);
+      post(f).then(function () { if (!ok) location.reload(); spots.forEach(function (s) { if (s.id) fresh(s.id); }); })
+        .catch(function (err) { note(fail(err)); setTimeout(function () { location.reload(); }, 1600); });
+      return;
+    }
+    var mode = f.getAttribute("data-quick"), row = mode && rowOf(f);
+    if (!row || !row.isConnected) return;
+    if (mode === "mark") { row.classList.toggle("qa-flip"); return; }   // htmx sends it and swaps in the saved rows
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (row.classList.contains("qa-gone")) return;   // a second tap while it folds: sent once
+    var keep = window.sbKeep && window.sbKeep(row);   // SB-04: where the keyboard goes next (keyboard users only)
+    var menu = f.closest(".row-menu[open], .chip-menu[open]"); if (menu) menu.open = false;
+    if (mode === "stay") {
+      shut(row); row.classList.add("qa-wait"); if (keep) keep.stay();
+      post(f, e.submitter).then(function (j) { row.classList.remove("qa-wait"); bar(j, [{ id: row.id, keep: keep }]); fresh(row.id); })
+        .catch(function (err) { row.classList.remove("qa-wait"); note(fail(err)); });
+      return;
+    }
+    var done = /\/done$/.test(f.getAttribute("action")), s = fold(row, done);
+    s.keep = keep; if (keep) keep.leave();
+    post(f, e.submitter).then(function (j) {
+      bar(j, [s]);
+      var box = s.parent && s.parent.closest && s.parent.closest("[id]");
+      if (box && !box.querySelector(".item, .in-row") && empty.indexOf(box.id) < 0) empty.push(box.id);
+    }).catch(function (err) { if (!putBack(s)) location.reload(); else if (keep) keep.back(); note(fail(err)); });
+  }, true);
+  // mark: a request htmx couldn't finish leaves the circle as it was (htmx shows the note)
+  document.addEventListener("htmx:afterRequest", function (e) {
+    var f = e.detail && e.detail.elt; if (e.detail.successful || !f || !f.matches || !f.matches('form[data-quick="mark"]')) return;
+    var r = rowOf(f); if (r) r.classList.remove("qa-flip");
+  });
+})();
+
+/* Sheets slide up smoothly (Brian, 2026-11-28 night: task pop-ups "popping up very weird"). The moment a phone sheet
+   opens (before the browser paints), its panel is placed just below the screen; after one painted frame it slides
+   up. A keyframe animation started too early: a slow first frame used it up and the sheet just appeared. */
+/* ROOT CAUSE (Brian, 2026-11-28 night, Firefox screenshot: a task's sheet showed INSIDE its row, cut to the row's
+   edges, then jumped to full screen). A tapped row gets a pressed look that trims it to its rounded edges
+   (clip-path), and Firefox on Android keeps that pressed look a moment after the finger lifts, while the sheet is
+   already open. A trimmed, moved (transform), blurred (filter) or animating box traps every pop-up inside it, so the
+   sheet was drawn inside the row. Now, while any sheet is open, every box around it is marked .sh-anc and loses those
+   styles (CSS), so a sheet always covers the screen. Marked before the first paint (this observer runs then). */
+var syncSheetAncestors = (function () {
+  function sync() {
+    var keep = [];
+    document.querySelectorAll("details.fx-sheet[open]").forEach(function (d) {
+      for (var a = d.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) keep.push(a);
+    });
+    document.querySelectorAll(".sh-anc").forEach(function (a) { if (keep.indexOf(a) < 0) a.classList.remove("sh-anc"); });
+    keep.forEach(function (a) { if (!a.classList.contains("sh-anc")) a.classList.add("sh-anc"); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sync); else sync();
+  document.addEventListener("htmx:afterSettle", sync);
+  return sync;
+})();
+(function () {
+  var mq = matchMedia("(max-width: 959px)"), still = matchMedia("(prefers-reduced-motion: reduce)");
+  if (!window.MutationObserver) return;
+  new MutationObserver(function (ms) {
+    syncSheetAncestors();
+    if (!mq.matches || still.matches) return;
+    ms.forEach(function (m) {
+      var d = m.target;
+      if (!d.open || !d.matches || !d.matches("details.fx-sheet") || document.documentElement.classList.contains("in-pane")) return;
+      if (window.ScribeDp && window.ScribeDp.on && window.ScribeDp.on()) return;   // the reading pane doesn't slide
+      var body = d.querySelector(":scope > .fx-body"); if (!body) return;
+      body.classList.add("sh-in");
+      requestAnimationFrame(function () { requestAnimationFrame(function () { body.classList.remove("sh-in"); }); });
+    });
+  }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["open"] });
+})();
+
+/* F3 (Brian, 2026-12-08, picked A): on small phones (under 400 px) the Sort box was cut ("Newe", "Last sp"). There the
+   sort names get short (New, A–Z, Due) so the whole name always shows; wider screens keep the full names. Every sort
+   name in the app needs a short form here (a unit test checks). */
+(function () {
+  var SHORT = { "Newest": "New", "Oldest": "Old", "Longest": "Long", "Shortest": "Short", "By tag": "Tag",
+    "Last spoke": "Recent", "Most talked": "Most", "Name": "A–Z", "Open items with you": "Open", "Has notes": "Notes",
+    "Last 7 days": "7 days", "Last 30 days": "30 days", "Not in 30 days": "Older", "Due date": "Due", "Recently added": "Added" };
+  if (!window.matchMedia) return;
+  var mq = matchMedia("(max-width: 399px)");
+  function apply(root) {
+    (root && root.querySelectorAll ? root : document).querySelectorAll("select.fx-sort option").forEach(function (o) {
+      if (!o.dataset.full) o.dataset.full = o.textContent.trim();
+      var s = SHORT[o.dataset.full];
+      if (s) o.textContent = mq.matches ? s : o.dataset.full;
+    });
+  }
+  function all() { apply(document); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", all); else all();
+  if (mq.addEventListener) mq.addEventListener("change", all); else if (mq.addListener) mq.addListener(all);
+  document.addEventListener("htmx:afterSwap", function (e) { apply(e.target.parentNode || document); });
+  window.addEventListener("pageshow", all);
+})();
+
+/* A11y, keyboard access (2026-12-08, triage SB-12, SB-14). Nothing here changes what a mouse or touch user sees. */
+(function () {
+  /* SB-12: a pick box (a role=checkbox span) ticks with Space or Enter, like a real checkbox (Shift too, for a range).
+     SB-14: a sheet's title (role=button) starts its edit with Enter or Space, like a tap. Caught first, so Space
+     doesn't also play the recording. */
+  document.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if ((e.key !== " " && e.key !== "Enter") || e.metaKey || e.ctrlKey || e.altKey || !t.matches) return;
+    if (t.matches('[role="checkbox"][tabindex]')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat) t.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: e.shiftKey }));
+    } else if (t.matches("[data-edit-tap][role=button]") && window.ScribeEdit) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!e.repeat) window.ScribeEdit(t);
+    }
+  }, true);
+  // A box ticked with a mouse or finger lets go of focus, as before it could take it (the row's hover look is unchanged).
+  addEventListener("click", function (e) {
+    if (!e.detail) return;
+    var c = e.target.closest && e.target.closest('[role="checkbox"][tabindex]');
+    if (c && document.activeElement === c) c.blur();
+  }, true);
+})();
+
+/* A11y, spoken notes (2026-12-08, triage SB-19, SB-36). Nothing shows on screen. */
+(function () {
+  /* SB-19: after a search or filter swaps the list in, screen readers hear how many were found (data-found). */
+  document.addEventListener("htmx:afterSettle", function (e) {
+    var c = e.target; if (!c || c.id !== "content" || !window.sbSay) return;
+    var l = c.querySelector("[data-found]"), n = l ? parseInt(l.dataset.found, 10) : NaN;
+    if (!isNaN(n)) window.sbSay(n ? n + " found" : "Nothing found");
+  });
+
+  /* SB-36: the status ring refreshes itself every 20 s; its button's name follows (it kept the first percentage). */
+  document.addEventListener("htmx:afterSettle", function (e) {
+    var r = e.target; if (!r || !r.classList || !r.classList.contains("sb-ring") || !r.dataset.label) return;
+    var s = r.closest("summary"); if (s) s.setAttribute("aria-label", r.dataset.label);
+  });
+})();
+
+/* A11y, focus keeper (2026-12-08, triage SB-04). Focus only moves for keyboard users (sbKb). */
+(function () {
+  function kb() { return !!(window.sbKb && window.sbKb()); }
+  var FOC = 'a[href], button, summary, select, input:not([type="hidden"]), textarea, [tabindex]:not([tabindex="-1"])';
+  var ROW = ".item[id], .in-row[id], [data-quick-row][id]";
+
+  /* SB-04: after Done, Keep, Not needed, Delete and the like, the keyboard stays in the list instead of dropping to the
+     top of the page: on the same control in the row (once the row is drawn again), or the next row when the row leaves
+     (the one before at the end), or the list itself. A control inside a shut fold gives way to that fold's tab stop. */
+  function shown(el) {
+    if (!el || !el.isConnected || el.disabled || el.hidden || !el.getClientRects().length) return false;
+    var d = el.closest("details:not([open])");
+    if (d && !(el.tagName === "SUMMARY" && el.parentElement === d)) return false;
+    return !(d && d.parentElement && d.parentElement.closest("details:not([open])"));
+  }
+  function sig(el) {
+    var f = el.form || el.closest("form");
+    return { tag: el.tagName, cls: (el.getAttribute("class") || "").split(" ")[0], role: el.getAttribute("role") || "",
+             act: f ? (f.getAttribute("action") || "").split("/").pop() : "" };
+  }
+  function like(a, b) { return a.tag === b.tag && a.cls === b.cls && a.role === b.role; }
+  function spot(row, s) {
+    var all = [].slice.call(row.querySelectorAll(FOC)), hit = null;
+    if (s) all.some(function (el) { var t = sig(el); return like(t, s) && t.act === s.act && (hit = el); });
+    if (s && !hit) all.some(function (el) { return like(sig(el), s) && shown(el) && (hit = el); });
+    if (hit && !shown(hit)) {   // inside a shut fold: the outermost shut fold's own tab stop
+      var top = null;
+      for (var d = hit.closest("details:not([open])"); d && row.contains(d); d = d.parentElement && d.parentElement.closest("details:not([open])")) top = d;
+      hit = top && top.querySelector(":scope > summary");
+      if (!shown(hit)) hit = null;
+    }
+    return hit || all.filter(shown)[0] || null;
+  }
+  function isRow(n) { return n.matches(".item, .in-row") && !n.matches(".show-more, .qa-gone, .cap-hidden, [hidden]") && n.getClientRects().length > 0; }
+  function near(row, dir) {
+    for (var n = dir > 0 ? row.nextElementSibling : row.previousElementSibling; n; n = dir > 0 ? n.nextElementSibling : n.previousElementSibling)
+      if (isRow(n)) return n;
+    return null;
+  }
+  /* A list or page part takes the focus for a moment (tabindex -1, given back on blur), with no ring and no scroll. */
+  window.sbFocusBox = function (el) {
+    if (!el || !el.focus) return;
+    if (!el.hasAttribute("tabindex")) {
+      el.setAttribute("tabindex", "-1"); el.setAttribute("data-fbox", "");
+      el.addEventListener("blur", function off() {
+        el.removeEventListener("blur", off);
+        if (el.hasAttribute("data-fbox")) { el.removeAttribute("data-fbox"); el.removeAttribute("tabindex"); }
+      });
+    }
+    el.focus({ preventScroll: true });
+  };
+  function put(x) { if (x.matches(FOC)) x.focus(); else window.sbFocusBox(x); }
+  var want = null;
+  function restore(w) {
+    var el = w.row && document.getElementById(w.row), x = el && (w.self ? el : spot(el, w.s));
+    [w.next, w.prev].forEach(function (id) { var r = !x && id && document.getElementById(id); if (r) x = spot(r, w.s); });
+    if (!x && w.box) x = document.getElementById(w.box);
+    if (x) put(x);
+  }
+  function anchor(a) { var ie = a.closest("form.inline-edit"); return ie && ie.previousElementSibling ? ie.previousElementSibling : a; }
+  // the quick actions (F138 below) call this for the row they act on
+  window.sbKeep = function (row) {
+    var a = document.activeElement;
+    if (!kb() || !row || !a || a === document.body || !row.contains(a)) return null;
+    var s = sig(anchor(a)), placed = null;
+    function to(x) { placed = x; x.focus(); }
+    return {
+      stay: function () { var x = spot(row, s); if (x) to(x); want = { row: row.id, s: s, at: Date.now() }; },
+      leave: function () {
+        var n = near(row, 1) || near(row, -1), x = n && spot(n, s);
+        if (x) { to(x); return; }
+        var box = row.parentElement && row.parentElement.closest("[id]");
+        if (box) { placed = box; window.sbFocusBox(box); want = { row: box.id, self: true, at: Date.now() }; }
+      },
+      // the row came back (Undo, or the save failed): the keyboard goes back to it, unless it has moved on since
+      back: function (force) {
+        var f = document.activeElement;
+        if (!kb() || !(force || !f || f === document.body || f === placed)) return;
+        var r = (row.id && document.getElementById(row.id)) || row, x = r.isConnected && spot(r, s);
+        if (x) x.focus();
+      }
+    };
+  };
+  // htmx swaps: remember where the keyboard was when the request left from it
+  document.addEventListener("htmx:beforeRequest", function (e) {
+    var d = e.detail || {}, elt = d.elt, t = d.target, a = document.activeElement;
+    if (!kb() || !elt || !a || a === document.body || !(elt === a || (elt.contains && elt.contains(a)))) return;
+    a = anchor(a);
+    var part = t && t !== document.body && t.id && t.contains && t.contains(a) ? t : null;
+    var row = a.closest(ROW) || part; if (!row) return;
+    var n = near(row, 1), p = near(row, -1);
+    want = { xhr: d.xhr, s: sig(a), row: row.id, self: row === a, next: n && n.id, prev: p && p.id,
+             box: t && t !== document.body ? t.id : "", at: Date.now() };
+  });
+  document.addEventListener("htmx:afterSettle", function (e) {
+    var w = want; if (!w) return;
+    if (Date.now() - w.at > 20000) { want = null; return; }
+    var mine = w.xhr ? e.detail && e.detail.xhr === w.xhr : e.target && e.target.id === w.row;
+    if (!mine) return;
+    want = null;
+    var a = document.activeElement;
+    if (a && a !== document.body && a.isConnected) return;   // focus survived the swap (htmx keeps an element with the same id)
+    restore(w);
+  });
 })();

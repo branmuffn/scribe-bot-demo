@@ -140,7 +140,7 @@ def test_today_unsure_matches_the_unsure_tab(demo):
     import re
     today = demo.get("/").text
     tab = demo.get("/tasks?tab=inbox").text
-    n_today = int(re.search(r'href="/tasks\?tab=inbox"><b>(\d+)</b><small>unsure', today)[1])
+    n_today = int(re.search(r'href="/tasks\?tab=inbox"><b>(\d+)</b> unsure', today)[1])          # the Today chip
     n_tab = int(re.search(r'Unsure\s*<span[^>]*>(\d+)<', tab)[1])
     assert n_today == n_tab >= 2
 
@@ -193,7 +193,7 @@ def test_pages_pass_every_value_their_templates_need(demo):
             assert demo.get(p).status_code == 200, p
     finally:
         web.templates.env.undefined = old
-    assert set(seen) <= {"common", "on_today", "people", "trash"}, dict(seen)
+    assert set(seen) <= {"common", "people", "trash"}, dict(seen)
 
 
 def test_demo_has_one_claude_account(demo):
@@ -241,7 +241,7 @@ def test_status_page_reads_healthy_on_the_demo(demo):
     """F22 (live pass): the demo's Status page said "Needs attention", "Worker never started", "No readings yet" and
     "Worker not running · Web not running" (there's no worker or M14 behind it). Made-up healthy readings stand in."""
     page = demo.get("/status").text
-    assert "● Healthy" in page and "Everything looks normal" in page
+    assert '<i class="bdot" aria-hidden="true"></i>Healthy' in page and "Everything looks normal" in page
     assert "Needs attention" not in page and "never started" not in page and "No readings yet" not in page
     card = demo.get("/status/machine").text
     assert "not running" not in card and "Verified" in card

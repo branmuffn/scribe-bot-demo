@@ -7,12 +7,12 @@
 </div>
 
 {% if overnight %}{# S1, Brian picked A (2026-11-22): swipe either way (or ✕) to dismiss for today #}
-<div class="card overnight-card" id="overnight" data-sw='{{ {"l": [{"t": "Dismiss", "i": "check", "c": "ink", "f": "form.on-dismiss"}], "r": [{"t": "Dismiss", "i": "check", "c": "ink", "f": "form.on-dismiss"}]}|tojson }}'>
+<div class="card overnight-card" id="overnight" data-quick-row data-sw='{{ {"l": [{"t": "Dismiss", "i": "check", "c": "ink", "f": "form.on-dismiss"}], "r": [{"t": "Dismiss", "i": "check", "c": "ink", "f": "form.on-dismiss"}]}|tojson }}'>
   <a class="item-link" href="/conversations?night=1" aria-label="See last night's talks"></a>
-  <span class="oc-ic" aria-hidden="true">☾</span>
+  <span class="oc-ic lead" aria-hidden="true">{{ m.icon("moon") }}</span>
   <div class="oc-main"><b>Overnight: {{ overnight.ok }} recording{{ 's' if overnight.ok != 1 }} transcribed</b>
     <div class="meta">{{ overnight.hours }} h of audio · done {{ overnight.last }}{% if overnight.bad %} · <span class="warn-text">{{ overnight.bad }} failed</span>{% endif %} · tap to see them</div></div>
-  <form method="post" action="/overnight/dismiss" class="on-dismiss"><button class="icon-btn" aria-label="Dismiss" title="Dismiss for today">{{ m.icon("x") }}</button></form>
+  <form method="post" action="/overnight/dismiss" class="on-dismiss" data-quick="fold"><button class="icon-btn" aria-label="Dismiss" title="Dismiss for today">{{ m.icon("x") }}</button></form>
 </div>
 {% endif %}
 {% if paused %}
@@ -30,12 +30,13 @@
 {# Redesign (Brian picked sheet 3, 2026-11-21): four number tiles answer "what needs me?" at a glance; everything below
    is one line per item. Acting on things happens on their own page (Inbox, Tasks, the talk), not in big cards here. #}
 {% set n_speakers = speakers|length if speakers else 0 %}{% set n_unsure = inbox|length if inbox else 0 %}
-<nav class="dash" aria-label="At a glance">
-  <a class="dash-tile{{ ' hot' if n_inbox }}" href="/inbox"><b>{{ n_inbox }}</b><small>to process</small></a>
-  <a class="dash-tile{{ ' hot' if due and due[0].due and due[0].due <= now_iso[:10] }}" href="#sec-due"><b>{{ due|length }}</b><small>due</small></a>
-  <a class="dash-tile" href="/tasks?tab=waiting"><b>{{ n_waiting }}</b><small>waiting</small></a>
-  <a class="dash-tile{{ ' hot' if n_unsure }}" href="/tasks?tab=inbox"><b>{{ n_unsure }}</b><small>unsure</small></a>
-</nav>
+{# A chip or box never jumps to an empty spot: with nothing in the due section it opens All tasks (2026-12-08) #}
+{% set due_href = "#sec-due" if (day.any if day else due) else "/tasks" %}
+{% set tiles = [(inbox_count, "to process", "/inbox", inbox_count), (due|length, "due", due_href, due and due[0].due and due[0].due <= now_iso[:10]),
+                (n_waiting, "waiting", "/tasks?tab=waiting", False), (n_unsure, "unsure", "/tasks?tab=inbox", n_unsure)] %}
+{# C2a L1 (Brian, 2026-12-08; kept 12-08 evening, classic removed): one row of chips; each opens its page #}
+<nav class="dash-chips" aria-label="At a glance"><a class="s-pill on" href="/" aria-current="page">All</a>
+  {%- for n, label, href, hot in tiles %}<a class="s-pill{{ ' hot' if hot }}" href="{{ href }}"><b>{{ n }}</b> {{ label }}</a>{% endfor %}</nav>
 {# Brian, 2026-11-21: delete-from-your-devices. The checklist line while there's something on it; the pop-up once
    per batch Scribe Bot deleted (no "remind me later": tap outside and it asks again next time you open Today). #}
 {% if cleanup.get('todo') %}<a class="notice cl-notice" href="/cleanup">{{ m.icon("trash") }}<span><b>{{ cleanup.todo }} to delete from your devices</b></span><span class="chev-r" aria-hidden="true">›</span></a>{% endif %}
@@ -47,8 +48,8 @@
     <p class="meta cl-lead">Scribe Bot deleted {{ cleanup_ask|length }} recording{{ 's' if cleanup_ask|length != 1 }} (30 days in Trash). Your phone or Mac may still have {{ 'them' if cleanup_ask|length != 1 else 'it' }}.</p>
     <ul class="cl-names">{% for r in cleanup_ask[:4] %}<li>{{ r.title|recorder_title }}</li>{% endfor %}{% if cleanup_ask|length > 4 %}<li class="meta">+{{ cleanup_ask|length - 4 }} more</li>{% endif %}</ul>
     <div class="acts">
-      <form method="post" action="/cleanup/answer"><button class="act pri"><span class="ib ib-ai">✓</span><span class="grow">Add to my cleanup list</span><span class="chev-r" aria-hidden="true">›</span></button></form>
-      <form method="post" action="/cleanup/answer"><input type="hidden" name="keep" value="1"><button class="act"><span class="ib ib-plain">✕</span><span class="grow">Keep them on my devices</span><span class="chev-r" aria-hidden="true">›</span></button></form>
+      <form method="post" action="/cleanup/answer"><button class="act pri"><span class="ib ib-ai" aria-hidden="true">{{ m.icon("check") }}</span><span class="grow">Add to my cleanup list</span><span class="chev-r" aria-hidden="true">›</span></button></form>
+      <form method="post" action="/cleanup/answer"><input type="hidden" name="keep" value="1"><button class="act"><span class="ib ib-plain" aria-hidden="true">{{ m.icon("x") }}</span><span class="grow">Keep them on my devices</span><span class="chev-r" aria-hidden="true">›</span></button></form>
     </div></div></details>
 {% endif %}
 {% if show_help %}
@@ -71,14 +72,13 @@
 
 {# Only what needs Brian: the Review items themselves (named, approved and skipped right here). Same rows as Review › Open. #}
 {% set convs = {} %}{% for x in speakers or [] %}{% set _ = convs.update({x.r.conversation_id: {"n": (convs[x.r.conversation_id].n if x.r.conversation_id in convs else 0) + 1, "t": x.r.conv_title}}) %}{% endfor %}
-{% if m14 or convs or n_inbox or n_unsure or approvals or glossary or stale or reminders or snoozed %}
-<section class="section" id="needs-you">
-  <div class="section-head"><h2>Needs you</h2>{% if needs_count %}<span class="count">{{ needs_count }}</span>{% endif %}<a class="aside" href="/review?tab=done" title="Everything you've handled, with Restore">History</a></div>
-  <div class="card">
+{% set has_needs = m14 or convs or inbox_count or n_unsure or approvals or glossary or stale or reminders or snoozed %}
+{# Each fold's rows (C2a L2) #}
+{% set needs_rows %}
     {% if m14 %}<a class="row1" href="/status"><span class="rdot bad"></span><span class="r1-t">The M14 needs attention<small>{{ m14|join(' · ')|capitalize }}</small></span><span class="go">›</span></a>{% endif %}
-    {% if n_inbox %}<a class="row1" href="/inbox"><span class="rdot warn"></span><span class="r1-t">Process {{ n_inbox }} recording{{ 's' if n_inbox != 1 }}<small>{{ '%.1f'|format(inbox_hours) }} h of audio waiting</small></span><span class="go">›</span></a>{% endif %}
+    {% if inbox_count %}<a class="row1" href="/inbox"><span class="rdot warn"></span><span class="r1-t">Process {{ inbox_count }} recording{{ 's' if inbox_count != 1 }}<small>{{ '%.1f'|format(inbox_hours) }} h of audio waiting</small></span><span class="go">›</span></a>{% endif %}
     {# Brian picked B (2026-11-22): many "Name N speakers" rows fold into one group row that opens to show them #}
-    {% if convs|length > 2 %}<details class="row-group"><summary class="row1"><span class="rdot warn"></span><span class="r1-t">Name {{ n_speakers }} speaker{{ 's' if n_speakers != 1 }}<small>in {{ convs|length }} talks · tap to see them</small></span><span class="go rg-chev" aria-hidden="true">⌄</span></summary>
+    {% if convs|length > 2 %}<details class="row-group"><summary class="row1"><span class="rdot warn"></span><span class="r1-t">Name {{ n_speakers }} speaker{{ 's' if n_speakers != 1 }}<small>in {{ convs|length }} talks · tap to see them</small></span><span class="go rg-chev" aria-hidden="true"></span></summary>
       <div class="rg-list">{% for cid, g in convs.items() %}<a class="row1" href="/conversations/{{ cid }}#speakers"><span class="rdot warn"></span><span class="r1-t">Name {{ g.n }} speaker{{ 's' if g.n != 1 }}<small>{{ g.t or 'Conversation' }}</small></span><span class="go">›</span></a>{% endfor %}</div></details>
     {% else %}{% for cid, g in convs.items() %}<a class="row1" href="/conversations/{{ cid }}#speakers"><span class="rdot warn"></span><span class="r1-t">Name {{ g.n }} speaker{{ 's' if g.n != 1 }}<small>{{ g.t or 'Conversation' }}</small></span><span class="go">›</span></a>{% endfor %}{% endif %}
     {% if n_unsure %}<a class="row1" href="/tasks?tab=inbox"><span class="rdot warn"></span><span class="r1-t">{{ n_unsure }} unsure task{{ 's' if n_unsure != 1 }}<small>Keep or remove</small></span><span class="go">›</span></a>{% endif %}
@@ -87,42 +87,18 @@
     {% if stale %}<a class="row1" href="/tasks?show=old"><span class="rdot"></span><span class="r1-t">{{ stale }} old task{{ 's' if stale != 1 }} to check</span><span class="go">›</span></a>{% endif %}
     {% if snoozed %}<a class="row1" href="/review?tab=snoozed"><span class="rdot"></span><span class="r1-t">{{ snoozed|length }} snoozed<small>Back at their times</small></span><span class="go">›</span></a>{% endif %}
     {% for t in reminders or [] %}{{ m.task_row(t, people, show_owner=True, show_conv=True, reminder=True) }}{% endfor %}
-  </div>
-</section>
-{% endif %}
-
-<div id="sec-due">{% if due %}
-<section class="section">
-  <div class="section-head"><h2>Due</h2><a class="aside" href="/tasks">All tasks</a></div>
-{# F66 (screen pass): a Due task's sheet on Today had no Due or Who rows and no title editing (it got an empty people list) #}
-  <div class="card">{% for t in due %}{{ m.task_row(t, people or [], show_conv=True, tgt="sec-due") }}{% endfor %}</div>
-</section>
-{% endif %}</div>
-
-{% if overdue_theirs %}
-<section class="section">
-  <div class="section-head"><h2>Late promises to you</h2><a class="aside" href="/tasks?tab=waiting">All</a></div>
-  <div class="card" data-cap="3" data-all="/tasks?tab=waiting">{% for t in overdue_theirs %}
+{% endset %}
+{% set late_rows %}{% for t in overdue_theirs %}
     <div class="item{{ ' tap-row' if t.conversation_id }}">{{ m.avatar(t.owner_name) }}<div class="item-main">{% if t.conversation_id %}<a class="item-link" href="/conversations/{{ t.conversation_id }}{% if t.line is number %}?tx=1#L{{ t.line }}{% endif %}">{{ t.short_title or t.title }}</a>{% else %}<div class="item-title">{{ t.short_title or t.title }}</div>{% endif %}{{ m.task_full(t) }}
       <div class="item-sub"><b>{{ t.owner_name }}</b>{{ m.due(t) }}</div></div>
       <div class="item-actions"><button type="button" class="btn btn-sm" data-copy="#nudge-{{ t.id }}"
-        title="Copies a friendly reminder to paste into a text or email. Nothing is sent.">Nudge</button>
+        title="Copies a friendly reminder to paste into a text or email. Nothing is sent.">Nudge<span class="sr-only"> {{ t.owner_name }} about: {{ t.short_title or t.title }}</span></button>
         <textarea id="nudge-{{ t.id }}" hidden readonly aria-hidden="true">{{ t.nudge }}</textarea></div></div>
-  {% endfor %}</div>
-</section>
-{% endif %}
-
-{% if recent %}
-<section class="section" id="recent">
-  <div class="section-head"><h2>Recent talks</h2><a class="aside" href="/conversations">All talks</a></div>
-  <div class="card">{% for c in recent %}
-    <a class="row1" href="/conversations/{{ c.id }}"><span class="r1-t">{{ c.short_title or c.title }}<small>{{ (c.started_at or c.created_at)|local_date }}{% if c.duration_s %} · {{ (c.duration_s / 60)|round|int }} min{% endif %}{% if c.n_tasks %} · {{ c.n_tasks }} task{{ 's' if c.n_tasks != 1 }}{% endif %}</small></span>{{ m.area_badge(c.area) }}</a>{% endfor %}
-  </div>
-</section>
-{% endif %}
-
-<section class="section" id="your-week">
-  <div class="section-head"><h2>Your week</h2></div>
+  {% endfor %}{% endset %}
+{% set recent_rows %}{% for c in recent %}
+    <a class="row1" href="/conversations/{{ c.id }}"><span class="r1-t">{{ c.short_title or c.title }}<small>{{ (c.started_at or c.created_at)|local_date }}{% if c.duration_s %} · {{ c.duration_s|mins }}{% endif %}{% if c.n_tasks %} · {{ c.n_tasks }} task{{ 's' if c.n_tasks != 1 }}{% endif %}</small></span>{{ m.area_badge(c.area) }}</a>{% endfor %}
+{% endset %}
+{% set week_body %}
   {% set sp = week.speaking %}{% set lv = speaking_levels(sp) if sp else {} %}
   <div class="tiles">
     {{ m.stat_tile("Talks", week.conversations, sub="since " ~ week.since|local_date, href="/conversations?start=" ~ week.since) }}
@@ -131,9 +107,61 @@
                    sub=(sp.conversations ~ " talk" ~ ('s' if sp.conversations != 1 else '') ~ " · pace, fillers, questions") if sp else "after your next conversation",
                    href="/speaking") }}
   </div>
-</section>
+{% endset %}
 
-{% if not (needs_count or due or overdue_theirs or n_inbox or jobs or paused or spend_alert or (not worker.alive and not demo_mode)) %}
+<div class="tday">
+{# C2a L7 (Brian picked it 2026-12-08): your day in time order. Late things first, then today's recordings by the time
+   you made them, a Now line, then what's due today and the next two. #}
+<div id="sec-due">{% if day and day.any %}
+<section class="section">
+  <div class="section-head"><h2>Your day</h2><a class="aside" href="/tasks">All tasks</a></div>
+  <div class="card tl">
+    {% if day.overdue %}{% set n = day.overdue|length - 1 %}{{ m.task_row(day.overdue[0], people or [], tgt="sec-due", lead="Overdue", lead_bad=True,
+        more=((n ~ " more overdue", "/tasks") if n else None)) }}{% endif %}
+    {% if day.theirs %}{% set t = day.theirs[0] %}{% set n = day.theirs|length - 1 %}
+    <div class="item tl-row{{ ' tap-row' if t.conversation_id }}"><span class="tl-time bad">Overdue</span>
+      <div class="item-main">{% if t.conversation_id %}<a class="item-link" href="/conversations/{{ t.conversation_id }}{% if t.line is number %}?tx=1#L{{ t.line }}{% endif %}">{{ t.who }}: {{ t.short_title or t.title }}</a>{% else %}<div class="item-title">{{ t.who }}: {{ t.short_title or t.title }}</div>{% endif %}
+        <div class="item-sub"><span>promised {{ t.since|day }}</span>{% if n %}<a class="tl-more" href="/tasks?tab=waiting">{{ n }} more late</a>{% endif %}</div></div>
+      {# L8: Nudge as a bell; same copy-a-reminder as before, nothing is sent #}
+      <div class="item-actions"><button type="button" class="icon-btn tl-bell" data-copy="#nudge-tl-{{ t.id }}" aria-label="Nudge {{ t.owner_name }} about: {{ t.short_title or t.title }}"
+        title="Nudge: copies a friendly reminder to paste into a text or email. Nothing is sent.">{{ m.icon("bell") }}</button>
+        <textarea id="nudge-tl-{{ t.id }}" hidden readonly aria-hidden="true">{{ t.nudge }}</textarea></div></div>
+    {% endif %}
+    {% for r in day.recs %}<a class="row1 tl-row" href="{{ r.href }}"><span class="tl-time">{{ r.time }}</span><span class="r1-t">{{ r.title|recorder_title }}<small>recorded{% if r.minutes %} · {{ r.minutes }} min{% endif %} · {{ r.state }}</small></span></a>{% endfor %}
+    {% if day.later %}<div class="tl-now" role="separator" aria-label="Now"><span>Now</span></div>
+    {% for label, t in day.later %}{{ m.task_row(t, people or [], tgt="sec-due", lead=label) }}{% endfor %}{% endif %}
+  </div>
+</section>
+{% endif %}</div>
+
+{# C2a L2: everything else folds to one line each, in one card. Tap a line to open it right here (remembered). #}
+{% set n_late = overdue_theirs|length %}
+{% if has_needs or overdue_theirs or recent or week %}
+<section class="section tfold-sec"><div class="card tfold">
+  {% if has_needs %}{% set parts = [] %}
+    {% if inbox_count %}{% set _ = parts.append("process " ~ inbox_count) %}{% endif %}
+    {% if n_unsure %}{% set _ = parts.append(n_unsure ~ " unsure") %}{% endif %}
+    {% if n_speakers %}{% set _ = parts.append(n_speakers ~ " to name") %}{% endif %}
+    {% if approvals %}{% set _ = parts.append(approvals|length ~ " to approve") %}{% endif %}
+    {% if glossary %}{% set _ = parts.append(glossary|length ~ " glossary") %}{% endif %}
+    {% if reminders %}{% set _ = parts.append(reminders|length ~ " reminder" ~ ('s' if reminders|length != 1)) %}{% endif %}
+    {% if m14 %}{% set _ = parts.insert(0, "the M14") %}{% endif %}
+  <details class="tf" id="needs-you" data-remember="tf-needs"><summary class="row1"><span class="r1-t">Needs you<small>{% if needs_count %}{{ needs_count }} thing{{ 's' if needs_count != 1 }} · {% endif %}{{ parts[:3]|join(", ") or "see them" }}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
+    <div class="tf-body">{{ needs_rows }}<a class="tf-link" href="/review?tab=done">History</a></div></details>{% endif %}
+  {% if overdue_theirs %}
+  <details class="tf" data-remember="tf-late"><summary class="row1"><span class="r1-t">Late promises to you<small>{{ n_late }} late{% if day and day.theirs %} · oldest {{ day.theirs[0].since|day }}{% endif %}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
+    <div class="tf-body" data-cap="3" data-all="/tasks?tab=waiting">{{ late_rows }}</div></details>{% endif %}
+  {% if recent %}
+  <details class="tf" id="recent" data-remember="tf-recent"><summary class="row1"><span class="r1-t">Recent talks<small>{{ recent|length }} talk{{ 's' if recent|length != 1 }} · latest {{ (recent[0].started_at or recent[0].created_at)|local_date }}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
+    <div class="tf-body">{{ recent_rows }}<a class="tf-link" href="/conversations">All talks</a></div></details>{% endif %}
+  {% set sp = week.speaking %}
+  <details class="tf" id="your-week" data-remember="tf-week"><summary class="row1"><span class="r1-t">Your week<small>{{ week.conversations }} talk{{ 's' if week.conversations != 1 }} · {{ week.done }} task{{ 's' if week.done != 1 }} done{% if sp %} · speaking: {{ sp.wpm|round|int }} words/min{% endif %}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
+    <div class="tf-body">{{ week_body }}</div></details>
+</div></section>
+{% endif %}
+</div>
+
+{% if not (needs_count or due or overdue_theirs or inbox_count or jobs or paused or spend_alert or (not worker.alive and not demo_mode)) %}
 <section class="section">
   <div class="card">{{ m.empty("check-circle", "All clear", "Nothing needs you right now. New recordings, due tasks and late promises show up here.") }}</div>
   <p class="meta" style="margin-top:var(--s3)"><a href="/conversations">Talks</a> · <a href="/tasks">Tasks</a> · <a href="/tasks?tab=waiting">Waiting on</a>

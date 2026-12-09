@@ -120,7 +120,7 @@ def test_the_pipeline_never_queues_one_recording_twice(app):
 ])
 def test_acting_on_something_gone_says_it_is_gone(app, url, data):
     r = app.post(url, data=data, headers=HTML)
-    assert r.status_code == 404 and "isn't here any more" in r.text
+    assert r.status_code == 404 and ("isn't here any more" in r.text or "isn&#39;t here any more" in r.text)
 
 
 def test_people_not_same_with_itself_is_refused(app):

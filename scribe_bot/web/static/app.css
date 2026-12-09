@@ -17,10 +17,10 @@
   --side: 264px;                     /* desktop sidebar width (brand + 🔔 ⋯ ⚙ fit) */
   --content: 760px;                  /* reading width, as rated */
   /* Light theme */
-  --bg: #fafaf9; --surface: #ffffff; --surface-2: #f5f5f4; --raised: #ffffff; --ink: #1c1917; --ink-2: #44403c; --muted: #6b6560;
-  --line: #e7e5e4; --line-strong: #d6d3d1;
+  --bg: #fafaf9; --surface: #ffffff; --surface-2: #f5f5f4; --raised: #ffffff; --hover: #ebe9e6; /* F142: the hover fill, clearly off both --bg and --surface */ --ink: #1c1917; --ink-2: #44403c; --muted: #6b6560;
+  --line: #e7e5e4; --line-strong: #d6d3d1; --line-ctl: #8f8d8c; /* V5-1: field/tick/checkbox borders, 3.3:1 */
   --acc: #1d4ed8; --acc-ink: #ffffff; --acc-soft: #dbeafe; --acc-soft-ink: #1e3a8a;
-  --ok: #15803d; --ok-soft: #dcfce7; --bad: #b91c1c; --bad-soft: #fee2e2; --warn: #a16207; --warn-soft: #fef3c7;
+  --ok: #15803d; --ok-soft: #dcfce7; --bad: #b91c1c; --bad-soft: #fee2e2; --warn: #9d6007; --warn-soft: #fef3c7;
   --work: #3730a3; --work-soft: #e0e7ff; --personal: #0f766e; --personal-soft: #ccfbf1;
   --cloud: #6d28d9; --cloud-soft: #ede9fe; --local: #3f6212; --local-soft: #ecfccb;
   --focus: #2563eb;
@@ -28,13 +28,23 @@
   --shadow-lg: 0 8px 24px rgb(28 25 23 / .12);
   --mark: #fde68a;
   --ease: cubic-bezier(.2, .7, .2, 1);
+  --chev-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5.5l6.5 6.5L9 18.5' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --chev-d: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.5 9l6.5 6.5L18.5 9' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  /* The top bar's height, for everything that sticks under it */
+  --top-h: 57px;
+  --lead: 40px;
+  /* F136 sweep (Brian, 2026-11-26, found live): on a computer a Talks row tinted when you pointed at it, but Tasks, Inbox
+   and others didn't (or used a different tint). Every list row you can click or tap (Talks, Inbox, People, Tasks on
+   every tab, Today, Review, Search, the bell) now gets the same accent tint, wide and rounded like the pressed look.
+   8% accent: at least 4 lightness points (CIE L*) from the card's own colour in light and dark, so it shows (5% didn't). */
+  --row-hover: color-mix(in srgb, var(--acc) 8%, var(--surface));
 }
 /* Dark theme: when the system is dark (unless Brian picked Light), or when Brian picked Dark (html[data-theme]). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #1c1917; --surface: #262220; --surface-2: #302b28; --raised: #48413c; --ink: #f5f5f4; --ink-2: #d6d3d1; --muted: #b8b2ac;
-    --line: #3d3734; --line-strong: #57504b;
+    --bg: #1c1917; --surface: #262220; --surface-2: #302b28; --raised: #48413c; --hover: #3d3734; --ink: #f5f5f4; --ink-2: #d6d3d1; --muted: #b8b2ac;
+    --line: #3d3734; --line-strong: #57504b; --line-ctl: #797470; --count-bg: #dc2626;
     --acc: #93c5fd; --acc-ink: #172554; --acc-soft: #1e3a5f; --acc-soft-ink: #dbeafe;
     --ok: #4ade80; --ok-soft: #14361f; --bad: #f87171; --bad-soft: #451a1a; --warn: #fbbf24; --warn-soft: #3d2e0a;
     --work: #c7d2fe; --work-soft: #2e2b5c; --personal: #5eead4; --personal-soft: #123c38;
@@ -48,8 +58,8 @@
 @media all {
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #1c1917; --surface: #262220; --surface-2: #302b28; --raised: #48413c; --ink: #f5f5f4; --ink-2: #d6d3d1; --muted: #b8b2ac;
-    --line: #3d3734; --line-strong: #57504b;
+    --bg: #1c1917; --surface: #262220; --surface-2: #302b28; --raised: #48413c; --hover: #3d3734; --ink: #f5f5f4; --ink-2: #d6d3d1; --muted: #b8b2ac;
+    --line: #3d3734; --line-strong: #57504b; --line-ctl: #797470; --count-bg: #dc2626;
     --acc: #93c5fd; --acc-ink: #172554; --acc-soft: #1e3a5f; --acc-soft-ink: #dbeafe;
     --ok: #4ade80; --ok-soft: #14361f; --bad: #f87171; --bad-soft: #451a1a; --warn: #fbbf24; --warn-soft: #3d2e0a;
     --work: #c7d2fe; --work-soft: #2e2b5c; --personal: #5eead4; --personal-soft: #123c38;
@@ -63,20 +73,20 @@
 /* ---------- 2. Base ---------- */
 *, *::before, *::after { box-sizing: border-box }
 [hidden] { display: none !important }   /* hidden always wins over a component's own display */
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: 72px }
+html { scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
 body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-base)/var(--lh) var(--font);
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility }
 a { color: var(--acc); text-decoration: none; text-underline-offset: .15em } a:hover { text-decoration: underline }
 @media (hover: none) { a:hover { text-decoration: none } }   /* no underline stuck on after a tap */
 a.item:hover, a.notice:hover, a.item-link:hover, #needs-you a:hover { text-decoration: none }
-@media (hover: hover) { a.item:hover { background: var(--surface-2) } }
+@media (hover: hover) { a.item:hover { background: var(--hover) } }
 h1, h2, h3 { line-height: var(--lh-tight); margin: 0; letter-spacing: -.01em }
-h1 { font-size: var(--fs-xl); font-weight: 700 }
+h1 { font-weight: 700 }
 h2 { font-size: var(--fs-md); font-weight: 650 }
 h3 { font-size: var(--fs-base); font-weight: 600 }
 p { margin: 0 0 var(--s3) }
 small, .meta { color: var(--muted); font-size: var(--fs-sm); font-weight: 400 }
-code { font-family: var(--mono); font-size: .9em; background: var(--surface-2); padding: .1em .35em; border-radius: var(--r-sm) }
+code { font-family: var(--mono); font-size: .9em; background: var(--surface-2); padding: .1em .35em; border-radius: var(--r-sm); word-break: break-word }
 mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 .1em }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm) }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
@@ -85,20 +95,24 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 .
 
 /* ---------- 3. Layout & navigation ---------- */
 .app { min-height: 100vh }
-.main { max-width: calc(var(--content) + 2 * var(--s4)); margin: 0 auto; padding: var(--s4) var(--s4) calc(80px + env(safe-area-inset-bottom)) }
-.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3); margin: var(--s2) 0 var(--s4) }
+/* No page-change fade (Brian, 2026-11-22): it photographed both pages (blurry on the Pixel) and a tap during it could
+   leave the new page unshown until a refresh. Pages now switch instantly. */
+/* not "both": a leftover transform would trap fixed panels (filter sheet) inside the page */
+.main { max-width: calc(var(--content) + 2 * var(--s4)); margin: 0 auto; padding: var(--s4) var(--s4) calc(80px + env(safe-area-inset-bottom)); animation: rise .22s var(--ease) backwards }
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s3) }
 .page-head .meta { margin-top: var(--s1) }
 
 /* Phone top bar */
-.topbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line) }
+.topbar { position: sticky; top: 0; z-index: 20;
+  border-bottom: 1px solid var(--line);
+  view-transition-name: topbar }
 .topbar-in { max-width: calc(var(--content) + 2 * var(--s4)); margin: 0 auto; padding: 0 var(--s2) 0 var(--s4); height: 56px;
   display: flex; align-items: center; gap: var(--s2) }
 .brand { display: flex; align-items: center; gap: var(--s2); font-weight: 700; color: var(--ink); font-size: var(--fs-md); margin-right: auto }
 .brand:hover { text-decoration: none }
 .brand img { width: 26px; height: 26px; border-radius: 7px }
 .icon-btn { display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: var(--r-pill); color: var(--ink-2); border: 0; background: none; cursor: pointer }
-.icon-btn:hover { background: var(--surface-2); text-decoration: none }
+.icon-btn:hover { background: var(--hover); text-decoration: none }
 .icon { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
 
 /* Work / Personal toggle: a segmented control */
@@ -113,43 +127,42 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 .
 /* Phone bottom tab bar */
 .tabbar { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-around;
   background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  border-top: 1px solid var(--line); padding: var(--s1) var(--s1) calc(var(--s1) + env(safe-area-inset-bottom)) }
+  border-top: 1px solid var(--line); padding: var(--s1) var(--s1) calc(var(--s1) + env(safe-area-inset-bottom));
+  view-transition-name: tabbar }
 .tabbar a { flex: 1; max-width: 96px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   color: var(--muted); font-size: var(--fs-xs); font-weight: 550; border-radius: var(--r); position: relative }
 .tabbar a:hover { text-decoration: none; color: var(--ink) }
 .tabbar a.on { color: var(--acc) }
 .tabbar a.on .icon { stroke-width: 2.2 }
 .dot { position: absolute; top: 6px; left: calc(50% + 8px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--r-pill);
-  background: var(--bad); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center }
+  background: var(--count-bg, var(--bad)); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center }
 
 /* Desktop sidebar (hidden on phones; see section 7) */
-.sidebar { display: none }
+.sidebar { display: none; view-transition-name: sidebar }
 .navlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px }
-.navlist a { display: flex; align-items: center; gap: var(--s3); min-height: 40px; padding: 0 var(--s3); border-radius: var(--r-sm); color: var(--ink-2); font-weight: 520 }
-.navlist a:hover { background: var(--surface-2); text-decoration: none }
+.navlist a { display: flex; align-items: center; min-height: 40px; padding: 0 var(--s3); border-radius: var(--r-sm); color: var(--ink-2); font-weight: 520 }
+.navlist a:hover { background: var(--hover); text-decoration: none }
 .navlist a.on { background: var(--acc-soft); color: var(--acc-soft-ink); font-weight: 650 }
-.navlist .count { margin-left: auto; font-size: var(--fs-xs); background: var(--bad); color: #fff; border-radius: var(--r-pill); padding: 0 6px; font-weight: 700 }
+.navlist .count { margin-left: auto; font-size: var(--fs-xs); background: var(--count-bg, var(--bad)); color: #fff; border-radius: var(--r-pill); padding: 0 6px; font-weight: 700 }
 
 /* "More" menu on the phone */
 .menu { list-style: none; margin: 0; padding: 0 }
 .menu a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: 0 var(--s4); color: var(--ink); border-top: 1px solid var(--line) }
 .menu li:first-child a { border-top: 0 }
-.menu a:hover { background: var(--surface-2); text-decoration: none }
+.menu a:hover { background: var(--hover); text-decoration: none }
 .menu .chev { margin-left: auto; color: var(--muted) }
 
 /* ---------- 4. Components ---------- */
-.section { margin-top: var(--s6) }
-.section-head { display: flex; align-items: baseline; gap: var(--s2); margin: 0 0 var(--s2) }
-.section-head .count { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums }
+.section-head { display: flex; gap: var(--s2) }
+.section-head .count { color: var(--muted); font-variant-numeric: tabular-nums }
 .section-head .aside { margin-left: auto }
 
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: var(--s1) var(--s4) }
+.card { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow) }
 .card.pad { padding: var(--s4) }
-.item { display: flex; gap: var(--s3); justify-content: space-between; align-items: flex-start; padding: var(--s3) 0; border-top: 1px solid var(--line) }
+.item { display: flex; justify-content: space-between; border-top: 1px solid var(--line) }
 .item:first-child { border-top: 0 }
-.item-main { min-width: 0; flex: 1; overflow-wrap: anywhere }
-.item-title { font-weight: 520 }
-.item-sub { color: var(--muted); font-size: var(--fs-sm); margin-top: 2px; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); align-items: center }
+.item-main { min-width: 0; flex: 1; overflow-wrap: normal }
+.item-sub { color: var(--muted); display: flex; align-items: center }
 .item-actions { display: flex; gap: var(--s1); flex-shrink: 0; align-items: center }
 .item-actions form, .row form { margin: 0 }
 a.item-link { color: var(--ink); font-weight: 560 }
@@ -163,7 +176,7 @@ a.item-link { color: var(--ink); font-weight: 560 }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s4);
   font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--r); cursor: pointer; text-decoration: none; transition: background .15s, border-color .15s, transform .05s; white-space: nowrap }
-.btn:hover { background: var(--surface-2); text-decoration: none }
+.btn:hover { background: var(--hover); text-decoration: none }
 .btn:active { transform: translateY(1px) }
 .btn-primary { background: var(--acc); color: var(--acc-ink); border-color: var(--acc) }
 .btn-primary:hover { background: color-mix(in srgb, var(--acc) 88%, var(--ink)) }
@@ -181,7 +194,7 @@ a.item-link { color: var(--ink); font-weight: 560 }
 .field > span { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2) }
 input, select, textarea { font: inherit; font-size: max(16px, var(--fs-base)); color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--r); padding: 0 var(--s3); min-height: var(--tap); max-width: 100%; transition: border-color .15s, box-shadow .15s }
-textarea { width: 100%; min-height: 6rem; padding: var(--s3); line-height: var(--lh); resize: vertical }
+textarea { padding: var(--s3); field-sizing: content; resize: vertical }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 30%, transparent) }
 input[type=file] { padding: var(--s2); min-height: auto }
 .grow { flex: 1; min-width: 10rem }
@@ -193,22 +206,20 @@ input[type=file] { padding: var(--s2); min-height: auto }
 .quick-add { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); margin-bottom: var(--s4) }
 
 /* Badges: one style for every label (area, privacy, type, status) */
-.badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 var(--s2); border-radius: var(--r-pill); font-size: var(--fs-xs);
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 0 var(--s2); border-radius: var(--r-pill);
   font-weight: 650; letter-spacing: .01em; background: var(--surface-2); color: var(--ink-2); border: 1px solid transparent; white-space: nowrap; line-height: 1 }
 .badge .icon { width: 12px; height: 12px; stroke-width: 2.4 }
 .badge-work { background: var(--work-soft); color: var(--work) }
 .badge-personal { background: var(--personal-soft); color: var(--personal) }
-.badge-private { background: var(--warn-soft); color: var(--warn) }
 .badge-local { background: var(--local-soft); color: var(--local) }
 .badge-cloud { background: var(--cloud-soft); color: var(--cloud) }
 .badge-ok { background: var(--ok-soft); color: var(--ok) }
 .badge-warn { background: var(--warn-soft); color: var(--warn) }
 .badge-bad { background: var(--bad-soft); color: var(--bad) }
 .badge-outline { background: none; border-color: var(--line-strong); color: var(--muted) }
-.badges { display: inline-flex; flex-wrap: wrap; gap: var(--s1) }
 
 /* Tabs */
-.tabs { display: flex; gap: var(--s1); border-bottom: 1px solid var(--line); margin: 0 0 var(--s4); overflow-x: auto; scrollbar-width: none }
+.tabs { display: flex; gap: var(--s1); border-bottom: 1px solid var(--line); margin: 0 0 var(--s4); overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent) }
 .tabs a { display: inline-flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: 0 var(--s3); color: var(--muted); font-weight: 600;
   border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap }
 .tabs a:hover { color: var(--ink); text-decoration: none }
@@ -241,7 +252,7 @@ a.notice { text-decoration: none } a.notice:hover { border-color: var(--acc) }
 .progress-bar b { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right }
 .steps > summary { color: var(--acc); font-size: var(--fs-sm); cursor: pointer; padding: 6px 0; width: max-content }
 .steps ol { list-style: none; margin: 0 0 var(--s1); padding: 0; font-size: var(--fs-sm); color: var(--muted) }
-.steps li { display: flex; justify-content: space-between; gap: var(--s3); padding: 2px 0; font-variant-numeric: tabular-nums }
+.steps li { gap: var(--s3); padding: 2px 0; font-variant-numeric: tabular-nums }
 .steps li.step-running { color: var(--ink); font-weight: 600 } .steps li.step-failed { color: var(--bad) }
 .tap-row .steps { position: relative; z-index: 1 }   /* the fold opens above the whole-row link */
 
@@ -256,21 +267,20 @@ a.notice { text-decoration: none } a.notice:hover { border-color: var(--acc) }
 .meter.warn > span { background: var(--warn) } .meter.bad > span { background: var(--bad) }
 
 /* Inline edit (details) */
-details.edit > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--acc); font-size: var(--fs-sm); cursor: pointer; list-style: none }
+details.edit > summary { display: inline-flex; align-items: center; color: var(--acc); font-size: var(--fs-sm); cursor: pointer; list-style: none }
 details.edit > summary::-webkit-details-marker { display: none }
 details.edit[open] > summary { color: var(--muted) }
 details.edit form { margin-top: var(--s2); display: flex; flex-wrap: wrap; gap: var(--s2) }
 
 /* ---------- 5. Page parts ---------- */
 /* Conversation page (OUTPUT_DESIGN v1) */
-.conv-title { font-size: var(--fs-xl) }
 .conv-meta { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); color: var(--muted); font-size: var(--fs-sm); margin-top: var(--s2) }
 .inline-form { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center }
 .inline-form select { min-width: 0; max-width: 100%; text-overflow: ellipsis }   /* long option text (AI profile) stays on screen */
 .rerun .cost { font-size: var(--fs-sm); color: var(--ink-2); font-weight: 400 }
 .talk { display: flex; gap: 2px; height: 10px; border-radius: var(--r-pill); overflow: hidden; background: var(--surface-2); margin-top: var(--s3); max-width: 360px }
 /* Speakers: 8 distinct colors, same order in the bar and the chips */
-.talk span:nth-child(8n+1), .legend .speaker-chip:nth-child(8n+1) i { background: #2563eb } .talk span:nth-child(8n+2), .legend .speaker-chip:nth-child(8n+2) i { background: #ea580c } .talk span:nth-child(8n+3), .legend .speaker-chip:nth-child(8n+3) i { background: #16a34a } .talk span:nth-child(8n+4), .legend .speaker-chip:nth-child(8n+4) i { background: #9333ea } .talk span:nth-child(8n+5), .legend .speaker-chip:nth-child(8n+5) i { background: #db2777 } .talk span:nth-child(8n+6), .legend .speaker-chip:nth-child(8n+6) i { background: #0891b2 } .talk span:nth-child(8n+7), .legend .speaker-chip:nth-child(8n+7) i { background: #ca8a04 } .talk span:nth-child(8n+8), .legend .speaker-chip:nth-child(8n+8) i { background: #dc2626 }
+.talk span:nth-child(8n+1), .legend .speaker-chip:nth-child(8n+1) i { --sc: #2563eb; background: var(--sc) } .talk span:nth-child(8n+2), .legend .speaker-chip:nth-child(8n+2) i { --sc: #c2410c; background: var(--sc) } .talk span:nth-child(8n+3), .legend .speaker-chip:nth-child(8n+3) i { --sc: #15803d; background: var(--sc) } .talk span:nth-child(8n+4), .legend .speaker-chip:nth-child(8n+4) i { --sc: #9333ea; background: var(--sc) } .talk span:nth-child(8n+5), .legend .speaker-chip:nth-child(8n+5) i { --sc: #db2777; background: var(--sc) } .talk span:nth-child(8n+6), .legend .speaker-chip:nth-child(8n+6) i { --sc: #0e7490; background: var(--sc) } .talk span:nth-child(8n+7), .legend .speaker-chip:nth-child(8n+7) i { --sc: #a16207; background: var(--sc) } .talk span:nth-child(8n+8), .legend .speaker-chip:nth-child(8n+8) i { --sc: #dc2626; background: var(--sc) }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s3); font-size: var(--fs-sm); color: var(--ink-2); margin-top: var(--s2) }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px }
 .legend span:nth-child(1) i { background: var(--acc) } .legend span:nth-child(2) i { background: var(--personal) } .legend span:nth-child(n+3) i { background: var(--line-strong) }
@@ -282,13 +292,12 @@ details.edit form { margin-top: var(--s2); display: flex; flex-wrap: wrap; gap: 
 .transcript[open] > summary .chev { transform: rotate(90deg) }
 .player { position: sticky; top: 64px; z-index: 5; background: var(--bg); padding: var(--s2) 0 }
 audio { width: 100%; height: 44px }
-.line { display: grid; grid-template-columns: 3.4rem 1fr; gap: var(--s2); padding: var(--s2) 0; border-radius: var(--r-sm); scroll-margin-top: 120px }
+.line { display: grid; gap: var(--s2); padding: var(--s2) 0; border-radius: var(--r-sm); scroll-margin-top: 120px; grid-template-columns: 3.4rem 1fr auto }
 .line:target { background: color-mix(in srgb, var(--acc) 14%, transparent); box-shadow: -8px 0 0 color-mix(in srgb, var(--acc) 14%, transparent), 8px 0 0 color-mix(in srgb, var(--acc) 14%, transparent) }
 .line .t { font: var(--fs-xs)/1.9 var(--mono); color: var(--muted); background: none; border: 0; padding: 0; text-align: left; cursor: default; min-height: 0 }
 .line button.t { cursor: pointer; color: var(--acc) } .line button.t:hover { text-decoration: underline }
 .line .who { font-weight: 650; color: var(--ink-2); margin-right: var(--s1) }
 /* Fix one line: a quiet "⋯" at the end of the line (always shown on touch screens, on hover/focus elsewhere) */
-.line { grid-template-columns: 3.4rem 1fr auto }
 .line-edit > summary { list-style: none; min-height: 32px; min-width: 32px; color: var(--muted); margin: -4px 0 }
 .line-edit > summary::-webkit-details-marker { display: none }
 .line-edit[open] { grid-column: 1 / -1; display: grid }          /* opens in place, full width under the line: never clipped */
@@ -307,7 +316,7 @@ audio { width: 100%; height: 44px }
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow-lg);
   max-height: 60vh; overflow-y: auto }
 .recent-pop .menu-item { color: var(--ink) }
-.history-row { padding: var(--s1) 0; align-items: center }
+.history-row { padding: var(--s1) 0 }
 .history-foot { margin-top: var(--s2) }
 .snip { color: var(--ink-2) }
 
@@ -317,9 +326,6 @@ audio { width: 100%; height: 44px }
 .ok { color: var(--ok) } .bad { color: var(--bad) } .warn { color: var(--warn) }
 
 /* ---------- 6. Motion ---------- */
-/* No page-change fade (Brian, 2026-11-22): it photographed both pages (blurry on the Pixel) and a tap during it could
-   leave the new page unshown until a refresh. Pages now switch instantly. */
-.main { animation: rise .22s var(--ease) backwards }   /* not "both": a leftover transform would trap fixed panels (filter sheet) inside the page */
 @keyframes rise { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
 .htmx-request .main { opacity: .7; transition: opacity .2s }
 .progress { position: fixed; top: 0; left: 0; height: 2px; width: 0; background: var(--acc); z-index: 60; opacity: 0 }
@@ -330,11 +336,10 @@ audio { width: 100%; height: 44px }
 /* ---------- 7. Desktop (sidebar layout) ---------- */
 @media (min-width: 960px) {
   .topbar, .tabbar { display: none }
-  .sidebar { display: flex; flex-direction: column; gap: var(--s5); position: fixed; inset: 0 auto 0 0; width: var(--side); padding: var(--s5) var(--s3);
-    border-right: 1px solid var(--line); background: var(--surface); overflow-y: auto }
-  .sidebar .brand { padding: 0 var(--s3); margin: 0 }
+  .sidebar { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; border-right: 1px solid var(--line); background: var(--surface); overflow-y: auto }
+  .sidebar .brand { margin: 0 }
   .sidebar .seg { width: 100% } .sidebar .seg a { flex: 1; justify-content: center }
-  .sidebar .side-foot { margin-top: auto; font-size: var(--fs-xs); color: var(--muted); padding: 0 var(--s3) }
+  .sidebar .side-foot { font-size: var(--fs-xs); color: var(--muted) }
   /* Every page uses the window's width beside the sidebar (Brian 2026-10-22), up to 1600px on very large screens */
   .main, .main.wide { margin-left: calc(var(--side) + max(0px, (100vw - var(--side) - 1600px) / 2)); margin-right: 0;
     max-width: 1600px; padding: var(--s6) var(--s8) var(--s10) }
@@ -349,18 +354,18 @@ audio { width: 100%; height: 44px }
 details.edit > summary { min-height: var(--tap) }   /* 44px touch target */
 
 /* What to check */
-.check-strip { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin: var(--s4) 0 0; padding: var(--s2) var(--s3);
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow) }
+.check-strip { display: flex; flex-wrap: wrap; align-items: center; margin: var(--s4) 0 0;
+  border-radius: var(--r) }
 .check-strip .check-label { font-size: var(--fs-sm); font-weight: 650; color: var(--ink-2); margin-right: var(--s1) }
-.check-strip a { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--s3); border-radius: var(--r-pill);
-  background: var(--surface-2); color: var(--ink); font-size: var(--fs-sm); font-weight: 560 }
+.check-strip a { display: inline-flex; align-items: center; border-radius: var(--r-pill);
+  background: var(--surface-2); color: var(--ink); font-weight: 560 }
 .check-strip a:hover { text-decoration: none; background: var(--acc-soft); color: var(--acc-soft-ink) }
 .check-strip a.warn { background: var(--warn-soft); color: var(--warn) }
 
 /* Speaker chips: tap a name to rename */
 .speakers { gap: var(--s2) }
-.speaker-chip > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s1); min-height: var(--tap);
-  padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface) }
+.speaker-chip > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s1);
+  border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface) }
 .speaker-chip > summary::-webkit-details-marker { display: none }
 .speaker-chip > summary:hover { border-color: var(--acc) }
 .speaker-chip[open] > summary { border-color: var(--acc); background: var(--acc-soft); color: var(--acc-soft-ink) }
@@ -388,11 +393,6 @@ details.edit > summary { min-height: var(--tap) }   /* 44px touch target */
 .side-top .icon-btn { width: 36px; height: 36px }   /* brand + 🔔 + ⋯ + ⚙ fit the sidebar (the ⚙ touched its edge) */
 @media (max-width: 539px) { .topbar .brand-text { display: none } .topbar-in { gap: 0 } }
 
-/* Settings: a heading over a group of sections */
-.group-title { font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: var(--s8) 0 var(--s2);
-  display: flex; align-items: baseline; gap: var(--s2) }
-.group-title .aside { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600 }
-
 /* "⋯" row menus: secondary actions float in a small panel under the button */
 .item { position: relative }
 .row-menu > summary { list-style: none; color: var(--muted) }
@@ -406,11 +406,11 @@ details.edit > summary { min-height: var(--tap) }   /* 44px touch target */
 .head-menu .menu-item { color: var(--ink) }
 .alert-dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad) }
 .menu-panel > details.edit > summary { min-height: var(--tap); padding: 0 var(--s2); border-radius: var(--r-sm); color: var(--ink) }
-.menu-panel > details.edit > summary:hover { background: var(--surface-2) }
+.menu-panel > details.edit > summary:hover { background: var(--hover) }
 .menu-panel > details.edit > form { padding: 0 var(--s2) var(--s2) }
-.menu-item { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: var(--tap); padding: 0 var(--s2); border: 0; border-radius: var(--r-sm);
+.menu-item { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: var(--tap); padding: 0 var(--s2); border: 0;
   background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer }
-a.menu-item:hover, button.menu-item:hover { background: var(--surface-2); text-decoration: none }
+a.menu-item:hover, button.menu-item:hover { background: var(--hover); text-decoration: none }
 .menu-item.danger { color: var(--bad) }
 .menu-panel input[type=datetime-local] { flex: 1 1 100% }
 .menu-label { padding: var(--s1) var(--s2) 0; font-size: var(--fs-xs); font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .05em }
@@ -425,10 +425,10 @@ a.menu-item:hover, button.menu-item:hover { background: var(--surface-2); text-d
 .tour p { margin: 0 0 var(--s3) }
 .tour .grow { flex: 1 }
 .tour-spot { outline: 3px solid var(--acc); outline-offset: 4px; border-radius: var(--r) }
-@media (min-width: 960px) { .tour { bottom: var(--s6); left: calc(50% + var(--side) / 2) } }
+@media (min-width: 960px) { .tour { bottom: var(--s6) } }
 
 /* Edit boxes grow with their text (no scrolling inside a tiny box). app.js does the same where field-sizing isn't supported. */
-textarea { field-sizing: content; min-height: 2.6em; max-height: 60vh; resize: vertical; width: 100%; min-width: 100%; font: inherit; line-height: var(--lh) }
+textarea { min-height: 2.6em; max-height: 60vh; width: 100%; min-width: 100%; font: inherit; line-height: var(--lh) }
 details.edit form textarea, details.edit form .field { flex: 1 1 100% }
 /* Whole card opens the conversation: the title link covers the row */
 .tap-row { position: relative; cursor: pointer }
@@ -436,14 +436,13 @@ details.edit form textarea, details.edit form .field { flex: 1 1 100% }
 .tap-row .item-actions, .tap-row .item-sub a { position: relative; z-index: 1 }   /* buttons, menus and other links stay tappable above the whole-row link */
 .item.not-needed .item-title { color: var(--muted) }
 .person-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px }
-@media (hover: hover) { .tap-row:hover { background: color-mix(in srgb, var(--acc) 5%, transparent) } }   /* phones: no sticky square hover after a tap */
 
 /* Edit in place: a quiet ✎ beside editable text; the text becomes a box right where it is */
 .editable-row { display: flex; align-items: flex-start; gap: var(--s1) }
 .editable-row > :first-child { flex: 1; min-width: 0; margin-top: 0 }
 .pencil { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -2px 0;
   border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); cursor: pointer; opacity: .7 }
-.pencil:hover, .pencil:focus-visible { opacity: 1; background: var(--surface-2); color: var(--acc) }
+.pencil:hover, .pencil:focus-visible { opacity: 1; background: var(--hover); color: var(--acc) }
 .pencil .icon { width: 16px; height: 16px }
 @media (hover: hover) { .editable-row:not(:hover):not(:focus-within) .pencil { opacity: 0 } }
 [data-edit-url] { cursor: text }
@@ -454,17 +453,18 @@ details.edit form textarea, details.edit form .field { flex: 1 1 100% }
 /* Undo bar: floats above the phone tab bar; beside the sidebar on desktop */
 .undo-bar { touch-action: pan-y; position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom));
   display: flex; align-items: center; gap: var(--s2); max-width: calc(100vw - 2 * var(--s4)); padding: var(--s1) var(--s1) var(--s1) var(--s4);
-  background: var(--ink); color: var(--bg); border-radius: var(--r); box-shadow: var(--shadow-lg); animation: undo-in .2s var(--ease) }
+  background: var(--ink); color: var(--bg); border-radius: var(--r); box-shadow: var(--shadow-lg); animation: undo-in .2s var(--ease);
+  box-sizing: border-box;
+  width: max-content }
 .undo-bar[hidden] { display: none }
 .net-note { padding: var(--s2) var(--s4); font-size: var(--fs-sm) }   /* a page or action that failed */
 .undo-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm) }
 /* U1 (2026-11-25): a progress note wraps (two lines at most) instead of running off a narrow screen */
 .undo-bar .undo-label { white-space: normal; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; padding: 8px var(--s3) 8px 0; line-height: 1.35 }
-.undo-bar { box-sizing: border-box; width: max-content }
 .undo-bar .undo-btn { color: var(--acc-soft); font-weight: 700 }
 .undo-bar .icon-btn { color: var(--bg) }
 @keyframes undo-in { from { opacity: 0; transform: translate(-50%, 8px) } }
-@media (min-width: 960px) { .undo-bar { bottom: var(--s6); left: calc(50% + var(--side) / 2) } }
+@media (min-width: 960px) { .undo-bar { bottom: var(--s6); --ub-r: 0px } }
 
 /* Confirm before spending */
 .item:has(> .confirm-slot:not(:empty)) { flex-wrap: wrap }
@@ -491,7 +491,6 @@ kbd { font: var(--fs-sm) var(--mono); background: var(--surface-2); border: 1px 
   .item { flex-wrap: wrap }
   .item-actions { width: 100%; flex-wrap: wrap }
   .item-actions .btn { flex: 1 1 auto }
-  .conv-title { font-size: var(--fs-lg) }
   .line { grid-template-columns: 3rem 1fr auto }
   .table-wrap table, .table-wrap thead, .table-wrap tbody, .table-wrap tr, .table-wrap th, .table-wrap td { display: block }
   .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
@@ -518,11 +517,15 @@ kbd { font: var(--fs-sm) var(--mono); background: var(--surface-2); border: 1px 
 /* Tiles (the M14 health layout, reused for speaking, people and costs): name with Good/Watch/Problem beside it, a big
    value, a short line under it, and the details on hover (title) */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: var(--s2) }
+/* F144 (Duet found, Claude built 2026-11-26): on a phone (two boxes a row) an odd last box sat alone with an empty
+   space beside it (Costs, Your speaking with 3). It takes the whole row instead. Today's "Your week" keeps its 3. */
+@media (max-width: 559px) { .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1 }
+  #your-week .tiles > .tile:last-child:nth-child(odd) { grid-column: auto } }
 .tile { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3); color: var(--ink) }
 .tile[title] { cursor: help }
-a.tile { cursor: pointer; transition: border-color .15s, background .15s } a.tile:hover { border-color: var(--acc); background: var(--surface-2); text-decoration: none }
+a.tile { cursor: pointer; transition: border-color .15s, background .15s } a.tile:hover { border-color: var(--acc); background: var(--hover); text-decoration: none }
 .tile.lv-warn { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)) } .tile.lv-bad { border-color: var(--bad) }
-.tile-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2) }
+.tile-head { display: flex; justify-content: space-between; gap: var(--s2) }
 .tile-name { font-weight: 650; font-size: var(--fs-sm) }
 .tile-value { font-size: var(--fs-lg); font-weight: 600; margin-top: var(--s1); font-variant-numeric: tabular-nums }
 .tile-sub { color: var(--muted); font-size: var(--fs-sm); margin-top: 2px }
@@ -543,7 +546,7 @@ details.template[open] .tpl-peek { display: none }   /* F95: the cut-off first l
 /* Search: one card per conversation, its best hits under the title; filters fold away */
 .result-group { margin-bottom: var(--s3) }
 .result-group .hit { padding-left: var(--s3) }
-.hit a.item-link { display: block; font-weight: 400; color: var(--ink-2) }
+.hit a.item-link { font-weight: 400; color: var(--ink-2) }
 #search-groups > .show-more { border-top: 0 }
 details.filters { margin: calc(-1 * var(--s2)) 0 var(--s3) }
 details.filters > summary { list-style: none; cursor: pointer; display: inline-flex; gap: var(--s1) }
@@ -562,7 +565,7 @@ details.filters form { margin-top: var(--s2) }
 .chart-card { padding: 0 var(--s4); position: relative }
 .chart-head { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: var(--s2) 0; cursor: pointer; list-style: none }
 .chart-head::-webkit-details-marker { display: none }
-.chart-head .chev { display: inline-flex; font-size: .75em; transition: transform .2s var(--ease) }   /* ▶ turns to ▼, like What's normal? */ .chart[open] .chart-head .chev { transform: rotate(90deg) }
+.chart-head .chev { display: inline-flex; font-size: .75em; transition: transform .2s var(--ease) }   /* ▶ turns to ▼, like What's normal? */
 .chart-head .now { margin-left: auto; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap }
 .chart-stats { margin: 0 0 var(--s2); font-size: var(--fs-sm); color: var(--muted) }
 .chart > svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; margin-bottom: var(--s3) }
@@ -580,13 +583,9 @@ details.filters form { margin-top: var(--s2) }
 @media (pointer: coarse) { .menu-item { min-height: 48px } .btn, .icon-btn, select, input[type=date] { min-height: 44px }
   .icon-btn { min-width: 44px } .badge button, button.badge { min-height: 32px; padding-inline: 10px } }
 
-/* Conversation and person pages: jump bar to each section (pinned under the 56px top bar for the whole page) */
-.jump-bar { position: sticky; top: 56px; z-index: 5; display: flex; gap: var(--s2); overflow-x: auto; padding: var(--s2) 0;
-  background: var(--bg); scrollbar-width: none }
-.jump-bar a { flex: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r-pill); font-size: .85rem;
-  color: var(--text); text-decoration: none; min-height: 32px; display: inline-flex; align-items: center }
+/* Conversation and person pages: section links land below the 56px top bar */
 [id^="sec-"], [id^="person-"], #my-speaking, #transcript, #processing { scroll-margin-top: 110px }
-@media (min-width: 960px) { .jump-bar { top: 0 } [id^="sec-"], [id^="person-"], #my-speaking, #transcript, #processing { scroll-margin-top: 60px } }
+@media (min-width: 960px) { [id^="sec-"], [id^="person-"], #my-speaking, #transcript, #processing { scroll-margin-top: 60px } }
 
 button.show-all { width: 100%; text-align: center; border: 0; background: none; color: var(--acc); cursor: pointer; font: inherit }
 
@@ -597,15 +596,15 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 /* Settings: left list + right pane on wide screens */
 .settings-nav { display: none } .settings-back-wide { display: none }
 @media (min-width: 960px) {
-  .settings-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s6); align-items: start }
-  .settings-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: var(--s4) }
+  .settings-grid { display: grid; gap: var(--s6); align-items: start }
+  .settings-nav { display: flex; flex-direction: column; gap: 2px; position: sticky }
   .settings-nav-title { font-size: var(--fs-sm); color: var(--muted); padding: 0 var(--s3) var(--s2) }
   .settings-nav a { display: flex; align-items: center; gap: var(--s3); padding: 9px var(--s3); border-radius: var(--r-md, 10px);
-    color: var(--text); text-decoration: none } .settings-nav a:hover { background: var(--surface-2) }
+    color: var(--text); text-decoration: none } .settings-nav a:hover { background: var(--hover) }
   .settings-nav a.on { background: var(--surface-2); font-weight: 600 }
   .settings-back { display: none } .settings-back-wide { display: inline-flex }
 }
-.lines .line:has([data-seek]) { cursor: pointer } .lines .line:has([data-seek]):hover { background: var(--surface-2) }
+.lines .line:has([data-seek]) { cursor: pointer } .lines .line:has([data-seek]):hover { background: var(--hover) }
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s2) 0 }
 .swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0 }
 .swatch.on { box-shadow: 0 0 0 2px var(--ink) }
@@ -616,7 +615,7 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 
 /* Print / Save as PDF: just the content, black on white, no app chrome or edit controls */
 @media print {
-  .sidebar, .topbar, .tabbar, .jump-bar, .back-link, .undo-bar, .tour, .player, .menu, .row-menu, .line-edit, .item-actions,
+  .sidebar, .topbar, .tabbar, .back-link, .undo-bar, .tour, .player, .menu, .row-menu, .line-edit, .item-actions,
   form, button, .pencil, .section-help { display: none !important }
   body, .main { background: #fff !important; color: #000 !important } .main { margin: 0 !important; max-width: none !important; padding: 0 !important }
   .conv-grid { display: block !important } .conv-side { position: static !important; max-height: none !important; overflow: visible !important }
@@ -631,14 +630,12 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 .compare-col ul { margin: 0; padding-left: 1.2em }
 
 /* Inbox + transcript reader (Brian, 2026-11-20) */
-.btn-sm { min-height: 36px; padding: 0 var(--s3); font-size: var(--fs-sm) }
 .chips { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; margin: 0 0 var(--s3); padding-bottom: 2px }
-.chip { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--s3); border-radius: var(--r-pill);
-  background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink); font-size: var(--fs-sm); font-weight: 600; text-decoration: none }
+.chip { flex: none }
 .chip.on { background: var(--acc-soft); color: var(--acc-soft-ink); border-color: color-mix(in srgb, var(--acc) 45%, transparent) }
 .warn-text { color: var(--warn) }
-.inbox-preview { margin: var(--s1) 0 0; color: var(--ink-2); font-size: var(--fs-sm); font-style: italic; display: -webkit-box;
-  -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.inbox-preview { margin: var(--s1) 0 0; color: var(--ink-2); font-size: var(--fs-sm); font-style: italic;
+  -webkit-box-orient: vertical }
 .tx-tools { flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3) }
 .tx-read p { margin: 0 0 var(--s4); line-height: 1.6; max-width: 70ch }
 .tx-read.big p { font-size: var(--fs-md) }
@@ -689,7 +686,7 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 .fix-menu { min-width: 200px }
 /* F100 (500 pass): "Who said this line?" is a menu like every other ⋯ menu (it was drawn inverted: white in Dark) */
 .split-bar.fix-menu { background: var(--surface); color: var(--ink); border: 1px solid var(--line) }
-.fix-menu .split-menu > button:hover, .fix-menu .split-menu > button:focus-visible { background: var(--surface-2) }
+.fix-menu .split-menu > button:hover, .fix-menu .split-menu > button:focus-visible { background: var(--hover) }
 .fix-menu .fix-part { border-top-color: var(--line) !important }
 .fix-menu .split-menu input { background: var(--bg) }
 
@@ -704,17 +701,16 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 
 /* Contents rail (Brian picked A, 2026-11-20; like his portfolio) */
 .rail-src { display: none }
-.rail { position: fixed; right: 0; top: 30%; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
-  padding: 8px 5px 8px 20px; background: none; border: 0; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none;
+.rail { position: fixed; right: 0; z-index: 20; display: flex; flex-direction: column; align-items: flex-end;
+  background: none; border: 0; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none; min-height: 0 }
-.rail i { display: block; height: 3px; width: 14px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 30%, transparent);
+.rail i { display: block; border-radius: 9px;
   transition: width .2s, background-color .2s }
-.rail i.sub { height: 2px; width: 8px }
-.rail i.on { width: 22px; background: var(--acc) }
 .rail:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; border-radius: var(--r-sm) }
-.rail-out { position: fixed; right: 10px; top: 50%; transform: translateY(-50%); z-index: 45; width: 224px; max-height: calc(100dvh - 150px);
+.rail-out { position: fixed; right: 10px; z-index: 45; width: 224px;
   overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
-  box-shadow: 0 12px 40px rgba(0,0,0,.25); padding: 6px }
+  box-shadow: 0 12px 40px rgba(0,0,0,.25); padding: 6px;
+  transform: none }
 .rail-out[hidden] { display: none }
 .rail-out a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 9px; color: var(--ink); text-decoration: none; font-weight: 500 }
 .rail-out a i { display: block; height: 3px; width: 14px; border-radius: 9px; background: color-mix(in srgb, var(--ink) 30%, transparent); flex: none }
@@ -733,7 +729,8 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
   background: color-mix(in srgb, var(--acc) 12%, transparent); color: var(--acc); text-decoration: none; white-space: nowrap }
 .fx-back { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35) }
 .fx-body { position: fixed; z-index: 51; left: 0; right: 0; bottom: 0; max-height: 85dvh; overflow-y: auto; background: var(--surface);
-  border-radius: 18px 18px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.2); padding: var(--s3) var(--s4) calc(var(--s5, 20px) + env(safe-area-inset-bottom)) }
+  border-radius: 18px 18px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.2); padding: var(--s3) var(--s4) calc(var(--s5, 20px) + env(safe-area-inset-bottom));
+  touch-action: pan-y }
 .fx-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto var(--s3) }
 .fx-head { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; margin-bottom: var(--s2); min-height: 36px }
 .fx-f { display: grid; grid-template-columns: 6.5rem 1fr; gap: var(--s2); align-items: center; margin: var(--s2) 0; font-weight: 600; font-size: var(--fs-sm) }
@@ -743,7 +740,7 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 @media (min-width: 960px) {   /* computers: the panel drops down under the button */
   .fx-sheet { position: relative }
   .fx-back { background: transparent }
-  .fx-body { position: absolute; left: 0; right: auto; bottom: auto; top: calc(100% + 6px); width: 380px; border-radius: var(--r);
+  .fx-body { position: absolute; left: 0; right: auto; bottom: auto; top: calc(100% + 6px); border-radius: var(--r);
     border: 1px solid var(--line); box-shadow: var(--shadow-lg) }
   .fx-grab { display: none }
 }
@@ -766,7 +763,6 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 .lines .line.same:not(.pause) .t { visibility: hidden }
 .lines .line.pause { padding-top: var(--s2) }
 .line .t { font-size: .72rem }
-.fix-help { margin: 0 0 var(--s2) }
 .fix-menu .split-menu { border-top: 0; padding-top: 0 }
 .fix-title { margin: 2px 4px 4px; font-size: var(--fs-xs); opacity: .75 }
 .fix-part { margin-top: 4px; border-top: 1px solid color-mix(in srgb, var(--bg) 20%, transparent) !important; padding-top: 10px !important }
@@ -785,9 +781,9 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 .seg button.on.guess { outline: 1.5px dashed color-mix(in srgb, currentColor 45%, transparent); outline-offset: -4px }
 /* Rail ticks like the portfolio (Brian, 2026-11-20: no background behind them): darker main ticks, small sub ticks
    (Top, transcript times), the section you're in lit blue; inside a transcript time tick, "Transcript" stays half lit */
-.rail { gap: 8px; padding: 10px 6px 10px 20px }
+.rail { padding: 10px 6px 10px 20px }
 .rail i { height: 3px; width: 16px; background: color-mix(in srgb, var(--ink) 58%, transparent) }
-.rail i.sub { height: 2px; width: 8px; background: color-mix(in srgb, var(--ink) 32%, transparent) }
+.rail i.sub { height: 2px; width: 8px; background: color-mix(in srgb, var(--ink) 50%, transparent) }
 .rail i.on { width: 24px; height: 3px; background: var(--acc) }
 .rail i.par { background: color-mix(in srgb, var(--acc) 55%, transparent) }
 .rail-out a.sub { padding: 6px 10px 6px 22px; font-size: .9em; color: var(--muted, var(--ink)); font-variant-numeric: tabular-nums }
@@ -798,15 +794,15 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 
 /* 2026-11-20 (evening): list headings (one rail tick each), the rail kept between the top bar and the tab bar (its last
    tick was cut off), a glow on whatever a tick jumps to (like the portfolio), and the red floating + on Talks. */
-.list-head { position: relative; margin: 0; padding: 14px var(--s3) 6px; font-size: var(--fs-sm); font-weight: 700; letter-spacing: .05em;
-  text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); scroll-margin-top: 64px }
+.list-head { position: relative; margin: 0; font-weight: 700; letter-spacing: .05em;
+  text-transform: uppercase; color: var(--muted); scroll-margin-top: 64px }
 .list-head:not(:first-child) { margin-top: var(--s2) }
 .rail { top: 64px; bottom: calc(80px + env(safe-area-inset-bottom)); height: fit-content; max-height: calc(100dvh - 150px); margin: auto 0;
   overflow: hidden; gap: 8px }
-.rail-out { top: 64px; bottom: calc(80px + env(safe-area-inset-bottom)); transform: none; height: fit-content; margin: auto 0;
+.rail-out { top: 64px; bottom: calc(80px + env(safe-area-inset-bottom)); height: fit-content; margin: auto 0;
   max-height: calc(100dvh - 150px - env(safe-area-inset-bottom)) }
 @media (min-width: 960px) { .rail, .rail-out { top: 24px; bottom: 24px } }
-.jump-glow { border-radius: var(--r-sm, 10px); animation: jumpglow 1.8s ease-out 1 }
+.jump-glow { animation: jumpglow 1.8s ease-out 1 }
 @keyframes jumpglow {
   0%, 35% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 55%, transparent); background-color: color-mix(in srgb, var(--acc) 12%, transparent) }
   100% { box-shadow: 0 0 0 3px transparent; background-color: transparent } }
@@ -820,7 +816,7 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 body:has(.fab) .rail, body:has(.fab) .rail-out { bottom: calc(150px + env(safe-area-inset-bottom)) }
 /* T1 A (Brian, 2026-11-20): a time about once a minute inside a long stretch, and the speaker's name pinned at the top */
 .lines .line.same.tmark .t { visibility: visible; opacity: .75 }
-.who-pin { position: sticky; top: var(--pin-top, 56px); height: 0; z-index: 6 }
+.who-pin { position: sticky; top: var(--pin-top, 56px); height: 0 }
 .who-pin[hidden] { display: none }
 .who-pin-btn { position: absolute; left: calc(-1 * var(--s4)); right: calc(-1 * var(--s4)); top: 0; display: flex; align-items: center; gap: 8px;
   min-height: 38px; padding: 6px var(--s4); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; font: inherit; text-align: left;
@@ -828,23 +824,21 @@ body:has(.fab) .rail, body:has(.fab) .rail-out { bottom: calc(150px + env(safe-a
 .who-pin-btn i { width: 10px; height: 10px; border-radius: 50%; flex: none }
 .who-pin-btn b { font-weight: 650 }
 .who-pin-btn span { color: var(--muted); font-size: var(--fs-sm) }
-.who-pin-btn::after { content: "▾"; margin-left: auto; color: var(--muted) }
+.who-pin-btn::after { margin-left: auto; color: var(--muted) }
 .glance-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2) } .glance-top h3 { margin: 0 }
 /* E: Select › tick talks › Export */
 #conv-list.picking .item { cursor: pointer; padding-left: 52px; position: relative }
 #conv-list.picking .item::before { content: ""; position: absolute; left: 14px; top: 50%; width: 24px; height: 24px; margin-top: -12px; border-radius: 7px;
-  border: 2px solid color-mix(in srgb, var(--ink) 40%, transparent); box-sizing: border-box }
-#conv-list.picking .item.picked::before { background: var(--acc); border-color: var(--acc) }
-#conv-list.picking .item.picked::after { content: "✓"; position: absolute; left: 19px; top: 50%; transform: translateY(-52%); color: #fff; font-weight: 800; font-size: 15px }
-#conv-list.picking .item.picked { background: color-mix(in srgb, var(--acc) 7%, transparent) }
+  border: 2px solid var(--line-ctl); box-sizing: border-box }
+#conv-list.picking .item.picked::before { border-color: var(--acc) }
+#conv-list.picking .item.picked::after { position: absolute; left: 19px; top: 50%; transform: translateY(-52%); color: #fff; font-weight: 800; font-size: 15px }
 [data-pick-mode][aria-pressed="true"] { color: var(--acc); font-weight: 650 }
 .pick-bar { position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto;
-  display: flex; align-items: center; gap: var(--s2); padding: 8px 10px; border-radius: 14px; background: var(--ink); color: var(--bg);
+  display: flex; align-items: center; border-radius: 14px; background: var(--ink); color: var(--bg);
   box-shadow: 0 8px 24px rgba(0,0,0,.3) }
 .pick-bar[hidden] { display: none }
-.pick-bar .btn-ghost { color: var(--bg) } .pick-bar .pick-n { flex: 1; font-weight: 600 }
+.pick-bar .btn-ghost { color: var(--bg) } .pick-bar .pick-n { font-weight: 600; order: -1 }
 body:has(.pick-bar:not([hidden])) .fab { display: none }
-@media (min-width: 960px) { .pick-bar { bottom: 24px } }
 
 /* ===================== Redesign (Brian picked sheet 3 + #10, 2026-11-21) =====================
    One line per item, actions in ⋯ / a sheet / a swipe, small section labels, tiles on Today. Less text, less scrolling. */
@@ -857,16 +851,14 @@ h1 { font-size: 1.5rem }
 .section-head .aside { font-size: var(--fs-sm); font-weight: 600; text-transform: none; letter-spacing: 0 }
 .card { padding: 0 var(--s3); border-radius: 14px }
 .item { padding: 9px 0; gap: var(--s2); align-items: center; min-height: 48px }
-.item-title, .item-link { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550 }
-.item-main { overflow-wrap: normal }
-.item-sub { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; font-size: .8rem; margin-top: 1px; gap: 0 }
-.item-sub > * { flex: none } .item-sub > * + *::before { content: "·"; margin: 0 5px; color: var(--muted) }
+.item-title, .item-link { font-weight: 550 }
+.item-sub { font-size: .8rem; margin-top: 1px }
+.item-sub > * + *::before { margin: 0 5px; color: var(--muted) }
 .item-sub > form + *::before, .item-sub > *:empty::before { content: none }
 .item-sub a { color: var(--muted) }
 .item-actions .btn { min-height: 34px; padding: 0 10px }
 .btn-sm { min-height: 32px; padding: 0 10px; font-size: .8rem }
 .badge { height: 20px; font-size: .7rem }
-.badges { flex-wrap: nowrap }
 .list-head { padding: 12px 2px 4px; border-bottom: 0; font-size: .7rem }
 .list-head + .item, .group-label + .item { border-top: 0 }   /* B34 (2026-11-25): no line under a card heading (only cards with items had one) */
 @media (max-width: 959px) { .section-help, .fx-info { display: none } }
@@ -874,7 +866,7 @@ h1 { font-size: 1.5rem }
 /* one-line link rows (Today, person page) */
 .row1 { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 7px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none }
 .row1:first-child { border-top: 0 } .row1:hover { text-decoration: none }
-.r1-t { flex: 1; min-width: 0; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.r1-t { flex: 1; min-width: 0; font-weight: 550 }
 .r1-t small { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; overflow: hidden; text-overflow: ellipsis }
 .r1-v { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
 .row1 .go { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; border: 1px solid var(--line); color: var(--muted); flex: none }
@@ -882,13 +874,6 @@ h1 { font-size: 1.5rem }
 .row1 .rdot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex: none }
 .row1 .rdot.warn { background: var(--warn) } .row1 .rdot.bad { background: var(--bad) }
 
-/* Today tiles */
-.dash { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px }
-.dash-tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; color: var(--ink); text-decoration: none; min-width: 0 }
-.dash-tile:hover { text-decoration: none; border-color: var(--line-strong) }
-.dash-tile b { display: block; font-size: 1.35rem; line-height: 1.15; font-variant-numeric: tabular-nums }
-.dash-tile small { color: var(--muted); font-size: .75rem; white-space: nowrap }
-.dash-tile.hot { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); background: color-mix(in srgb, var(--warn) 8%, var(--surface)) }
 #your-week .tiles { grid-template-columns: repeat(3, 1fr); gap: 6px }
 #your-week .stat { padding: 8px 10px } #your-week .stat .value { font-size: 1rem } #your-week .stat .sub, #your-week .stat .tip { display: none }
 
@@ -900,9 +885,9 @@ h1 { font-size: 1.5rem }
 
 /* tasks: tick circle */
 .task-row .tick-f { margin: 0; flex: none }
-.tick { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line-strong); background: none; padding: 0; cursor: pointer; position: relative; display: block }
+.tick { padding: 0; cursor: pointer; display: block; box-sizing: border-box }
 .tick:hover { border-color: var(--ok) }
-.tick.on { background: var(--ok); border-color: var(--ok) } .tick.on::after { content: "✓"; color: #fff; font: 800 13px/20px var(--font); position: absolute; inset: 0; text-align: center }
+.tick.on::after { content: "✓"; color: #fff; font: 800 13px/20px var(--font); position: absolute; inset: 0; text-align: center }
 .task-row .item-actions .row-menu > summary { width: 34px; height: 34px }
 .unsure-row .item-actions { gap: 6px }
 .keep-f { display: flex; gap: 6px; align-items: center }
@@ -928,14 +913,14 @@ h1 { font-size: 1.5rem }
 .acts { display: grid; margin: var(--s2) 0 }
 .act { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 2px; border: 0; border-top: 1px solid var(--line); background: none;
   font: inherit; font-weight: 550; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer }
-.act:hover { text-decoration: none; background: var(--surface-2) } .acts > :first-child .act, .acts > .act:first-child { border-top: 0 }
+.act:hover { text-decoration: none; background: var(--hover) } .acts > :first-child .act, .acts > .act:first-child { border-top: 0 }
 .act small { color: var(--muted); font-weight: 400; white-space: nowrap } .act.danger { color: var(--bad) }
 .acts form { margin: 0 }
 .in-total { margin: var(--s2) 2px }
 #inbox-list.picking .in-row > summary { padding-left: 38px; position: relative }
-#inbox-list.picking .in-row > summary::before { content: ""; position: absolute; left: 4px; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 7px; border: 2px solid var(--line-strong) }
-#inbox-list.picking .in-row.picked > summary::before { background: var(--acc); border-color: var(--acc) }
-#inbox-list.picking .in-row.picked > summary::after { content: "✓"; position: absolute; left: 10px; top: 50%; transform: translateY(-52%); color: #fff; font-weight: 800 }
+#inbox-list.picking .in-row > summary::before { content: ""; position: absolute; left: 4px; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 7px; border: 2px solid var(--line-ctl) }
+#inbox-list.picking .in-row.picked > summary::before { border-color: var(--acc) }
+#inbox-list.picking .in-row.picked > summary::after { position: absolute; left: 10px; top: 50%; transform: translateY(-52%); color: #fff; font-weight: 800 }
 #inbox-list.picking .ib-ai { visibility: hidden }
 
 /* area menu (phone top bar) and extra badges */
@@ -953,36 +938,29 @@ h1 { font-size: 1.5rem }
 /* Rail never over text (Brian, 2026-11-21: it covered "History" on Today): on phones it's thin, sits in a 20px gutter
    kept free on the right of every page, and its ticks are at most 14px wide. */
 @media (max-width: 959px) {
-  .main { padding-right: 22px }
-  .rail { right: 0; padding: 8px 3px 8px 14px; gap: 7px }
-  .rail i { width: 10px } .rail i.sub { width: 6px } .rail i.on { width: 15px }
+  .rail { right: 0; gap: 7px }
 }
 /* the pinned speaker sits under the sticky player, never over it */
 .who-pin { z-index: 4 }
-.tick { min-height: 0 !important; min-width: 0; height: 24px; width: 24px; flex: none; box-sizing: border-box }
-.tick::before { content: none }
+.tick { min-height: 0 !important; min-width: 0; flex: none }
 #your-week .stat .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .66rem }
-#your-week .light, #your-week .stat-head .light { display: none }
+#your-week .light { display: none }
 #your-week .stat .value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 #your-week .tile { padding: 8px 10px; min-width: 0 }
-#your-week .tile-name { font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block }
-#your-week .tile-value { font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#your-week .tile-name { font-size: .7rem; overflow: hidden; text-overflow: ellipsis }
+#your-week .tile-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere }
 #your-week .tile-sub, #your-week .tile .light { display: none }
 #your-week .tile-head { display: block }
 
 /* ===== Redesign v2 (Brian, 2026-11-21) ===== */
 /* Readable rows: a title may take two lines and the second line wraps instead of being cut off */
-.item-title, .item-link, .r1-t { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3 }
-.r1-t { display: block }
-.r1-t > :not(small) { }
-.item-sub { flex-wrap: wrap; white-space: normal; row-gap: 1px }
-.item-sub > * { flex: 0 1 auto; min-width: 0 }
+.item-title, .item-link, .r1-t { -webkit-box-orient: vertical; line-height: 1.3 }
 .r1-t small { white-space: normal }
 .task-row .item-sub, .unsure-row .item-sub { font-size: .78rem }
 /* Inbox row + sheet */
-.ib-go { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); font-size: 13px; padding-left: 2px }
+.ib-go { background: var(--acc); color: var(--acc-ink); border-color: var(--acc) }
 .in-row .r1-t small .icon { width: 13px; height: 13px; vertical-align: -2px }
-.fx-body { box-sizing: border-box; width: 100%; max-width: 100vw; overflow-x: hidden; touch-action: pan-y }
+.fx-body { box-sizing: border-box; width: 100%; max-width: 100vw; overflow-x: hidden }
 .in-sheet { padding-top: 8px }
 .sh-head { display: flex; align-items: flex-start; gap: 8px; justify-content: space-between }
 .sh-head b { font-size: 1.05rem; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding-top: 6px }
@@ -997,19 +975,19 @@ h1 { font-size: 1.5rem }
 .chips-row form { margin: 0 }
 .chip { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--surface); color: var(--ink-2); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; list-style: none; text-decoration: none }
-.chip:hover { text-decoration: none; background: var(--surface-2) } .chip.danger { color: var(--bad) } .chip .icon { width: 15px; height: 15px }
+.chip:hover { text-decoration: none; background: var(--hover) } .chip .icon { width: 15px; height: 15px }
 .chip::-webkit-details-marker { display: none }
 .chip-menu { position: relative } .chip-menu[open] .chip-pop { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 3; min-width: 220px;
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.2); padding: 6px }
 .in-sheet .action-panel { margin-top: 6px }
-@media (min-width: 960px) { .in-row .fx-body { width: 400px; left: auto; right: 0 } }
+@media (min-width: 960px) { .in-row .fx-body { left: auto; right: 0 } }
 /* Glow drawn inside the element so a card's edge or the next section never cuts it off */
 @keyframes jumpglow {
   0%, 35% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--acc) 60%, transparent); background-color: color-mix(in srgb, var(--acc) 12%, transparent) }
   100% { box-shadow: inset 0 0 0 2px transparent; background-color: transparent } }
 .jump-glow { border-radius: 10px }
 /* The audio player meets the top bar (no see-through gap) */
-@media (max-width: 959px) { .player { top: 57px; margin-top: 0 } }
+@media (max-width: 959px) { .player { top: var(--top-h); margin-top: 0 } }
 .part-div { margin: 14px 0 6px; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); color: var(--ink-2); font-size: .8rem }
 .part-div:first-child { margin-top: 0 }
 /* Talk page header, compact (Brian, 2026-11-21) */
@@ -1024,23 +1002,21 @@ h1 { font-size: 1.5rem }
 .check-strip a { min-height: 30px; padding: 0 10px; font-size: .8rem }
 .fix-help { font-size: .8rem; color: var(--muted); margin: 0 2px 8px } .fix-help b { color: var(--ink-2); font-weight: 600 }
 .jump-glow.section-head, summary.jump-glow, h2.jump-glow:not(.list-head) { margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; border-radius: 9px }
-.section-head.jump-glow { padding-top: 4px; padding-bottom: 4px; margin-top: -4px }
-.section-head.jump-glow { margin-bottom: 2px }
+.section-head.jump-glow { padding-top: 4px; padding-bottom: 4px; margin-top: -4px; margin-bottom: 2px }
 /* second lines: no stray "·" at a wrap or inside a badge; the talk a task came from gets its own short line */
 .item-sub { gap: 2px 8px } .item-sub > * + *::before { content: none }
 .item-sub > :is(span, b):not(.badge) + :is(span, b):not(.badge)::before { content: "·"; margin: 0 6px 0 -2px; color: var(--muted) }
-.task-row .item-sub > a:last-child, .unsure-row .item-sub > span:last-child { flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.task-row .item-sub > a:last-child, .unsure-row .item-sub > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .task-row .item-sub > a:last-child::before, .unsure-row .item-sub > span:last-child::before { content: none }
-.task-row .item-sub > a:last-child { color: var(--muted); opacity: .85 }
-.task-row .item-title, .unsure-row .item-title { -webkit-line-clamp: 3 }
+.task-row .item-sub > a:last-child { color: var(--muted); min-width: 0; text-overflow: ellipsis }
 
 /* No auto-zoom (Brian, 2026-11-21): phones zoom into a typing box whose text is under 16 px; the word editor and other
    boxes inherited a smaller font. Double-tap zoom is also off (double-tap edits words on transcript lines). */
-html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
+html { touch-action: manipulation }
 input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select { font-size: max(16px, 1em) !important }
 /* ---- 2026-11-21 (Brian's round 4) ---- */
 /* Processing card: first words, Pause / Resume / Cancel */
-.prog-preview { margin: 2px 0 6px; -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden }
+.prog-preview { margin: 2px 0 6px; -webkit-box-orient: vertical }
 .prog-ctl { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px } .prog-ctl form { margin: 0 }
 .chip.chip-on { background: var(--acc); color: var(--acc-ink); border-color: var(--acc) }
 .chip.chip-bad, .chip.danger { color: var(--bad) }
@@ -1054,24 +1030,21 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select
 .mention-row { display: flex; align-items: center; gap: 10px; list-style: none; cursor: pointer; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface) }
 .mention-row::-webkit-details-marker { display: none }
 .mention-row .ib { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--acc-soft); color: var(--acc-soft-ink); flex: none }
-.chev-r { color: var(--muted); font-size: 1.3rem; margin-left: auto }
 .mention-sheet .fx-body .card { max-height: 60vh; overflow-y: auto }
 [data-picker].picking [data-pick-id] { cursor: pointer; position: relative }
 [data-picker].picking [data-pick-id] .av { visibility: hidden }
 [data-picker].picking [data-pick-id]::before { content: ""; position: absolute; left: 14px; top: 50%; width: 24px; height: 24px; margin-top: -12px; border-radius: 7px;
-  border: 2px solid color-mix(in srgb, var(--ink) 40%, transparent); box-sizing: border-box; z-index: 1 }
-[data-picker].picking [data-pick-id].picked::before { background: var(--acc); border-color: var(--acc) }
-[data-picker].picking [data-pick-id].picked::after { content: "✓"; position: absolute; left: 19px; top: 50%; transform: translateY(-52%); color: #fff; font-weight: 800; font-size: 15px; z-index: 2 }
-[data-picker].picking [data-pick-id].picked { background: color-mix(in srgb, var(--acc) 7%, transparent) }
+  border: 2px solid var(--line-ctl); box-sizing: border-box; z-index: 1 }
+[data-picker].picking [data-pick-id].picked::before { border-color: var(--acc) }
+[data-picker].picking [data-pick-id].picked::after { position: absolute; left: 19px; top: 50%; transform: translateY(-52%); color: #fff; font-weight: 800; font-size: 15px; z-index: 2 }
 [data-picker].picking a.item-link { pointer-events: none }
 .pick-keep { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line) } .pick-keep input { width: 20px; height: 20px }
 .pick-keep .pick-sub { display: block; margin-top: 2px }
 .pick-bar { gap: 4px; padding: 6px 8px } .pick-bar .btn-sm { padding: 0 9px; min-height: 34px }
 /* Tasks: shorter rows (Brian: "each item takes too much space"); the whole title is in the task's sheet */
 .task-row { padding-top: 8px; padding-bottom: 8px; min-height: 0 }
-.task-row .item-title, .unsure-row .item-title { -webkit-line-clamp: 2 !important; cursor: pointer }
-.task-row .item-sub { flex-wrap: nowrap; white-space: nowrap; overflow: hidden }
-.task-row .item-sub > * { flex: none } .task-row .item-sub > a:last-child { flex: 1 1 0; flex-basis: 0 !important; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.task-row .item-title, .unsure-row .item-title { cursor: pointer }
+.task-row .item-sub > * { flex: none } .task-row .item-sub > a:last-child { flex: 1 1 0; overflow: hidden }
 .task-row .item-sub > a:last-child::before { content: "·" !important; margin: 0 6px 0 -2px; color: var(--muted) }
 .task-row .item-sub > a:first-child::before { content: none !important }
 .task-sheet > summary { list-style: none } .task-sheet > summary::-webkit-details-marker { display: none }
@@ -1081,7 +1054,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select
 .task-sheet .fx-body .menu-item, .task-sheet .fx-body details.edit > summary { min-height: 44px; border-radius: 10px }
 .task-sheet .fx-body details.edit > summary:not(:has(svg))::before { content: ""; width: 18px; flex: none }
 /* Talks|People and Mine/Waiting/Unsure/Decisions stay at the top while you scroll */
-.seg-wide { position: sticky; top: 64px; z-index: 15; box-shadow: 0 0 0 6px var(--bg) }
+.seg-wide { position: sticky; top: var(--top-h); z-index: 15; box-shadow: 0 0 0 6px var(--bg) }
 @media (min-width: 960px) { .seg-wide { top: 10px } }
 /* Rail never over a button (Brian, 2026-11-21: on a talk it covered ⋯): on phones its tap area is no wider than the
    free gutter on the right, and nothing in the page reaches into that gutter. */
@@ -1127,7 +1100,6 @@ form.toolbar:has(#people-q) { gap: 6px } form.toolbar:has(#people-q) .btn { padd
 .detail-notes ul { margin: 0 0 6px; padding-left: 20px } .detail-notes li { margin: 3px 0; line-height: 1.45 }
 .fx-f.fx-range { display: block !important; grid-column: 1 / -1 } .fx-f.fx-range > span:first-child { display: block; margin-bottom: 6px; font-weight: 600 }
 .fx-range .rng-row input { width: 100% } .fx-range input[type=date] { min-width: 0; width: 100% }
-.task-row .item-sub:has(.badge-warn, .badge-outline) { flex-wrap: wrap }
 
 /* Round 5 (Brian, 2026-11-21) */
 /* Inbox picker: the ✓ drawn centred inside its box (it sat off centre) */
@@ -1135,9 +1107,7 @@ form.toolbar:has(#people-q) { gap: 6px } form.toolbar:has(#people-q) .btn { padd
 #inbox-list.picking .in-row.picked > summary::before { background: var(--acc) no-repeat center / 14px 14px
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") }
 /* M1-A without the badge: AI notes = blue ▶, Transcript only = white ▶ */
-.ib-plain { font-size: 13px; padding-left: 2px; color: var(--ink) }
-/* Speakers: dotted = not named yet */
-.speaker-chip.sp-unnamed > summary { border-style: dashed; border-width: 1.5px }
+.ib-plain { color: var(--ink) }
 /* Tasks: no ⋯ column; the whole task opens its sheet */
 .task-row [data-open-sheet] { cursor: pointer }
 .task-row .item-actions { margin-left: 0 }
@@ -1179,13 +1149,13 @@ body:has(.pk2:not([hidden])) .fab, body:has(.pk2:not([hidden])) .tabbar { visibi
   .pk-bot { left: auto; right: 24px; bottom: 24px; width: 420px; border-radius: 14px; border: 1px solid var(--line) } }
 
 /* Q3-A (Brian, 2026-11-21): rows that open something look it: › at the end and a light blue flash while pressed */
-.chev-r { color: var(--muted); font-size: 1.35rem; line-height: 1; flex: none; margin-left: 2px }
+.chev-r { margin-left: 2px }
 #inbox-list.picking .in-row .ib-go, #inbox-list.picking .in-row .ib-plain { display: none }
 .in-row > summary, .sp-row > summary, .mention-row, .tap-row, .acts .act, .menu-item, .ts-row > summary, a.ts-row, .row1 { -webkit-tap-highlight-color: transparent; transition: background .12s, box-shadow .12s }   /* edge and middle fade together: no square box in the first frame (Brian's video, 2026-11-22) */
 .in-row > summary:active, .sp-row > summary:active, .mention-row:active, .tap-row:active, .acts .act:active, .menu-item:active, .row1:active { background: var(--acc-soft) }
 @media (hover: hover) { .in-row > summary:hover, .sp-row > summary:hover, .tap-row:hover, .acts .act:hover { background: color-mix(in srgb, var(--acc-soft) 55%, transparent) } }
 .in-row > summary { border-radius: 10px; padding-left: 4px; padding-right: 4px }
-.conv-row::after, .person-row::after { content: "›"; color: var(--muted); font-size: 1.35rem; line-height: 1; flex: none; align-self: center; margin-left: 4px }
+.conv-row::after, .person-row::after { color: var(--muted); line-height: 1; flex: none; align-self: center; margin-left: 4px }
 #people-list.picking .person-row::after { content: none }
 .acts .act .chev-r { margin-left: 6px }
 .sp-row .sp-sum { min-height: 52px }
@@ -1209,11 +1179,11 @@ body:has(.pk2:not([hidden])) .fab, body:has(.pk2:not([hidden])) .tabbar { visibi
 .people-tools { flex-wrap: wrap !important } .people-tools #people-q { flex: 1 1 100%; min-width: 0 }
 .people-tools .inline-label { margin-right: auto }
 /* Tabs that don't fit scroll sideways, with a fade on the right edge as the hint (Material "scrollable tabs") */
-.tabs { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px }
+.tabs { padding-right: 24px }
 @media (max-width: 480px) { .tabs a { padding: 0 8px } }
 /* Today's week tiles: the name may take 2 lines instead of "Tasks you fin…" */
 #your-week .tile-name { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.2 }
-#your-week .tile-value { font-size: 1rem; overflow-wrap: anywhere }
+#your-week .tile-value { font-size: 1rem }
 /* Notifications and search result titles: 2 lines, then … */
 /* Task line: the talk name gets what's left after the due date; with a short name it nearly always fits */
 
@@ -1235,10 +1205,10 @@ body:has(.pk2:not([hidden])) .fab, body:has(.pk2:not([hidden])) .tabbar { visibi
 .menu-item { border-radius: 10px }
 .in-row > summary:active, .tap-row:active, .row1:active { border-radius: 10px; border-top-color: transparent; box-shadow: 0 0 0 4px var(--acc-soft) }
 .mention-row:active { box-shadow: none }
-.speed-card { margin-bottom: 12px }
+.speed-card { margin-bottom: 12px } #history-list { margin-top: 12px } /* F143: it touched the card above */
 /* the task pop-up's rows */
 .ts-pick { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; min-height: 48px; padding: 4px 2px; cursor: pointer;
-  border-bottom: 1px solid var(--line); -webkit-tap-highlight-color: transparent; transition: background .12s }
+  border-bottom: 1px solid var(--line); transition: background .12s }
 .ts-pick:active { background: var(--acc-soft) }
 /* F29: .grow's 10rem minimum pushed a longer value ("Nov 18 ›") onto a second line in the narrow right-hand pane */
 .ts-pick .grow, .ts-row > summary .grow, a.ts-row .grow { min-width: 0 }
@@ -1249,12 +1219,11 @@ body:has(.pk2:not([hidden])) .fab, body:has(.pk2:not([hidden])) .tabbar { visibi
 .picker-form .qp-new { margin: 6px 0 0 }
 .picker-form select[data-autosave] { width: 100% }
 .ts-title[data-edit-tap] { cursor: text; border-radius: 6px }
-.ts-title[data-edit-tap]:hover { background: var(--surface-2) }
+.ts-title[data-edit-tap]:hover { background: var(--hover) }
 .sh-head .inline-edit { flex: 1; min-width: 0 }
 .sh-head .inline-edit textarea { width: 100%; font-weight: 700; font-size: 16px }
 /* Lit boxes instead of radio circles (Process at, Speed) */
-.speed-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 10px }
-.speed-note { margin: 10px 0 0 }
+.speed-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap }
 
 /* Talk rows: when the line wraps, the "·" never starts the new line (it hides in a clipped strip on the left) */
 .conv-row .item-sub { margin-left: -14px; column-gap: 0; clip-path: inset(-6px -6px -6px 14px) }
@@ -1326,7 +1295,7 @@ html.pop-lock { overflow: hidden; overscroll-behavior: none }
 .sb-ring .alert-dot { top: -3px; right: -3px }
 .st-sheet > summary { list-style: none }
 .st-row { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 2px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none }
-.st-row:first-child { border-top: 0 } .st-row:hover { text-decoration: none; background: var(--surface-2) }
+.st-row:first-child { border-top: 0 } .st-row:hover { text-decoration: none; background: var(--hover) }
 .st-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column }
 .st-row small { color: var(--muted); font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .st-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); color: var(--ink-2) }
@@ -1357,7 +1326,7 @@ html.pop-lock { overflow: hidden; overscroll-behavior: none }
 /* F31: Decisions read "Nov 25  DEMO: Product kickoff" with no "·" between the date and the talk (a link after a span) */
 .item-sub > :is(span, b):not(.badge) + a::before { content: "·"; margin: 0 6px 0 -2px; color: var(--muted); display: inline-block }
 .prog-preview, .inbox-preview { display: block !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset !important }
-.steps li { flex-wrap: nowrap; white-space: nowrap }
+.steps li { white-space: nowrap }
 .steps li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .steps li > span:last-child { flex: none }
 summary .count, .section-head .count { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
@@ -1381,32 +1350,42 @@ summary .count, .section-head .count { white-space: nowrap; overflow: hidden; te
    over a strip in the first action's colour. --p is the gap the row leaves and --n the number of actions: each button
    takes an equal share of the gap, and its icon and label fade and grow in as it opens, so nothing is ever cut in half.
    Past the point of no return (.sw-full) the first action takes the whole gap with a small pop. JS springs the row. */
-.sw-host { position: relative; z-index: 1; background: var(--surface); will-change: transform; touch-action: pan-y }
+.sw-host { position: relative; z-index: 1; will-change: transform; touch-action: pan-y }
 .sw-fold { transition: height .22s cubic-bezier(.4, 0, .2, 1), opacity .18s; opacity: 0; padding-top: 0 !important; padding-bottom: 0 !important; border-top-color: transparent !important; min-height: 0 !important }
-.sw-layer { position: absolute; z-index: 0; display: flex; overflow: hidden; background: var(--sw-c) }
+.sw-layer { position: absolute; z-index: 0; display: flex; overflow: hidden; background: var(--sw-near, var(--sw-c)) }
+.sw-layer.sw-full { background: var(--sw-c) }   /* T01: no thin line of the first action's colour at the row's edge */
+:root { --sw-red: #dc2626; --sw-green: #15803d; --sw-blue: #1a73e8; --sw-amber: #b45309; --sw-ink: #6b7280; --sw-teal: #0f8577; --sw-dark: #0f8577 }
 .sw-layer.sw-l { flex-direction: row-reverse }   /* the first action sits at the outer edge */
 .sw-b { flex: 0 0 calc(var(--p, 0) * 1px / var(--n, 1)); min-width: 0; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;
   overflow: hidden; color: #fff; background: var(--sw-c); cursor: pointer; -webkit-tap-highlight-color: transparent }
 .sw-in { display: flex; flex-direction: column; align-items: center; gap: 5px; font: 600 .72rem/1.1 system-ui, sans-serif; letter-spacing: .01em;
-  opacity: clamp(0, calc((var(--p, 0) / var(--n, 1) - 18) / 34), 1); transform: scale(clamp(.72, calc(.72 + (var(--p, 0) / var(--n, 1) - 18) / 160), 1)) }
+  opacity: 0; transform: scale(.8); transition: opacity .12s, transform .14s }
+/* T01 (Brian, 2026-11-28: labels showed cut in half, "ummariz", "lot needer"): the icon shows once its button is wide
+   enough for it, the word once the whole word fits (JS measures: .sw-ico / .sw-lab); never a cut word. */
+.sw-layer.sw-ico .sw-in, .sw-layer.sw-full .sw-b:first-child .sw-in { opacity: 1; transform: none }
+.sw-layer:not(.sw-lab) .sw-t { display: none }
+.sw-layer.sw-full .sw-b:first-child .sw-t, .sw-layer.sw-pick .sw-go .sw-t { display: inline }
 .sw-i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2 }
 .sw-t { white-space: nowrap }
 .sw-layer.sw-full .sw-b:first-child, .sw-layer.sw-pick .sw-b.sw-go { flex-basis: calc(var(--p, 0) * 1px) }
 .sw-layer.sw-full .sw-b:not(:first-child), .sw-layer.sw-pick .sw-b:not(.sw-go) { flex-basis: 0 }
+/* F1 (2026-12-07): while they shrink away (0.2 s) the other buttons showed a slice of their icon and a letter ("m"):
+   their icon and word go at once, so no cut word ever shows. */
+.sw-layer.sw-full .sw-b:not(:first-child) .sw-in, .sw-layer.sw-pick .sw-b:not(.sw-go) .sw-in { opacity: 0; transition: none }
 .sw-layer.sw-full .sw-b:first-child .sw-in, .sw-layer.sw-pick .sw-go .sw-in { opacity: 1; transform: scale(1.12) }
 .sw-layer.sw-snap .sw-b, .sw-layer.sw-pick .sw-b { transition: flex-basis .2s cubic-bezier(.2, .9, .25, 1) }
 .sw-layer.sw-snap .sw-in, .sw-layer.sw-pick .sw-in { transition: transform .22s cubic-bezier(.3, 1.6, .5, 1), opacity .12s }
 /* one colour per kind of action, a little deeper in dark so it doesn't glare; white text on every one */
-.sw-c-red { --sw-c: #e5383b } .sw-c-green { --sw-c: #1f9d55 } .sw-c-blue { --sw-c: #1a73e8 }
-.sw-c-amber { --sw-c: #dd7a0e } .sw-c-ink { --sw-c: #6b7280 } .sw-c-dark { --sw-c: #5b52e0 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .sw-c-red { --sw-c: #cc3438 } :root:not([data-theme="light"]) .sw-c-green { --sw-c: #1d8a4c }
-  :root:not([data-theme="light"]) .sw-c-blue { --sw-c: #2f6fd6 } :root:not([data-theme="light"]) .sw-c-amber { --sw-c: #c06a0d }
-  :root:not([data-theme="light"]) .sw-c-ink { --sw-c: #5b5651 } :root:not([data-theme="light"]) .sw-c-dark { --sw-c: #5249c8 }
-}
-:root[data-theme="dark"] .sw-c-red { --sw-c: #cc3438 } :root[data-theme="dark"] .sw-c-green { --sw-c: #1d8a4c }
-:root[data-theme="dark"] .sw-c-blue { --sw-c: #2f6fd6 } :root[data-theme="dark"] .sw-c-amber { --sw-c: #c06a0d }
-:root[data-theme="dark"] .sw-c-ink { --sw-c: #5b5651 } :root[data-theme="dark"] .sw-c-dark { --sw-c: #5249c8 }
+.sw-c-red { --sw-c: var(--sw-red) } .sw-c-green { --sw-c: var(--sw-green) } .sw-c-blue { --sw-c: var(--sw-blue) }
+.sw-c-amber { --sw-c: var(--sw-amber) } .sw-c-ink { --sw-c: var(--sw-ink) } .sw-c-teal, .sw-c-dark { --sw-c: var(--sw-teal) }
+/* T01: one meaning per colour on every list: red Delete, green Done, blue Summarize, amber later, grey dismiss /
+   not needed, teal Transcribe (it was a violet that read as a second blue next to Summarize). The row being dragged
+   keeps its own background: the pressed tint lost to nothing while a finger was down, so the row went grey-blue and the
+   strip peeked out at the card edges, then both snapped back on release. */
+:root .sw-host.sw-host, :root .sw-host.sw-host:active { background: var(--sw-bg, var(--surface)) !important; box-shadow: var(--sw-sh, none) !important;
+  clip-path: none !important; transition: none !important }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sw-red: #cc3438; --sw-green: #15803d; --sw-blue: #2f6fd6; --sw-amber: #b45309; --sw-ink: #5b5651; --sw-teal: #0d7469; --sw-dark: #0d7469 } }
+:root[data-theme="dark"] { --sw-red: #cc3438; --sw-green: #15803d; --sw-blue: #2f6fd6; --sw-amber: #b45309; --sw-ink: #5b5651; --sw-teal: #0d7469; --sw-dark: #0d7469 }
 
 /* Desktop + every-size audit (Brian, 2026-11-22: "check all the pop-ups on desktop; nothing cut off") */
 @media (min-width: 960px) {
@@ -1417,7 +1396,6 @@ summary .count, .section-head .count { white-space: nowrap; overflow: hidden; te
   .sidebar .st-sheet .fx-body { position: fixed; left: calc(var(--side) + 8px); right: auto; top: 12px; bottom: auto;
     max-height: calc(100dvh - 24px) }
   /* All / Work / Home / School / Other fit the sidebar ("Other" was cut off) */
-  .sidebar { overflow-x: hidden }
   .sidebar .seg { gap: 0 } .sidebar .seg a { padding-inline: 5px; font-size: .8rem; min-width: 0 }
 }
 /* An open menu sits above the rows around it (the next row used to paint over it) */
@@ -1435,7 +1413,7 @@ summary .count, .section-head .count { white-space: nowrap; overflow: hidden; te
 .side-add { display: none }
 @media (min-width: 960px) {
   .fab { display: none }
-  .sidebar .side-add { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); margin-top: auto }
+  .sidebar .side-add { justify-content: center }
   .sidebar .side-add + .side-foot { margin-top: 0 }
   /* Settings home: the list is the page, so the same list isn't repeated on the left */
   .settings-grid.at-home { grid-template-columns: minmax(0, 1fr) }
@@ -1456,7 +1434,7 @@ html.pop-lock .rail, html.pop-lock .rail-out, body:has(details.row-menu[open]) .
 form:has(select option[value="__new"]:checked) .qp-new[hidden] { display: block }
 /* Talks select bar (2026-11-22): count + Select all on top, the three actions as equal buttons below */
 .pick-bar { flex-wrap: wrap; row-gap: 4px }
-.pick-bar .pick-n { white-space: nowrap; order: -1; flex: 1 1 auto }
+.pick-bar .pick-n { white-space: nowrap; flex: 1 1 auto }
 .pick-bar [data-pick-all] { order: 0 }
 .pick-bar [data-pick-act], .pick-bar [data-pick-export] { order: 1; flex: 1 1 calc(25% - 8px); justify-content: center; white-space: nowrap; padding-inline: 6px }
 .pick-bar [data-pick-act]:disabled, .pick-bar [data-pick-export]:disabled { opacity: .5 }
@@ -1471,19 +1449,16 @@ html, body { overflow-x: clip }   /* nothing can make the page scroll sideways (
 .sw-box { overflow: clip }
 
 /* Talks rows, design A (Brian, 2026-11-22) */
-.conv-row { align-items: flex-start }
-.conv-row .cr-ic { flex: 0 0 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 17px; margin: 2px 12px 0 0 }
+.conv-row { align-items: flex-start; --cr-gap: 10px }
 .conv-row .cr-ai { background: color-mix(in srgb, #2563eb 14%, var(--surface)); color: #2563eb }
 .conv-row .cr-tx { background: var(--surface-2); color: var(--muted) }
 .conv-row .item-main { min-width: 0; flex: 1 }
 .conv-row .item-link { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 .conv-row .cr-people { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .cr-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; font-size: .82rem; color: var(--muted) }
-.cr-k-ai { color: #2563eb; font-weight: 600 }
 .cr-name { color: #b45309; font-weight: 600 }
-#conv-list.picking .conv-row .cr-ic { display: none }
-:root[data-theme="dark"] .cr-k-ai, :root[data-theme="dark"] .conv-row .cr-ai { color: #93b4ff }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cr-k-ai, :root:not([data-theme="light"]) .conv-row .cr-ai { color: #93b4ff } :root:not([data-theme="light"]) .cr-name { color: #fbbf24 } }
+:root[data-theme="dark"] .conv-row .cr-ai { color: #93b4ff }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .conv-row .cr-ai { color: #93b4ff } :root:not([data-theme="light"]) .cr-name { color: #fbbf24 } }
 :root[data-theme="dark"] .cr-name { color: #fbbf24 }
 /* Needs you: grouped rows (B, 2026-11-22) */
 .row-group > summary { list-style: none; cursor: pointer }
@@ -1496,7 +1471,6 @@ html, body { overflow-x: clip }   /* nothing can make the page scroll sideways (
 #conv-list.picking .item.picked::after, [data-picker].picking [data-pick-id].picked::after { content: none }
 #conv-list.picking .item.picked::before, [data-picker].picking [data-pick-id].picked::before { background: var(--acc) no-repeat center / 14px 14px
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") }
-.conv-row .cr-ic { align-self: center; margin: 0 12px 0 0 }
 .undo-bar .undo-go { color: var(--bg); text-decoration: none; padding: 8px 0; flex: 1 }   /* "Moved to Trash ›" opens Trash */
 /* Typing on a phone (2026-11-22 night): the bottom tab bar and the + sat on top of the keyboard and covered the box */
 html.typing .tabbar, html.typing .fab, html.typing .pick-bar { display: none !important }
@@ -1516,10 +1490,7 @@ html.typing .tabbar, html.typing .fab, html.typing .pick-bar { display: none !im
 .tb-ib svg { width: 20px; height: 20px }
 a.tb-trash:hover { text-decoration: none }   /* D-SP-2 (Brian, 2026-11-26: 2A): grey like Export; it only opens Trash */
 .tb-a .tb-select { padding: 0 8px !important }
-@media (pointer: coarse) { .tb-a .tb-select:not([aria-pressed="true"]) { display: none } }   /* phones: long-press a talk to select */
 /* "Don't know" speakers (2026-11-22): plain chip with a small ?, not dotted (dotted = still to name) */
-.sp-idk-q { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 4px; border-radius: 50%; font-size: 11px; font-weight: 700;
-  background: var(--surface-2); color: var(--muted) }
 .sp-idk-all { display: inline }
 .sp-idk-all .chip { border-style: dashed; color: var(--muted) }
 /* ROOT CAUSE of "taps on talks don't open" (Brian's video, 2026-11-22 night): in a tappable row the small lines
@@ -1533,8 +1504,6 @@ a.tb-trash:hover { text-decoration: none }   /* D-SP-2 (Brian, 2026-11-26: 2A): 
 .tk-head { flex-wrap: nowrap; align-items: center }
 .tk-head .tk-open { margin-left: auto; font-size: .9rem }
 .tk-head .tk-open a { padding: 6px 14px }
-.tk-bar { flex-wrap: nowrap !important; gap: 8px !important; margin-top: 10px !important }
-.tk-bar .fx-sort { min-height: 38px; height: 38px; border-radius: 999px; font-size: .9rem; padding: 0 26px 0 12px; width: auto !important; min-width: 0; max-width: none !important; flex: 1 1 0 }
 .lh-group { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-transform: none; letter-spacing: 0; font-size: .85rem }
 .lh-group .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .lh-group a { flex: none; font-weight: 600 }
@@ -1552,14 +1521,11 @@ html { -webkit-tap-highlight-color: transparent }
   background: color-mix(in srgb, var(--acc) 9%, var(--surface)) !important; border-radius: 0 !important; border-top-color: transparent;
   box-shadow: 0 0 0 10px color-mix(in srgb, var(--acc) 9%, var(--surface)) !important; clip-path: inset(0 -10px round 12px); transition: none }   /* instant: edge and middle light up in the same frame */
 :is(.tap-row, .row1, .in-row > summary):is(:active, .tap-go) + :is(.tap-row, .row1, .in-row) { border-top-color: transparent }
-.sw-host:active { box-shadow: none !important; clip-path: none !important }
 /* hover on computers: the same rounded, wider shape (lighter) */
 @media (hover: hover) { :is(.tap-row, .row1, .st-row):hover { border-radius: 0; box-shadow: 0 0 0 10px color-mix(in srgb, var(--acc) 5%, var(--surface));
   background: color-mix(in srgb, var(--acc) 5%, var(--surface)); clip-path: inset(0 -10px round 12px) } }
 /* Crisp arrows (Brian, 2026-11-22: the ⌄ on Today looked low-res and off centre). Every text arrow (› ⌄ ▾) is now one
    drawn chevron: sharp at any size, centred, same weight everywhere. The text stays for screen readers' sake only. */
-:root { --chev-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5.5l6.5 6.5L9 18.5' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  --chev-d: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.5 9l6.5 6.5L18.5 9' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") }
 .go, .chev-r, .rg-chev { font-size: 0 !important; line-height: 0 !important; color: var(--muted); width: 18px; height: 18px; flex: none; display: inline-block;
   align-self: center; background: currentColor; -webkit-mask: var(--chev-r) center / 18px 18px no-repeat; mask: var(--chev-r) center / 18px 18px no-repeat }
 .go.pri { color: var(--acc) }
@@ -1573,7 +1539,7 @@ html { -webkit-tap-highlight-color: transparent }
 .pp-back { position: absolute; inset: 0; background: rgba(0, 0, 0, .42); animation: pp-fade .18s ease }
 .pp-body { position: absolute; left: 0; right: 0; bottom: 0; max-width: 640px; margin: 0 auto; height: min(82dvh, 720px); display: flex; flex-direction: column;
   background: var(--surface); border-radius: 18px 18px 0 0; padding: 8px 16px 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, .18); animation: pp-up .24s cubic-bezier(.2, .9, .25, 1) }
-@keyframes pp-up { from { transform: translateY(40px); opacity: .6 } } @keyframes pp-fade { from { opacity: 0 } }
+@keyframes pp-up { from { transform: translateY(40px) } } @keyframes pp-fade { from { opacity: 0 } }
 .pp-grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong, #d6d3d1); margin: 0 auto 8px; flex: none }
 .pp-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 0 10px; flex: none }
 .pp-head b { font-size: 1.05rem }
@@ -1584,7 +1550,7 @@ html { -webkit-tap-highlight-color: transparent }
 .pp-q { border: 0 !important; outline: 0 !important; box-shadow: none !important; -webkit-appearance: none; appearance: none; background: transparent; flex: 1; font-size: 16px; color: var(--ink); min-width: 0; padding: 0; height: 100% }
 .pp-scroll { position: relative; overflow-y: auto; flex: 1; margin: 8px -16px 0; padding: 0 34px env(safe-area-inset-bottom) 16px; overscroll-behavior: contain }
 .pp-sec { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px; font-weight: 700 }
-.pp-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; margin: 0 -10px;
+.pp-row { display: flex; align-items: center; gap: 12px; text-align: left; border: 0; background: none; padding: 8px 10px; margin: 0 -10px;
   width: calc(100% + 20px); border-radius: 12px; color: var(--ink); font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent }
 .pp-row:active { background: color-mix(in srgb, var(--acc) 9%, var(--surface)) }
 @media (hover: hover) { .pp-row:hover { background: color-mix(in srgb, var(--acc) 5%, var(--surface)) } }
@@ -1597,10 +1563,9 @@ html { -webkit-tap-highlight-color: transparent }
 .pp-extra { padding-left: 10px; border-top: 1px solid var(--line); border-radius: 0; margin-top: 6px } .pp-extra b { color: var(--muted); font-weight: 600 }
 .pp-l { display: block; height: 0 }
 .pp-msg { color: var(--muted); padding: 16px 0 }
-.pp-rail { position: absolute; right: 4px; top: 130px; bottom: 16px; display: flex; flex-direction: column; justify-content: center; gap: 0 }
+.pp-rail { position: absolute; right: 4px; top: 130px; bottom: 16px; display: flex; flex-direction: column; justify-content: center; gap: 0; touch-action: none; user-select: none; -webkit-user-select: none }
 .pp-rail button { border: 0; background: none; color: var(--acc); font: 700 11px/1 system-ui, sans-serif; padding: 2px 6px; min-height: 0; cursor: pointer }
 .cr-line:not(:has(*)) { display: none }   /* nothing left to show on that line */
-.pp-rail { touch-action: none; user-select: none; -webkit-user-select: none }
 .pp-rail button.on { color: #fff; background: var(--acc); border-radius: 6px }
 /* Pop-ups opened from a row (Brian, 2026-11-22: the task pop-up's bottom was hidden behind the tab bar and its text cut
    off). The row was lifted to the tab bar's own layer, so the tab bar won; a row with an open sheet now sits above it.
@@ -1615,31 +1580,28 @@ summary, button, .btn, .icon-btn, .chip, .pill, .tick, .seg a, .tabbar a, .fab, 
 /* Premium pass (Brian OK, 2026-11-22). (a) Page to page: a quick cross-fade with a small rise, like native apps; the top
    and bottom bars stay still. Off for people who ask their phone for less motion. */
 @view-transition { navigation: auto }
-.topbar { view-transition-name: topbar } .tabbar { view-transition-name: tabbar } .sidebar { view-transition-name: sidebar }
+
 ::view-transition-old(root) { animation: vt-out .16s cubic-bezier(.4, 0, 1, 1) both }
 ::view-transition-new(root) { animation: vt-in .22s cubic-bezier(.2, .9, .25, 1) both }
 @keyframes vt-out { to { opacity: 0 } }
 @keyframes vt-in { from { opacity: 0; transform: translateY(8px) } }
-@media (prefers-reduced-motion: reduce) { ::view-transition-old(root), ::view-transition-new(root) { animation: none } }
 /* (c) One motion style: every bottom sheet slides up the same way, every small menu fades and grows the same way */
 @media (max-width: 959px) { .fx-sheet[open] > .fx-body, .pp-body { animation: sheet-up .26s cubic-bezier(.2, .9, .25, 1) } .fx-sheet[open] > .fx-back, .pp-back { animation: pp-fade .2s ease } }
-@keyframes sheet-up { from { transform: translateY(48px); opacity: .5 } }
+@keyframes sheet-up { from { transform: translateY(48px) } }   /* T04 (2026-11-28): solid while it rises; a half-see-through sheet showed its big title over the list */
 details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-pop { animation: menu-in .16s cubic-bezier(.2, .9, .25, 1); transform-origin: top right }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-4px) } }
 @media (prefers-reduced-motion: reduce) { .fx-sheet[open] > .fx-body, .pp-body, details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-pop { animation: none } }
 
 /* People notes A (Brian, 2026-11-22): tap a note for its pop-up; no ⋯ on the row */
 .fact-row > .item-main { cursor: pointer }
-.fact-row .fact-t { font-weight: 500 }
+.fact-row .fact-t { font-weight: 500; white-space: normal !important; overflow: visible !important; text-overflow: clip !important; -webkit-line-clamp: unset !important; display: block !important }
 .ts-btns .danger-text { color: var(--bad) }
-.fact-row .fact-t { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; -webkit-line-clamp: unset !important; display: block !important }
 .ts-btns > .grow { flex: 1 1 0; min-width: 0 }
 .ts-row.ts-link .ts-v { flex: 0 1 auto; min-width: 0 }
 
 /* Long task text A (Brian, 2026-11-22): bold short title + the full task in grey underneath; the full text wraps. */
 .task-row .item-title, .unsure-row .item-title { font-weight: 650 }
 .item-full { color: var(--muted); font-size: .86rem; line-height: 1.4; margin-top: 2px; white-space: normal; overflow-wrap: anywhere }
-.done-text ~ .item-full, .not-needed .item-full { opacity: .7 }
 /* Rounded tap highlight everywhere (Brian, 2026-11-22: "make sure this is implemented anywhere else it applies"). Task
    rows, note rows, status-sheet rows, the Due/Who rows in pop-ups and "Show more" now light up the same way as Talks
    rows: rounded from the first frame, 10px wider than the text. Menu items light up instantly too (no fade). */
@@ -1650,7 +1612,6 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
 .menu-item:active, .pp-row:active, .acts .act:active { transition: none }
 .st-row, .ts-pick, .show-more, .task-row, .fact-row { -webkit-tap-highlight-color: transparent }
 .task-row:has(.item-full), .unsure-row:has(.item-full), .item:has(> .item-main > .item-full) { align-items: flex-start }
-.task-row:has(.item-full) .tick-f { margin-top: 0 }
 
 /* Upload progress card (Brian, 2026-11-23): "Uploading 3 of 23", the file and its %, then each file's result */
 .up-card { position: fixed; z-index: 55; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom));
@@ -1683,8 +1644,8 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
 
 /* Short | Detailed stay on screen while you're in the summary (Brian, 2026-11-23), like the player in Transcript.
    Sticky inside #sec-summary, so it leaves with the section; under the phone top bar, at the top on desktop. */
-.sum-head:has(.notes-tabs) { position: sticky; top: 57px; z-index: 4; background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg); clip-path: inset(-100vmax -100vmax 0 -100vmax) }
-@media (min-width: 960px) { .sum-head:has(.notes-tabs) { top: 0; box-shadow: none; clip-path: none } }
+.sum-head:has(.notes-tabs) { position: sticky; top: var(--top-h); z-index: 4; background: var(--bg); box-shadow: 0 0 0 100vmax var(--bg) }
+@media (min-width: 960px) { .sum-head:has(.notes-tabs) { top: 0; box-shadow: none } }
 
 /* Hold for a label (2026-11-23) */
 .hold-tip { position: fixed; z-index: 200; max-width: min(260px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--bg);
@@ -1714,11 +1675,10 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
 
 /* A1 + A2: desktop sidebar and top bar */
 @media (min-width: 960px) {
-  :root { --side: 256px }
+  :root { --side: 256px; --top-h: 64px; --pane-w: clamp(300px, 46vw, calc(100vw - var(--side) - 460px)) }
   html.side-rail { --side: 72px }
-  .sidebar { gap: 2px; padding: 8px 12px 12px; width: var(--side); overflow-x: hidden; z-index: 45;
-    transition: width .2s cubic-bezier(.2, .9, .25, 1), box-shadow .2s }
-  .sidebar .side-top { display: flex; align-items: center; gap: 4px; min-height: 56px; margin: 0 0 4px -10px }
+  .sidebar { gap: 2px; padding: 8px 12px 12px; width: var(--side); overflow-x: hidden; z-index: 45 }
+  .sidebar .side-top { display: flex; align-items: center; min-height: 56px; margin: 0 0 4px -10px }
   .sidebar .side-top .icon-btn { flex: none }
   .sidebar > * { flex-shrink: 0 }   /* F108: on a short screen with More open, Add recording was squashed (60 → 38 px); the sidebar scrolls instead */
   .sidebar .brand { padding: 0; gap: 10px; white-space: nowrap }
@@ -1729,12 +1689,9 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
   .sidebar .side-add .icon { stroke-width: 2.2 }
   .side-areas { margin: 0 0 10px }
   .sidebar .navlist a, .side-more > summary { min-height: 40px; padding: 0 12px; border-radius: 20px }
-  .side-more > summary { display: flex; align-items: center; color: var(--ink-2); font-weight: 520; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none }
-  .side-more > summary::-webkit-details-marker { display: none }
-  .side-more > summary:hover { background: var(--surface-2) }
   .side-more .nv-ic .icon { transition: transform .22s cubic-bezier(.2, .9, .25, 1) }
   /* B20 (2026-11-25): only the More/Less chevron turns; the old rule turned every icon in the open list upside down */
-  .side-more .nl-less, .side-more[open] .nl-more { display: none } .side-more[open] .nl-less { display: block }
+
   .side-more .navlist { margin-top: 2px }
   .sidebar .side-foot { margin-top: auto; padding: 8px 12px 0 }
   /* folded to icons: same icon positions as the full sidebar, so nothing jumps when it opens */
@@ -1748,7 +1705,7 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
   .main, .main.wide { transition: margin .2s cubic-bezier(.2, .9, .25, 1) }
   /* top bar beside the sidebar: search (☷ advanced search on its right), 🔔, status, ⚙ */
   .dtop { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 16px 0 24px; margin-left: var(--side); transition: margin .2s cubic-bezier(.2, .9, .25, 1) }
-  .dsearch { position: relative; flex: 1 1 auto; max-width: 720px; height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 16px;
+  .dsearch { position: relative; max-width: 720px; height: 48px; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 16px;
     border-radius: 24px; background: var(--surface-2); transition: background .15s, box-shadow .15s }
   .dsearch:focus-within, .dsearch:has(.adv-sheet[open]) { background: var(--raised); box-shadow: 0 1px 6px rgb(0 0 0 / .16) }
   .dsearch > form { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 100% }
@@ -1782,14 +1739,14 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
 .qs-opts { display: grid; gap: 2px }
 .qs-opt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 10px; border: 0; border-radius: 12px; background: none; color: var(--ink);
   font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent }
-.qs-opt:hover { background: var(--surface-2) } .qs-opt:active { background: color-mix(in srgb, var(--acc) 9%, var(--surface)) }
+.qs-opt:hover { background: var(--hover) } .qs-opt:active { background: color-mix(in srgb, var(--acc) 9%, var(--surface)) }
 .qs-opt span { display: flex; flex-direction: column; line-height: 1.25 } .qs-opt small { color: var(--muted); font-size: .8rem }
 .qs-radio { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line-strong); transition: border .15s }
 .qs-opt.on .qs-radio { border: 6px solid var(--acc) }
 .qs-panes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
 .qs-pane { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border: 0; border-radius: 12px; background: none; color: var(--ink-2);
   font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer }
-.qs-pane:hover { background: var(--surface-2) } .qs-pane.on { color: var(--acc) }
+.qs-pane:hover { background: var(--hover) } .qs-pane.on { color: var(--acc) }
 .qs-thumb { display: flex; gap: 3px; width: 64px; height: 44px; padding: 4px; border-radius: 6px; border: 1.5px solid var(--line-strong); background: var(--surface) }
 .qs-pane.on .qs-thumb { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) }
 .qs-thumb s { flex: 1; border-radius: 2px; background: var(--line-strong); text-decoration: none }
@@ -1799,7 +1756,6 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
 /* Density (A3) */
 html[data-density="compact"] :is(.item, .task-row) { padding-top: 6px; padding-bottom: 6px }
 html[data-density="compact"] .conv-row .cr-line { display: none }
-html[data-density="compact"] .conv-row .cr-ic { flex-basis: 30px; width: 30px; height: 30px }
 html[data-density="compact"] .list-head { padding-top: 10px; padding-bottom: 4px }
 html[data-density="comfortable"] :is(.item, .task-row) { padding-top: 18px; padding-bottom: 18px }
 
@@ -1809,7 +1765,7 @@ html[data-density="comfortable"] :is(.item, .task-row) { padding-top: 18px; padd
   .topbar .brand { margin-left: 2px }
   .drawer:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 90 }
   .drawer-back { position: absolute; inset: 0; background: rgb(0 0 0 / .4); opacity: var(--dp, 0) }
-  .drawer-body { position: absolute; top: 0; bottom: 0; left: 0; width: min(304px, 84vw); overflow-y: auto; overscroll-behavior: contain;
+  .drawer-body { position: absolute; top: 0; bottom: 0; left: 0; overflow-y: auto; overscroll-behavior: contain;
     background: var(--surface); border-radius: 0 18px 18px 0; padding: calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
     transform: translateX(calc((var(--dp, 0) - 1) * 100%)); box-shadow: 0 0 40px rgb(0 0 0 / .25) }
   .drawer.anim .drawer-body, .drawer.anim .drawer-back { transition: transform .2s cubic-bezier(.2, .9, .25, 1), opacity .2s }
@@ -1819,12 +1775,6 @@ html[data-density="comfortable"] :is(.item, .task-row) { padding-top: 18px; padd
   .topbar-in { gap: 0 }
 }
 @media (max-width: 379px) { .topbar .icon-btn { width: 38px } .topbar-in { padding-left: 12px } }
-
-/* Swipe right / left on empty space = Back / Forward: a round arrow follows the finger (like Chrome) */
-.nav-swipe { position: fixed; z-index: 95; top: 50%; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--surface); color: var(--acc); box-shadow: 0 4px 16px rgb(0 0 0 / .22); pointer-events: none; opacity: 0; transition: background .12s, color .12s }
-.nav-swipe.go { background: var(--acc); color: var(--acc-ink) }
-.nav-swipe .icon { width: 22px; height: 22px; stroke-width: 2.4 }
 
 /* A1: reading pane (desktop): the list on the left, the talk or person on the right (or below); drag the line */
 @media (min-width: 960px) {
@@ -1859,22 +1809,18 @@ html[data-density="comfortable"] :is(.item, .task-row) { padding-top: 18px; padd
 html.in-pane .sidebar, html.in-pane .topbar, html.in-pane .tabbar, html.in-pane .dtop, html.in-pane .fab, html.in-pane .back-link, html.in-pane .drawer { display: none !important }
 html.in-pane :is(.main, .main.wide) { margin: 0 !important; max-width: none !important; padding: 14px 20px 48px !important }
 html.in-pane .player { top: 0 !important }
-html.in-pane .sum-head:has(.notes-tabs) { top: 0 }
 html.in-pane .undo-bar, html.in-pane .tour { left: 50% !important }
 /* The pinned Short | Detailed bar's cover reached UP over the whole page, so a talk's title, pills and speakers were
    hidden behind it until you scrolled (found 2026-11-23). It now covers only its own band, out to the screen sides. */
 .sum-head:has(.notes-tabs) { clip-path: inset(0 -100vmax 0 -100vmax) }
 html.in-pane .sum-head:has(.notes-tabs) { top: 0 }
-html.in-pane .jump-bar { top: 0 }
 
 /* E2: top of a talk (Brian, 2026-11-23): back on the left, Summarize and ⋯ on the right; one line of pills that folds */
 .cv-bar { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: -4px 0 6px }
 .cv-bar .cv-back { margin: 0; min-height: 40px }   /* D-SP-4: a plain "‹ Talks" back link, like every other page */
 html.in-pane .cv-back { display: none }
-.cv-bar .grow { flex: 1 }
 .cv-bar .cv-sum { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 20px; line-height: 1 }
 .cv-bar .cv-sum .icon { width: 18px; height: 18px }
-.cv-bar .row-menu .menu-panel { right: 0; left: auto }
 .cv-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0 }
 .cv-pills .pill-form { margin: 0; display: inline-flex }
 .pill-sel { min-height: 30px !important; height: 30px; padding: 0 26px 0 12px !important; border-radius: 999px; border: 1px solid var(--line); background-color: var(--surface-2);
@@ -1888,7 +1834,8 @@ html.in-pane .cv-back { display: none }
 /* D: compact speaker bar; tap it for the full list (D1) */
 .sp-line { display: flex; align-items: center; gap: 8px; margin-top: 12px; max-width: 560px }
 .talk.sp-bar { flex: 1; min-width: 0; height: 26px; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 8px; gap: 2px; cursor: pointer; display: flex;
-  background: var(--surface-2); -webkit-tap-highlight-color: transparent; transition: transform .12s, box-shadow .12s }
+  background: var(--surface-2); -webkit-tap-highlight-color: transparent; transition: transform .12s, box-shadow .12s;
+  outline-offset: 2px }
 .talk.sp-bar:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 20%, transparent) }
 .talk.sp-bar:active { transform: scale(.985) }
 .sp-seg { min-width: 4px; flex-basis: 0; display: flex; align-items: center; overflow: hidden; container-type: inline-size }
@@ -1918,7 +1865,7 @@ html.in-pane .cv-back { display: none }
 .sp-chev { flex: none; width: 18px; height: 18px; background: var(--muted); -webkit-mask: var(--chev-d) center / 18px 18px no-repeat; mask: var(--chev-d) center / 18px 18px no-repeat; transition: transform .2s }
 .sp-sheet .speaker-chip[open] .sp-chev { transform: rotate(180deg) }
 .sp-sheet .chip-panel { position: static; margin: 0 0 12px; box-shadow: none; max-width: none; width: auto; animation: none }
-.sp-sheet .sp-idk-all { display: block; margin: 8px 0 0 } .sp-help { margin: 12px 0 0; font-size: .8rem }
+.sp-sheet .sp-idk-all { display: block } .sp-help { margin: 12px 0 0; font-size: .8rem }
 /* F2: hold the summary to copy it (a small note says so) */
 .copy-note { position: fixed; z-index: 200; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 8px); padding: 10px 16px; border-radius: 10px;
   background: var(--ink); color: var(--bg); font-size: var(--fs-sm); font-weight: 600; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none }
@@ -1941,7 +1888,7 @@ html.in-pane .cv-back { display: none }
 #conv-list .conv-row.picked .cr-ic .icon { visibility: hidden }
 html[data-density="compact"] .conv-row .cr-ic { flex-basis: 32px; width: 32px; height: 32px } html[data-density="compact"] .conv-row .cr-ic .icon { width: 17px; height: 17px }
 .row-cb { display: none }
-.row-cb, .pk-all .row-cb { flex: none; width: 18px; height: 18px; border: 2px solid color-mix(in srgb, var(--ink) 45%, transparent); border-radius: 4px; box-sizing: border-box;
+.row-cb, .pk-all .row-cb { flex: none; width: 18px; height: 18px; border: 2px solid var(--line-ctl); border-radius: 4px; box-sizing: border-box;
   align-self: center; position: relative; z-index: 1; cursor: pointer; transition: background .12s, border-color .12s }
 .row-cb::after { content: ""; position: absolute; inset: -11px; border-radius: 50% }
 .row-cb:hover::after { background: color-mix(in srgb, var(--ink) 8%, transparent) }
@@ -1960,7 +1907,7 @@ html[data-density="compact"] .conv-row .cr-ic { flex-basis: 32px; width: 32px; h
 .pk-all { gap: 10px !important }
 @media (max-width: 959px) { .pick-bar [data-pick-act] .icon, .pick-bar [data-pick-export] .icon { display: none } }
 @media (min-width: 960px) {
-  .pick-bar { position: sticky; z-index: 15; top: 8px; left: auto; right: auto; bottom: auto; max-width: none; margin: 0 0 10px; flex-wrap: nowrap; gap: 6px;
+  .pick-bar { position: sticky; z-index: 15; left: auto; right: auto; bottom: auto; max-width: none; margin: 0 0 10px; flex-wrap: nowrap; gap: 6px;
     padding: 6px 10px; border-radius: 12px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-lg) }
   .pick-bar .btn-ghost { color: var(--ink) }
   .pick-bar .pick-n { flex: 1 1 auto; order: 0; color: var(--muted); font-weight: 600; font-size: var(--fs-sm) }
@@ -1974,7 +1921,7 @@ html[data-density="compact"] .conv-row .cr-ic { flex-basis: 32px; width: 32px; h
   box-shadow: 0 10px 30px rgb(0 0 0 / .2); animation: menu-in .12s cubic-bezier(.2, .9, .25, 1); transform-origin: top left }
 .ctx-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 0 16px 0 12px; border: 0; background: none; color: var(--ink);
   font: inherit; font-size: .9rem; text-align: left; cursor: pointer }
-.ctx-item:hover, .ctx-item:focus-visible { background: var(--surface-2); outline: none }
+.ctx-item:hover, .ctx-item:focus-visible { background: var(--hover); outline: none }
 .ctx-ic { width: 20px; height: 20px; flex: none; display: grid; place-items: center; color: var(--ink-2) }
 .ctx-ic .icon { width: 18px; height: 18px }
 .ctx-item.danger, .ctx-item.danger .ctx-ic { color: var(--bad) }
@@ -2011,7 +1958,7 @@ html[data-density="compact"] .conv-row .cr-ic { flex-basis: 32px; width: 32px; h
 .sf-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 12px; background: none; color: var(--ink);
   font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent }
 .sf-row:active { background: color-mix(in srgb, var(--acc) 9%, var(--surface)) }
-@media (hover: hover) { .sf-row:hover { background: var(--surface-2) } }
+@media (hover: hover) { .sf-row:hover { background: var(--hover) } }
 .sf-av { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; line-height: 1 }
 .sf-av .icon { width: 20px; height: 20px }
 .sf-t { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.3 }
@@ -2049,7 +1996,7 @@ html[data-density="compact"] .conv-row .cr-ic { flex-basis: 32px; width: 32px; h
 .cv-bar .row-menu .menu-panel { top: calc(100% + 4px); right: 0; left: auto; width: min(20rem, calc(100vw - 24px)); z-index: 30 }
 @media (max-width: 359px) { .cv-bar .cv-sum { padding: 0 12px } }
 /* D: a light outline round the whole speaker bar, so many colours still read as one bar */
-.talk.sp-bar { outline: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); outline-offset: 2px }
+.talk.sp-bar { outline: 1px solid color-mix(in srgb, var(--ink) 16%, transparent) }
 /* C1: a narrower drawer (it covered most of the phone) */
 @media (max-width: 959px) { .drawer-body { width: min(272px, 76vw) } }
 /* A1: ☰ sits in the same column as every icon under it, folded or open (its middle was 16px left of theirs) */
@@ -2064,7 +2011,7 @@ html[data-density="compact"] .conv-row .cr-ic { flex-basis: 32px; width: 32px; h
    column's rail fades out and comes back as soon as the mouse goes over that side (ui.js sets .mouse-away). Both rails
    stay on the page: the list's rail no longer vanishes when a talk opens beside it. */
 @media (hover: hover) and (pointer: fine) {
-  .rail { opacity: .45; transition: opacity .18s } .rail:hover, .rail:focus-visible, .rail[aria-expanded="true"] { opacity: 1 }
+  .rail { opacity: .8; transition: opacity .18s } .rail:hover, .rail:focus-visible, .rail[aria-expanded="true"] { opacity: 1 }
   html.mouse-away .rail:not(:hover):not([aria-expanded="true"]) { opacity: 0 }
 }
 /* Transcript-only talks: more of the opening on big screens and in the preview pane (it was one cut-off line) */
@@ -2092,16 +2039,19 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
   .pk2 .pk-all-in .row-cb { display: block } .pk2 .pk-all-in .pk-all-t { display: none }
   .pk2 .pk-bot { display: flex; gap: 6px; flex: none }
   .pk2 .pk-bot button { flex: none; max-width: none; flex-direction: row; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line);
-    font-size: .88rem; background: var(--surface) }
-  .pk2 .pk-bot button:hover { background: var(--surface-2) }
-  .pk2 .pk-bot button > i, .pk2 .pk-bot button > i.ib { width: 18px; height: 18px; line-height: 18px; font-size: 13px }
+    font-size: .88rem; background: var(--surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px }
+  .pk2 .pk-bot button:hover { background: var(--hover) }
+  .pk2 .pk-bot button > i, .pk2 .pk-bot button > i.ib { line-height: 18px; font-size: 13px; display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; flex: none; font-style: normal }
   .pk2 .pk-bot [data-inpick="skip"] { color: var(--bad) }
   /* B1 (Brian, 2026-11-25): the four Inbox buttons line up: same height, icon and text centred in each pill, every
      icon in the same 20px box, the ▶ centred in its circle (no nudge), drawn icons instead of ⧉ and 🗑 */
-  .pk2 .pk-bot button { display: inline-flex; align-items: center; justify-content: center; line-height: 1; height: 36px }
-  .pk2 .pk-bot button > i, .pk2 .pk-bot button > i.ib { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; flex: none; font-style: normal }
+  .pk2 .pk-bot button { line-height: 1 }
   .pk2 .pk-bot button > i.ib { border-radius: 50% }
-  .pk2 .pk-bot button > i.ib .icon { width: 11px; height: 11px; margin-left: 1px }
+  .pk2 .pk-bot button > i.ib .icon { width: 11px; height: 11px }
   .pk2 .pk-bot button > i.pk-ic .icon { width: 17px; height: 17px }
   .pk2 .pk-bot .pk-l { display: inline-block; line-height: 20px }
 }
@@ -2110,7 +2060,7 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
    remembered), and the list beside it is its own column or row, scrolling on its own. A picked recording or task fills
    the pane; another row switches it; ✕ or Esc empties it. None keeps the small pop-up by the row. ui.js sets .dp-on. */
 @media (min-width: 960px) {
-  body.dp-on { --dpw: var(--dp-w, min(460px, 42vw)); --dph: var(--dp-h, min(46vh, 520px)) }
+  body.dp-on { --dph: var(--dp-h, min(46vh, 520px)); --dpbw: min(620px, 50vw); --dpw: var(--dp-w, clamp(300px, 42vw, min(460px, calc(100vw - var(--side) - 460px)))) }
   .dpane, .dpane-drag { display: none }
   body.dp-on .dpane { display: grid; place-content: center; justify-items: center; gap: 8px; position: fixed; z-index: 40; background: var(--surface);
     color: var(--muted); text-align: center; padding: 24px }
@@ -2118,8 +2068,8 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
   html[data-pane="right"] body.dp-on .dpane { top: 0; right: 0; bottom: 0; width: var(--dpw); border-left: 1px solid var(--line) }
   html[data-pane="below"] body.dp-on .dpane { left: var(--side); right: 0; bottom: 0; height: var(--dph); border-top: 1px solid var(--line) }
   body.dp-on .dpane-drag { display: block; position: fixed; z-index: 62; touch-action: none }
-  html[data-pane="right"] body.dp-on .dpane-drag { top: 0; bottom: 0; right: calc(var(--dpw) - 5px); width: 10px; cursor: col-resize }
-  html[data-pane="below"] body.dp-on .dpane-drag { left: var(--side); right: 0; bottom: calc(var(--dph) - 5px); height: 10px; cursor: row-resize }
+  html[data-pane="right"] body.dp-on .dpane-drag { bottom: 0; right: calc(var(--dpw) - 5px); width: 10px; cursor: col-resize }
+  html[data-pane="below"] body.dp-on .dpane-drag { height: 10px; cursor: row-resize }
   .dpane-drag::after { content: ""; position: absolute; inset: 0; margin: auto; background: transparent; transition: background .15s }
   html[data-pane="right"] .dpane-drag::after { width: 2px } html[data-pane="below"] .dpane-drag::after { height: 2px }
   .dpane-drag:hover::after, body.dp-dragging .dpane-drag::after { background: var(--acc) }
@@ -2132,19 +2082,17 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
   html[data-pane="below"] body.dp-on :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-body {
     position: fixed; z-index: 61; top: auto; bottom: 0; left: var(--side); right: 0; width: auto; max-width: none; height: var(--dph); max-height: none;
     translate: none; border-radius: 0; border: 0; border-top: 1px solid var(--line); box-shadow: none; padding: 16px 24px 24px; overflow-y: auto; animation: none }
-  html[data-pane="below"] body.dp-on :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-body > * { max-width: 760px; margin-left: auto; margin-right: auto }
+  html[data-pane="below"] body.dp-on :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-body > * { margin-left: auto; margin-right: auto }
   body.dp-on :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-body > .fx-grab { display: none }
   body.dp-on :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-back { display: none }
   .dp-close { display: none }
   body.dp-on .fx-body > .dp-close { display: grid; position: sticky; top: 0; float: right; margin: -8px -8px 0 8px; z-index: 2 }
   /* the list makes room: its own column (Right) or row (Below), so nothing sits under the pane */
   html[data-pane="right"] body.dp-on :is(.main, .main.wide) { margin-right: var(--dpw); max-width: none }
-  html[data-pane="right"] body.dp-on .dtop { margin-right: var(--dpw) }
   html[data-pane="right"] body.dp-on :is(.rail, .rail-out) { right: calc(var(--dpw) + 4px) }
   html[data-pane="right"] body.dp-on :is(.undo-bar, .up-card) { right: calc(var(--dpw) + 24px) }
   html[data-pane="below"] body.dp-on :is(.main, .main.wide) { padding-bottom: calc(var(--dph) + 24px) }
   html[data-pane="below"] body.dp-on :is(.rail, .rail-out) { bottom: calc(var(--dph) + 12px) }
-  html[data-pane="below"] body.dp-on :is(.undo-bar, .up-card) { bottom: calc(var(--dph) + 16px) }
 }
 @keyframes pane-in { from { transform: translateX(24px); opacity: 0 } }
 @keyframes pane-up { from { transform: translateY(24px); opacity: 0 } }
@@ -2244,14 +2192,14 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
 /* N8 (Brian, 2026-11-23: "task tap laggy"): the page no longer shifts sideways when a pop-up locks scrolling on a
    computer (the scrollbar's room is kept), and a phone sheet rises a shorter way, faster, so a tap feels immediate. */
 @media (hover: hover) and (pointer: fine) { html { scrollbar-gutter: stable } }
-@keyframes sheet-up-quick { from { transform: translateY(24px); opacity: .6 } }
+@keyframes sheet-up-quick { from { transform: translateY(24px) } }
 @media (max-width: 959px) { .fx-sheet.task-sheet[open] > .fx-body, .fx-sheet[open] > .fx-body.in-sheet { animation: sheet-up-quick .16s cubic-bezier(.2, .9, .25, 1) } }
 @media (prefers-reduced-motion: reduce) { .fx-sheet[open] > .fx-body { animation: none !important } }
 .task-row .item-main { cursor: pointer; -webkit-tap-highlight-color: transparent }
 .ctx-item[aria-checked="true"] { font-weight: 650; color: var(--acc) } .ctx-item[aria-checked="true"] .ctx-ic { color: var(--acc) }
 /* N9 / A3.5 (Brian picked ⭐, 2026-11-25): one row above every list (Talks, Inbox, Tasks, People): a search box, then
    the Filter and Sort pills, all 38 px tall and fully rounded. Phones: the search box on its own line, pills under it. */
-.lbar { flex-wrap: wrap !important; gap: 8px !important }
+.lbar { flex-wrap: wrap !important; gap: 8px !important; box-shadow: 0 6px 6px -6px rgb(0 0 0 / .18) }
 .lb-q { position: relative; display: flex; align-items: center; flex: 1 1 220px; min-width: 0; order: -1; margin: 0 }
 .lb-q > .icon { position: absolute; left: 13px; width: 17px; height: 17px; color: var(--muted); pointer-events: none }
 .lb-q > input { width: 100%; height: 38px; min-height: 38px; border-radius: 999px; padding: 0 14px 0 38px; font-size: .9rem; box-sizing: border-box }
@@ -2262,7 +2210,7 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
 .lbar .inline-label { margin: 0 !important }
 .people-tools.lbar > .fx-sheet > summary.btn { width: 38px; padding: 0; justify-content: center }
 @media (max-width: 959px) { .lb-q { flex-basis: 100% } }
-@media (min-width: 960px) { .lb-q { max-width: 420px } .tk-bar.lbar .fx-sort { flex: 0 0 auto } }
+@media (min-width: 960px) { .lb-q { max-width: 420px } }
 /* F104 (1440 pass): beside a reading pane the People bar fits on one line (the + button wrapped onto a row of its own) */
 @media (min-width: 960px) { .people-tools .lb-q { flex-basis: 140px } }
 /* N10 (Brian picked ⭐, 2026-11-25): Add recording laid out for a computer: the drop zone and Record on the left, a
@@ -2286,20 +2234,16 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
 }
 
 /* ---------- Round 3 (Brian, 2026-11-25) ---------- */
-/* The top bar's height, for everything that sticks under it */
-:root { --top-h: 57px }
-@media (min-width: 960px) { :root { --top-h: 64px } }
 /* B36 + B38: the top bar stays at the top while you scroll (phone and computer), and is solid, so text never shows
    through it (it was see-through with a blur, which let text scrolling under it show) */
 .topbar { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none }
 @media (min-width: 960px) {
-  .dtop { position: sticky; top: 0; z-index: 30; background: var(--bg) }
+  .dtop { position: sticky; top: 0; background: var(--bg) }
   .pick-bar, .pk2:not([hidden]) { top: calc(var(--top-h) + 58px) }
   .settings-nav { top: calc(var(--top-h) + 8px) }
 }
 /* B14: the search / Filter / Sort row above every list stays under the top bar instead of scrolling away */
-.lbar { position: sticky; top: var(--top-h); z-index: 12; background: var(--bg); padding-block: 8px; margin-block: -8px 4px !important;
-  box-shadow: 0 6px 6px -6px rgb(0 0 0 / .18) }
+.lbar { position: sticky; top: var(--top-h); background: var(--bg); padding-block: 8px; margin-block: -8px 4px !important }
 /* B30: a settings page's title stays at the top while you scroll it */
 .settings-pane > .page-head { position: sticky; top: var(--top-h); z-index: 8; background: var(--bg); margin-top: 0; padding: 8px 0 }
 /* B32: a settings group's name never wraps (bold made "Privacy & Data Ledger" too wide for its column) */
@@ -2323,20 +2267,18 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
    rows with a longer full title underneath. */
 .task-row, .task-row:has(.item-full) { align-items: center }
 .task-row > .tick-f, .task-row > .pk-cb, .task-row:has(.item-full) .tick-f { align-self: center; margin-top: 0 }
-/* Select vs done, computer (⭐ A): the pick box is a small, quiet square in its own gutter that shows on hover, on the
-   focused row, or for every row once something is picked; the round done circle stays the main control. */
+/* Select vs done, computer (⭐ A): the pick box is a quiet square in its own gutter that shows on hover, on the
+   focused row, or for every row once something is picked; the round done circle stays the main control.
+   F137 (Brian, 2026-11-26): the box is the same 18 px checkbox as on Talks, Inbox and People (it was a smaller 16 px). */
 @media (hover: hover) and (pointer: fine) and (min-width: 960px) {
-  #task-list[data-picker] .task-row > .pk-cb { width: 16px; height: 16px; margin: 0 10px 0 0; border-width: 1.5px; border-radius: 4px;
-    opacity: 0; transition: opacity .12s }
+  #task-list[data-picker] .task-row > .pk-cb { opacity: 0; transition: opacity .12s, background-color .12s, border-color .12s }
   #task-list[data-picker] .task-row:hover > .pk-cb, #task-list[data-picker] .task-row:focus-within > .pk-cb,
   #task-list[data-picker]:has(.picked) .task-row > .pk-cb, #task-list[data-picker] .task-row.picked > .pk-cb { opacity: 1 }
   #task-list[data-picker] .task-row > .tick-f { margin-right: 12px }
 }
-/* Select vs done, phone (⭐ A): picking shows a round blue selection circle in the done circle's place (like Photos and
-   Mail), so the shape doesn't jump between a circle and a square; blue = picked, green ✓ = done. */
-@media not all and (hover: hover) and (pointer: fine) and (min-width: 960px) {
-  #task-list.picking .pk-cb { border-radius: 50% !important }
-}
+/* Select vs done, phone: picking shows the select box in the done circle's place, so nothing moves. F137 (Brian,
+   2026-11-26: "the circle for task is the same for selecting as for marking done"): it's the square box every list
+   uses for picking now, not a second circle (see F137 at the end). */
 
 /* N5 (Brian, 2026-11-25), computers. Right: the top of the page stays full width; the pane starts level with the first
    row of the list (--dp-top, set by ui.js) because a task or recording is short. Below: a panel in the bottom-right
@@ -2344,10 +2286,8 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
 @media (min-width: 960px) {
   html[data-pane="right"] body.dp-on .dtop { margin-right: 0 }
   html[data-pane="right"] body.dp-on .dp-wide { margin-right: calc(-1 * var(--dpw)) }
-  html[data-pane="right"] body.dp-on :is(.dpane, :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-body) { top: var(--dp-top, 0px) }
+  html[data-pane="right"] body.dp-on :is(.dpane, :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-body) { top: var(--dp-top, 0px); border-top: 1px solid var(--line); border-top-left-radius: 12px }
   html[data-pane="right"] body.dp-on .dpane-drag { top: var(--dp-top, 0px) }
-  html[data-pane="right"] body.dp-on :is(.dpane, :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-body) { border-top: 1px solid var(--line); border-top-left-radius: 12px }
-  body.dp-on { --dpbw: min(620px, 50vw) }
   html[data-pane="below"] body.dp-on :is(.dpane, :is(#inbox-list details.in-row[open], .task-row details.task-sheet[open]) > .fx-body) {
     left: auto; right: 16px; bottom: 16px; width: var(--dpbw); border: 1px solid var(--line); border-radius: 14px;
     box-shadow: 0 10px 30px rgba(0,0,0,.18) }
@@ -2386,9 +2326,13 @@ input[placeholder] { text-overflow: ellipsis; max-width: 100% }
 .q-more > summary::-webkit-details-marker { display: none }
 .q-more .q-row { padding-left: var(--s3) }
 /* B40 (Brian, 2026-11-25): on a phone the processing lines wrap instead of running off the card ("ready ~11:49 …") */
-.progress-item .item-sub { flex-wrap: wrap; white-space: normal }
-.progress-item .item-sub > * { flex: 0 1 auto; min-width: 0; white-space: nowrap }
+/* F7 (2026-12-08): the later one-line catch-all (.item-sub { flex-wrap: nowrap !important }) had quietly undone B40, so
+   "ready ~9:30 AM" was cut to "reac" on 320-360 px phones. !important restores the wrap. The "·" now sits in the gap and
+   is clipped when a part starts a new line, so a wrapped line never begins with a dot. */
+.progress-item .item-sub { flex-wrap: wrap !important; white-space: normal !important; overflow: hidden !important; column-gap: 16px !important }
+.progress-item .item-sub > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; position: relative }
 .progress-item .item-sub > :last-child { overflow: visible !important; text-overflow: clip !important }
+.progress-item .item-sub > * + *::before { content: "·" !important; position: absolute !important; left: -16px; width: 16px; text-align: center; margin: 0 !important }
 .steps li { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s2) }
 /* B1 sweep: drawn icons replaced the 🗑 / ⧉ characters in every pick bar and chip; they sit centred at text size */
 .pk-bot button > i.pk-ic { display: inline-grid; place-items: center; font-style: normal }
@@ -2398,12 +2342,21 @@ input[placeholder] { text-overflow: ellipsis; max-width: 100% }
 .cv-trash { display: inline-flex; margin: 0 }
 .cv-trash .icon-btn:hover { color: var(--bad) }
 
-/* B24 + U11P (Brian, 2026-11-25): Trash rows on a phone. Restore sits on its own line under the dates (it squeezed the
-   title before); while picking, the Restore buttons hide so picked rows stay compact (the bar has Restore). */
-@media (max-width: 700px) {
-  #trash-list .tr-row { flex-wrap: wrap; row-gap: 6px }
-  #trash-list .tr-row .item-main { flex: 1 1 calc(100% - 40px) }
-  #trash-list .tr-row .tr-act { flex-basis: 100%; justify-content: flex-start; margin: 0 }
+/* Trash rows. P2.2 (Brian, 2026-11-23: "I don't love how restore is on one line on its own, it takes up unnecessary
+   space"): on a phone Restore sits at the right of the row, beside the title and dates (title and dates cut with …),
+   and the "trashed" date is left out (kept until says it). P2.8 (Brian picked A, 2026-11-26): on a computer the
+   empty middle becomes columns, like Gmail: title | recorded | trashed | kept until | Restore.
+   While picking, the Restore buttons hide so picked rows stay compact (the bar has Restore). */
+#trash-list .tr-row .item-main { min-width: 0 }
+#trash-list .tr-row .item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#trash-list .tr-row { flex-wrap: nowrap } #trash-list .tr-act { flex: none; width: auto; margin-left: var(--s3) }
+.tr-restore { gap: 6px } .tr-restore .icon { width: 16px; height: 16px }
+@media (max-width: 700px) { #trash-list .tr-from { display: none } }
+@media (min-width: 960px) {
+  #trash-list .tr-row .item-main { display: flex; align-items: center; gap: var(--s6) }
+  #trash-list .tr-row .item-title { flex: 1 1 auto; min-width: 0 }
+  #trash-list .tr-row .item-sub { flex: none; display: grid; grid-template-columns: 6.5rem 10rem 9.5rem; column-gap: var(--s4); margin: 0 }
+  #trash-list .tr-row .item-sub > span::before { content: none !important; display: none !important }
 }
 #trash-list.picking .tr-act { display: none }
 #trash-list.picking .tr-row { padding-top: 10px; padding-bottom: 10px }
@@ -2434,19 +2387,11 @@ input[placeholder] { text-overflow: ellipsis; max-width: 100% }
 
 /* B4 (Brian, 2026-11-25): on Talks rows the checkbox, the round icon and the title sit closer together, and the gaps
    follow the density setting (compact tighter, comfortable roomier). */
-.conv-row { --cr-gap: 10px }
 html[data-density="compact"] .conv-row { --cr-gap: 7px }
 html[data-density="comfortable"] .conv-row { --cr-gap: 14px }
 .conv-row .cr-ic { margin-right: var(--cr-gap) !important }
 html[data-density="comfortable"] .conv-row .cr-ic { flex-basis: 44px; width: 44px; height: 44px }
 @media (pointer: fine) and (min-width: 960px) { .conv-row .row-cb { margin: 0 var(--cr-gap) 0 2px } }
-
-/* B17 (Brian, 2026-11-25): blocks on Your speaking, Status (What's normal?) and your own People page sat too close to
-   what was above them. One gap above each block: a period heading after tiles, the ranges card after the M14 card. */
-.tiles + .group-label { margin-top: var(--s4) }
-.section-help + .group-label { padding-top: var(--s1) }
-#ranges { margin-top: var(--s4) }
-#my-speaking { margin-top: var(--s6) }
 
 /* B31: Data Ledger and Backups fold away (tap the heading) and have a filter box */
 .fold-sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--s2) }
@@ -2487,7 +2432,7 @@ html[data-pnotes="paragraph"] .fact-row[hidden] { display: none !important }
 .cg-hit { fill: transparent } .cg-day:hover .cg-hit { fill: var(--surface-2) }
 .cg-0 { fill: var(--acc); background: var(--acc) } .cg-1 { fill: #0d9488; background: #0d9488 } .cg-2 { fill: #d97706; background: #d97706 }
 .cg-3 { fill: #7c3aed; background: #7c3aed } .cg-4 { fill: var(--muted); background: var(--muted) }
-.cg-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: var(--s2); font-size: var(--fs-sm); color: var(--ink-2) }
+.cg-key { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); color: var(--ink-2) }
 .cg-key span { display: inline-flex; align-items: center; gap: 6px } .cg-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block }
 /* B37/N11 (2026-11-25): swipe rows only ever pan up and down for the browser, from the first touch (before, a row
    got this only once a swipe had started, so the first swipe on a row could also scroll the page sideways or jitter). */
@@ -2504,7 +2449,6 @@ html[data-pnotes="paragraph"] .fact-row[hidden] { display: none !important }
   .tag-add form.row .btn-sm { height: 30px }
 }
 /* B23: links onward sit at the bottom right of their block */
-.fwd-link { text-align: right; margin: var(--s2) 0 0; }
 
 /* R4-08 (Brian, 2026-11-25: "swiping on Talks makes the item enlarge"; "the row enlarges while held"). On a touch
    screen the pressed tint stays inside the row: the 10px ring that made it look bigger is for mouse hover only. */
@@ -2526,7 +2470,7 @@ html[data-pnotes="paragraph"] .fact-row[hidden] { display: none !important }
 /* R4-07: the undo / progress bar is centred on the list column and never runs under the reading pane (it was centred
    on the whole page and cut off at the pane's edge: "Moved" on Talks, "Moved to Trash" on Today). */
 @media (min-width: 960px) {
-  .undo-bar { --ub-r: 0px; left: calc(var(--side) + (100vw - var(--side) - var(--ub-r)) / 2); right: auto;
+  .undo-bar { left: calc(var(--side) + (100vw - var(--side) - var(--ub-r)) / 2); right: auto;
     max-width: calc(100vw - var(--side) - var(--ub-r) - 32px) }
   html[data-pane="right"] body.pane-on .undo-bar { --ub-r: var(--pane-w, 46vw) }
   html[data-pane="right"] body.dp-on .undo-bar { --ub-r: var(--dpw) }
@@ -2564,7 +2508,6 @@ html.in-pane .undo-bar { left: 50% !important; max-width: calc(100vw - 32px) }
 /* R4-16: tag suggestions use the app's menu look; a just-added tag shows at once, a little faded until saved */
 .tag-sugg { position: fixed; z-index: 120; max-height: 280px; overflow-y: auto }
 .tag-sugg .ctx-item.on { background: var(--surface-2) }
-.tag-chip.tag-pending { opacity: .6 }
 /* R4-17: a drop-down's menu on a computer (same look as the right-click menu) */
 .sel-menu { max-height: min(60vh, 420px); overflow-y: auto }
 .sel-menu .menu-label { padding: 8px 16px 4px }
@@ -2616,10 +2559,6 @@ html.in-pane :is(.copy-note, .tour) { left: 50% !important }
 /* F14 (live pass, 2026-11-25): at 1024 wide the Right pane's default width (46vw / 42vw) ignored the sidebar, so the list
    beside it shrank to ~230 px (titles one word per line, "Se…" search). Default widths now leave the list at least
    ~460 px; a width you dragged yourself still wins (ui.js clamps it). Same widths as before on wide screens. */
-@media (min-width: 960px) {
-  :root { --pane-w: clamp(300px, 46vw, calc(100vw - var(--side) - 460px)) }
-  body.dp-on { --dpw: var(--dp-w, clamp(300px, 42vw, min(460px, calc(100vw - var(--side) - 460px)))) }
-}
 /* F17 (live pass, 2026-11-25): at 960-1279 px with the full sidebar, Settings had three columns and its content got ~400 px
    (each Data Ledger row ran 8 lines). The settings menu is an icon column there (name on hover and for screen readers). */
 @media (min-width: 960px) and (max-width: 1279px) {
@@ -2648,3 +2587,476 @@ html.pop-lock .fab { visibility: hidden }
 .ts-in > .menu-label, .chip-pop > .menu-label { display: none }
 /* F54 (screen pass): Tasks › Unsure titles were link blue while every other row title is ink */
 a.item-title.plain { color: var(--ink) } a.item-title.plain:hover { text-decoration: underline }
+
+/* ---------- F135–F138 (Brian, 2026-11-26: rows, icons, done and select) ---------- */
+/* F136 (Brian, 2026-11-26: "each page has its own shape"): one shape for the icon at the start of a row, on every list (Talks, Inbox, People, Today, Review, the People
+   asks): a circle, the same size everywhere (40 px; 32 in Compact, 44 in Comfortable), its drawing in the exact middle.
+   Why circles: initials for people are round by long habit (contacts, mail), Talks were already round, and a task's
+   done control is a circle too. Inbox's square ▶ was the odd one out. So on a row a circle is the thing itself (or
+   "mark done"), and the only square is the select box (F137). */
+html[data-density="compact"] { --lead: 32px }
+html[data-density="comfortable"] { --lead: 44px }
+:is(.item, .in-sum, .sp-sum, .overnight-card) > .lead { flex: 0 0 var(--lead); width: var(--lead); height: var(--lead); min-width: 0; min-height: 0;
+  border-radius: 50%; display: grid; place-items: center; align-self: center; padding: 0; box-sizing: border-box; line-height: 1;
+  font-size: calc(var(--lead) * .34); letter-spacing: 0 }
+/* F135: what's inside is drawn and sized from the circle, and shown as a block (an inline icon sits on the text line, a
+   few px high), so it's centred both ways. The ▶ is the drawn triangle (icons.html), optically centred. */
+:is(.item, .in-sum, .sp-sum, .overnight-card) > .lead > .icon { display: block; margin: 0; width: calc(var(--lead) / 2); height: calc(var(--lead) / 2) }
+:is(.item, .in-sum, .sp-sum) > .lead > .ic-play { width: calc(var(--lead) * .42); height: calc(var(--lead) * .42) }
+/* F135 sweep: the ▶ and other icons on the Inbox sheet's action rows are round too, like the row's own icon */
+.acts .act > .ib { border-radius: 50% }
+.acts .act > .ib > .icon { display: block; margin: 0 }
+.pk2 .pk-bot button > i.ib .icon { margin-left: 0 }   /* the triangle itself is centred now; no extra nudge */
+
+/* F137 (Brian, 2026-11-26: "the circle for task is the same for selecting as for marking done"). Two shapes for two
+   jobs, everywhere: a CIRCLE that turns green means "mark done" (like Apple Reminders and Todoist): an empty ring, a
+   faint green ✓ when you point at it, a green disc with a ✓ once done. A SQUARE that turns blue means "select" (like
+   Gmail), the same box on every list. The ✓ is drawn, not typed, so it sits in the middle. */
+.tick { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--line-strong); background: transparent; position: relative;
+  transition: border-color .15s, background-color .15s, transform .12s }
+.tick::after { content: none !important }
+.tick::before { content: "" !important; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; background: var(--ok); opacity: 0;
+  transform: scale(.6); transition: opacity .12s, transform .15s;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat }
+@media (hover: hover) { .tick:not(.on):hover { border-color: var(--ok) } .tick:not(.on):hover::before { opacity: .6; transform: none } }
+.tick:active { transform: scale(.9) }
+.tick.on, .qa-done .tick, .qa-flip .tick:not(.on) { background: var(--ok); border-color: var(--ok) }
+.tick.on::before, .qa-done .tick::before, .qa-flip .tick:not(.on)::before { background: var(--surface); opacity: 1; transform: none }
+.qa-flip .tick.on { background: transparent; border-color: var(--line-strong) } .qa-flip .tick.on::before { opacity: 0 }
+.qa-done .tick, .qa-flip .tick:not(.on) { animation: tick-pop .28s cubic-bezier(.2, .9, .25, 1) }
+@keyframes tick-pop { 45% { transform: scale(1.2) } }
+.qa-done .item-title, .qa-flip .item-title:not(.done-text) { text-decoration: line-through; color: var(--muted) }
+/* Picking on a phone: the row's round icon (or a task's done circle) gives its place to the square box while you pick,
+   so nothing moves; blue with a ✓ once picked (Tasks and Trash already show the same 24 px box, N4). Computers keep the 18 px checkbox in its own gutter (.row-cb, .pk-cb). */
+@media not all and (hover: hover) and (pointer: fine) and (min-width: 960px) {
+  :is(#conv-list.picking .conv-row, #inbox-list.picking .in-row .in-sum, [data-picker].picking [data-pick-id]) > .lead {
+    position: relative; visibility: visible !important; background: none !important; border: 0 !important; box-shadow: none !important; color: transparent !important }
+  :is(#conv-list.picking .conv-row, #inbox-list.picking .in-row .in-sum, [data-picker].picking [data-pick-id]) > .lead > * { visibility: hidden !important }
+  :is(#conv-list.picking .conv-row, #inbox-list.picking .in-row .in-sum, [data-picker].picking [data-pick-id]) > .lead::before {
+    content: ""; position: absolute; inset: 0; margin: auto; width: 24px; height: 24px; box-sizing: border-box; border-radius: 7px !important;
+    border: 2px solid var(--line-strong); background: var(--surface) no-repeat center / 15px 15px; transition: background-color .12s, border-color .12s }
+  :is(#conv-list.picking .conv-row.picked, #inbox-list.picking .in-row.picked .in-sum, [data-picker].picking [data-pick-id].picked) > .lead::before { background-color: var(--acc); border-color: var(--acc);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3L13 4.5' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") }
+}
+
+/* F138 (Brian, 2026-11-26: "marking as done is kind of slow"): a quick action shows at once (app.js). A row that
+   leaves folds shut smoothly, like Gmail; one waiting for its fresh copy dims a little. */
+.qa-fold { opacity: 0; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important;
+  border-top-color: transparent !important; transition: height .24s cubic-bezier(.2, .9, .25, 1), opacity .18s, padding .24s, margin .24s }
+.qa-wait { opacity: .6; transition: opacity .15s }
+@media (prefers-reduced-motion: reduce) { .qa-fold, .tick, .tick::before { transition: none !important; animation: none !important } .qa-done .tick { animation: none } }
+
+@media (hover: hover) {
+  :is(.tap-row, .row1, .st-row, .task-row, .fact-row, .in-row > summary, .sp-row > summary, .mention-row):hover {
+    border-radius: 0; background: var(--row-hover); box-shadow: 0 0 0 10px var(--row-hover); clip-path: inset(0 -10px round 12px) }
+}
+
+/* ===== Section spacing (one place; P4 2026-11-26 gathered B17 and P2.1 here) =====
+   Brian (2026-11-23/25): labels sat on top of the blocks under them, and blocks too close to what was above.
+   Under a label: a gap before its block (boxes, a card, charts, a table), bigger on a computer; an open folding card's
+   summary line has a gap before what it opens. Above a label: a period heading after boxes, or after a section's help. */
+.tiles + .group-label { margin-top: var(--s4) }
+.section-help + .group-label { padding-top: var(--s1) }
+#ranges { margin-top: var(--s4) }            /* Status › What's normal?, after the M14 card */
+#my-speaking { margin-top: var(--s6) }       /* People › Me › Your speaking */
+.group-label + :is(.tiles, .card, .charts, table) { margin-top: var(--s2) }
+details.card.pad[open] > summary { margin-bottom: var(--s3) }
+@media (min-width: 960px) { .group-label + :is(.tiles, .card, .charts, table) { margin-top: var(--s3) } }
+/* P2.4 (found 2026-11-26; Brian's rule: drawn icons, one style): every phone picking bar (Talks, Inbox, People, Tasks,
+   Trash) uses the same bare 18 px drawn icon over its label. No filled or outlined squares, no typed ✓ ✕ ↺. Inbox
+   keeps its meaning: a blue ▶ for Summarize (AI notes), a plain ▷ for Transcribe, like the rows. */
+.pk-bot button > i.pk-ai { color: var(--acc) }
+.none-line { margin: var(--s2) 0 var(--s4); font-size: var(--fs-sm) }
+/* P2.6 (Brian, 2026-11-23, on People: no › while picking; found again on Inbox 2026-11-26): while picking, no row on
+   any list shows its "opens" arrow, whichever way it's drawn (a › span, an icon or a ::after). */
+.picking .chev-r { display: none !important }
+#inbox-list.picking .in-row > summary::after { content: none !important }
+/* A lonely Select button on its own line under a page title (Trash on a phone): it sits at the right of the title. */
+.page-head:has(> [data-pk-start]:last-child) { flex-wrap: nowrap; align-items: flex-start }
+.page-head:has(> [data-pk-start]:last-child) > div:first-child { flex: 1 1 0; min-width: 0 }
+/* P2.7: the area switch on a page it doesn't change: greyed out, not clickable, same size and place */
+.area-off { opacity: .4; filter: grayscale(1); cursor: default; user-select: none }
+.seg-areas.area-off > a { pointer-events: none }
+/* P2.8: boxes that fill the row (Costs); the link box's words are smaller so they fit two to a row on a phone */
+.tiles.tiles-fill { grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)) }
+.tile-ext .tile-value { font-size: 1.1rem; color: var(--acc) }
+
+/* ===== Speakers panel (Brian, 2026-11-26) =====
+   Where each speaker stands, at a glance: "To name" (dashed amber) or "Don't know" (grey) beside the name; named people
+   have no tag. A speaker still to name has a one-tap Don't know on its row. The row you opened (from a color in the bar
+   or "x to name") has a blue box around it, so it's obvious which one is open. "x to name" dims everyone else. */
+.sp-row-wrap { position: relative; border-top: 1px solid var(--line) } .sp-row-wrap:first-of-type { border-top: 0 }
+.sp-sheet .sp-row-wrap > .speaker-chip { border-top: 0 }
+.sp-state { display: inline-flex; align-items: center; height: 20px; margin-left: 8px; padding: 0 8px; border-radius: 999px; font-size: .72rem;
+  font-weight: 650; vertical-align: 1px; white-space: nowrap }
+.sp-state-todo { color: #b45309; border: 1.5px dashed #d97706; background: color-mix(in srgb, #f59e0b 10%, transparent) }
+.sp-state-idk { color: var(--muted); background: var(--surface-2); border: 1px solid var(--line) }
+:root[data-theme="dark"] .sp-state-todo { color: #fbbf24 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sp-state-todo { color: #fbbf24 } }
+.sp-quick-idk { position: absolute; z-index: 2; right: 40px; top: 14px; margin: 0 }
+.sp-quick-idk .chip { min-height: 32px; font-weight: 600 }
+.sp-sheet .speaker-chip[open] { outline: 2px solid var(--acc); outline-offset: -2px; border-radius: 12px;
+  background: color-mix(in srgb, var(--acc) 6%, var(--surface));
+  padding: 6px 10px 2px }
+.sp-sheet .speaker-chip[open] > summary { background: transparent !important }
+.sp-sheet.sp-focus-todo .sp-row-wrap:not(.sp-todo-row) { opacity: .4 }
+.sp-sheet .sp-idk-all { margin: 0 0 8px !important }
+.sp-seg.sp-seg-idk { opacity: .55 }
+
+/* P3-02 (Brian, 2026-11-26: "…" only for text that runs off; something else for in progress): anything still working
+   (Summarizing, Transcribing, Merging, Uploading, Loading, Pausing) shows a small spinning ring before its word and no
+   dots. With reduced motion the ring stays still. */
+.busy::before { content: ""; display: inline-block; flex: none; width: .78em; height: .78em; margin-right: .45em; border: 2px solid currentColor;
+  border-right-color: transparent; border-radius: 50%; vertical-align: -.08em; animation: busy-spin .8s linear infinite; box-sizing: border-box }
+@keyframes busy-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .busy::before { animation: none; border-right-color: currentColor; border-style: dotted } }
+/* P3-09 (2026-11-26): drawn icons replaced the typed ❚❚ ▶ ☾ ✕ ✓ ↺ ↶ ＋ on buttons; they sit centred at text size */
+.sb-ring.paused > b .icon { width: 10px; height: 10px; stroke-width: 3 }
+.chart-head .chev .icon { width: 14px; height: 14px }
+.chart[open] .chart-head .chev { transform: rotate(90deg) }
+.chip > .icon, .pill > .icon, .btn-block > .icon, .tag-chip > button > .icon, .tag-plus > .icon { width: 15px; height: 15px; vertical-align: -2px; flex: none }
+.pk-top .icon-btn > .icon, .pp-x > .icon { width: 20px; height: 20px }
+.sp-sheet .sp-who .sp-state { width: fit-content; margin: 3px 0 1px; align-self: flex-start }
+.sp-todo-row > .speaker-chip > summary { position: relative }
+.sp-todo-row > .speaker-chip > summary .sp-chev { position: absolute; right: 8px; top: 50%; translate: 0 -50% }
+/* B1 (Brian, 2026-11-26): on narrow phones (Pixel with a bigger display size, ~360px) the list bar's last icon
+   (Talks' trash, Tasks' Select, People's Select) dropped to its own row. The Sort pill now gives up width first. */
+@media (max-width: 959px) {
+  .lbar .fx-sort, .lbar .inline-label:has(> .fx-sort) { flex: 1 1 0 !important; min-width: 5.5rem !important; max-width: 11rem !important }
+  .lbar .inline-label > .fx-sort { width: 100% !important; max-width: none !important; min-width: 0 !important }
+  .lbar .fx-sort { text-overflow: ellipsis }
+}
+@media (max-width: 339px) { .lbar { gap: 4px !important } .lbar .fx-sort, .lbar .inline-label:has(> .fx-sort) { min-width: 4.5rem !important } }
+/* B4 (Brian, 2026-11-26): the one-tap Don't know stays on an OPEN row still to name, on the row's top line.
+   B5: the blue box around the open row has room inside: nothing touches or crosses it. */
+.sp-sheet .speaker-chip[open] { box-sizing: border-box }
+.sp-sheet .speaker-chip[open] > .chip-panel { padding-inline: 4px; box-sizing: border-box }
+.sp-sheet .speaker-chip[open] .chip-panel select, .sp-sheet .speaker-chip[open] .chip-panel .grow { max-width: 100%; min-width: 0; box-sizing: border-box }
+.sp-sheet .speaker-chip[open] .picker-form { max-width: 100%; box-sizing: border-box }
+.sp-row-wrap:has(> .speaker-chip[open]) > .sp-quick-idk { top: 20px; right: 50px }
+/* B5 sweep (2026-11-26): a pop-up panel's grid grew to fit its longest person name, so drop-downs ran past the
+   panel's edge on phones. Grid and flex children may now shrink; long names are cut inside the drop-down instead. */
+.chip-panel { grid-template-columns: minmax(0, 1fr) }
+.chip-panel > *, .chip-panel .picker-form, .chip-panel .picker-form > select { min-width: 0; max-width: 100% }
+/* the open row's top line: Merge? stays left of the one-tap Don't know */
+.sp-todo-row > .speaker-chip > summary { padding-right: 150px !important }
+/* B6 (Brian, 2026-11-26): Costs' 30-day graph sat too close to the text under it */
+.cg-dates { margin-top: 8px }
+.cg-key { margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line) }
+/* B9 (Brian, 2026-11-26): recent searches didn't line up with their clock icon (or the ✕) */
+.history-row { align-items: center }
+/* rows keep one line with "…" (display: block), so an icon at the start sits on the text's middle instead of its top */
+.item-link > .icon:first-child, .item-title > .icon:first-child { width: 1.1em; height: 1.1em; vertical-align: -.2em; margin-right: 8px }
+.recent-pop .menu-item { display: flex; align-items: center; gap: 10px }
+.recent-pop .menu-item > .icon { flex: none }
+/* B9 sweep: icons inside Help's words sit on the text's middle at text size (they were 24px, top-aligned) */
+dt > .icon, dd > .icon, p > .icon:not(:only-child) { width: 1.1em; height: 1.1em; vertical-align: -.2em }
+/* B7 (Brian, 2026-11-26): names in a talk's People notes a little larger (they were the small grey label size) */
+#sec-facts .group-label { font-size: 1rem; color: var(--ink); font-weight: 700 }
+#sec-facts .group-label .person-link { color: inherit }
+/* N6 tour, look T-A (Brian picked 2026-11-26): the page dims except the thing the step is about (blue ring); the card sits
+   at the bottom with step dots. The dim layer is one box-shadow around the cut-out; taps outside the card end the tour. */
+.tour-hole { position: fixed; z-index: 44; border-radius: 14px; box-shadow: 0 0 0 200vmax rgba(15, 23, 42, .58);
+  outline: 3px solid #60a5fa; outline-offset: 0; pointer-events: none; transition: left .2s, top .2s, width .2s, height .2s }
+.tour-hole[hidden] { display: none }
+html.tour-on .tour { z-index: 46; box-shadow: 0 12px 40px rgba(0, 0, 0, .35); border-radius: 18px }
+html.tour-on .tour-spot { outline: none }
+.tour-step { color: var(--acc); font-weight: 700 }
+.tour .row { align-items: center; gap: var(--s2) }
+.tour-dots { display: flex; gap: 5px; flex: 1 }
+.tour-dots i { width: 7px; height: 7px; border-radius: 9px; background: var(--line) }
+.tour-dots i.on { width: 18px; background: var(--acc) }
+html.tour-on .fab, html.tour-on .undo-bar, html.tour-on .copy-note { visibility: hidden }
+
+/* P5-05 (2026-11-26): no browser ▶ marker on any fold, ever (one rule for every summary). Text folds get a drawn
+   chevron after their words that turns down when open. */
+summary { list-style: none }
+summary::-webkit-details-marker { display: none }
+.steps > summary::after, .teach > summary::after, .fx-info > summary::after, details.card.pad > summary::after {
+  content: ""; display: inline-block; width: .42em; height: .42em; margin-left: .5em; border: solid currentColor;
+  border-width: 0 2px 2px 0; transform: rotate(-45deg); vertical-align: .1em; transition: transform .15s; opacity: .75 }
+.steps[open] > summary::after, .teach[open] > summary::after, .fx-info[open] > summary::after,
+details.card.pad[open] > summary::after { transform: rotate(45deg); vertical-align: .2em }
+/* P5-06 (2026-11-26): drawn chevrons instead of typed ‹ and › in back links and "go on" links; text size, centred */
+.icon.ic-go { width: 1.05em; height: 1.05em; stroke-width: 2.2; vertical-align: -.17em; margin: 0 -.15em 0 0 }
+.icon.ic-back { transform: scaleX(-1); margin: 0 .1em 0 -.3em }
+.icon.ic-in { width: 1em; height: 1em; stroke-width: 2.2; vertical-align: -.14em; margin: 0 .15em }
+.fx-chip > .icon.ic-in { margin-right: -.1em; width: .95em; height: .95em }
+.steps .st-mark { display: inline-grid; place-items: center; width: 1.1em; margin-right: .35em; font-style: normal; vertical-align: -.1em }
+.steps .st-mark .icon.ic-in { margin: 0 }
+.steps li:not(.step-done):not(.step-failed):not(.step-running) .st-mark::before { content: ""; width: .55em; height: .55em; border: 1.5px solid currentColor; border-radius: 50% }
+.steps li.step-running .st-mark::before { content: ""; width: .6em; height: .6em; border-radius: 50%; background: currentColor }
+.bdot { display: inline-block; width: .55em; height: .55em; border-radius: 50%; background: currentColor; margin-right: .4em; vertical-align: .05em }
+/* sort pills: a drawn ↑↓ before the choice (was a typed ↕ in every option) */
+select.fx-sort:not(.qp-native):not([multiple]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a919c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5v14M4.5 8.5 8 5l3.5 3.5M16 19V5M12.5 15.5 16 19l3.5-3.5'/%3E%3C/svg%3E"), linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: 10px center, calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 15px 15px, 5px 5px, 5px 5px; background-repeat: no-repeat; padding-left: 30px !important; text-align: left }
+/* P5-10 A (Brian picked, 2026-11-26): Talks and People use the Inbox layout (ui.js sets --rp-top and .rp-wide) */
+@media (min-width: 960px) {
+  html[data-pane="right"] body.rp-split .dtop { margin-right: 0 }
+  html[data-pane="right"] body.rp-split .rp-wide { margin-right: calc(-1 * var(--pane-w, 46vw)) }
+  html[data-pane="right"] body.rp-split .rpane:not([hidden]) { top: var(--rp-top, 0px); border-top: 1px solid var(--line); border-top-left-radius: 12px }
+}
+/* P5-11 A (Brian picked, 2026-11-26): Below shows no pane until something is opened (it took half the screen to say
+   "Pick a talk"); the list gets the whole height. Inbox and Tasks: no empty corner panel either. */
+@media (min-width: 960px) {
+  html[data-pane="below"] body.pane-on:not(.rp-open) .rpane { display: none !important }
+  html[data-pane="below"] body.pane-on:not(.rp-open) :is(.main, .main.wide) { padding-bottom: 24px }
+  html[data-pane="below"] body.dp-on .dpane { display: none }
+}
+/* P5-12 A (Brian picked, 2026-11-26): phone sideways, the bars slide away while scrolling down (ui.js sets .bars-away) */
+@media (max-width: 959px) and (max-height: 500px) and (orientation: landscape) {
+  .topbar, nav.tabbar { transition: transform .22s ease }
+  html.bars-away .topbar { transform: translateY(-110%) }
+  html.bars-away nav.tabbar { transform: translateY(110%) }
+}
+@media (max-width: 959px) and (max-height: 500px) and (orientation: landscape) and (prefers-reduced-motion: reduce) { .topbar, nav.tabbar { transition: none } }
+/* P5-09 A (Brian picked, 2026-11-26): the Talks bar looks like the other lists: Export and Trash are outlined circles
+   (like People's ＋) and Select shows on phones too, at the end, in one row. Computers keep the row boxes instead. */
+.lbar .tb-ib { background: transparent; border: 1px solid var(--line); border-radius: 999px; width: 38px; height: 38px; flex: none; color: var(--ink-2) }
+.lbar .tb-ib:hover { background: var(--hover) }
+.lbar .tb-ib svg { width: 18px; height: 18px }
+@media (pointer: coarse) { .tb-a .tb-select:not([aria-pressed="true"]) { display: inline-flex } }
+@media (max-width: 959px) {
+  .lbar.tb-a { gap: 6px !important }
+  .lbar.tb-a .tb-select { order: 9; flex: none; padding: 0 6px !important }
+  .lbar.tb-a .tb-sp { display: none }
+  .lbar.tb-a select.fx-sort { width: auto !important; max-width: 7.6em !important; flex: 0 1 auto !important; min-width: 0 !important }
+}
+/* P5-08 (2026-11-26): the shadow line under the list's top bar ran on into the reading pane (Inbox, Tasks, and now
+   Talks and People). The bar still runs full width; its line stops where the list stops. */
+@media (min-width: 960px) {
+  html[data-pane="right"] body.dp-on .lbar.dp-wide, html[data-pane="right"] body.rp-split .lbar.rp-wide { box-shadow: none }
+  html[data-pane="right"] body.dp-on .lbar.dp-wide::after, html[data-pane="right"] body.rp-split .lbar.rp-wide::after {
+    content: ""; position: absolute; left: 0; bottom: 0; height: 6px; pointer-events: none; box-shadow: 0 6px 6px -6px rgba(0,0,0,.18) }
+  html[data-pane="right"] body.dp-on .lbar.dp-wide::after { right: var(--dpw) }
+  html[data-pane="right"] body.rp-split .lbar.rp-wide::after { right: var(--pane-w, 46vw) }
+}
+/* P5-16 (2026-11-26): a tile whose name wraps (Longest stretch, Questions asked) had its Good/Watch mark lower than
+   the tile beside it; every tile's mark sits on the first line of the name now */
+.tile-head { align-items: flex-start }
+.tile-head > :last-child:not(:first-child) { flex: none }
+/* P5-13/P5-14 (2026-11-26, 320 px wide): the speaker panel's Color row, the person page's badges and a long command
+   ran past the right edge. They wrap now (same rule for every badge row and every inline command). */
+.badges { display: inline-flex; flex-wrap: wrap; gap: 4px; max-width: 100%; min-width: 0 }
+.badges > .badge { max-width: 100% }
+code { overflow-wrap: anywhere }
+@media (max-width: 379px) { .sp-sheet .swatches { flex-wrap: wrap; overflow-x: visible; row-gap: 8px } }
+/* P5-22: a small ⓘ that opens a short explanation under its row (tap again, tap outside or Esc closes it) */
+.speed-head { align-items: center }
+.speed-head > b { margin-right: auto }
+details.tip { order: 2 } .speed-head > .meta { order: 1 }
+.tip-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); cursor: pointer }
+.tip-btn:hover, details.tip[open] > .tip-btn { background: var(--hover); color: var(--acc) }
+.tip-btn .icon { width: 18px; height: 18px }
+details.tip[open] > .tip-body { position: absolute; left: 14px; right: 14px; z-index: 5; margin: 4px 0 0; padding: 10px 12px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.14) }
+.speed-card { position: relative }
+/* P5-23 (2026-11-26, default agreed with Brian): on phones the talk name (and "line 3") in a task row is plain text, so
+   a tap anywhere on a task opens the task; its sheet has "Open talk". Computers keep the link. */
+@media (max-width: 959px) {
+  .task-row .item-sub a.row-talk, .task-row .item-sub a.lnk { pointer-events: none; color: inherit; text-decoration: none }
+  /* P5-20: links in rows without a sheet (decisions, notes) get a taller invisible tap area, same look */
+  .item:not(.task-row) .item-sub a { position: relative }
+  .item:not(.task-row) .item-sub a::after { content: ""; position: absolute; inset: -12px -4px }
+  .rail { padding-left: 30px }
+}
+/* P5-19 (2026-11-26): on a computer the tour's dim layer (z 44) sat under the sidebar (z 45), which stayed bright.
+   During the tour the sidebar and the top bar sit under the dim; the cut-out still shows a highlighted sidebar item. */
+html.tour-on .sidebar, html.tour-on .dtop { z-index: 43 !important }
+
+/* T02 / T06 (Brian, 2026-11-28, Firefox on the Pixel): a long-press on a row or a transcript line selected words (blue
+   handles, Firefox's copy bar) instead of starting Select or copying the line, and the selection flash read as a laggy
+   animation. On touch screens, rows and lines no longer select text by holding; computers still select with the mouse,
+   and edit boxes, notes and summaries stay selectable everywhere. */
+@media (hover: none) {
+  :is(.item, .tap-row, .in-row > summary, .conv-row, .task-row, .person-row, .lines .line, .st-row, .fact-row, .sw-host) {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+  :is(.item, .lines .line) :is(input, textarea, [contenteditable="true"]) { -webkit-user-select: text; user-select: text }
+}
+/* T04 (Brian, 2026-11-28: "…" after Due, Who and Remind me in a task's sheet, on Firefox): the value and its › sat in one
+   cut-off box, so the › counted as overflow and turned into "…". Value and › now sit side by side (the › never shrinks);
+   a value only shortens when it truly can't fit, and then it wraps to a second line instead of "…". */
+.ts-v { display: inline-flex; align-items: center; gap: 4px; max-width: 62%; overflow: visible; text-overflow: clip; white-space: normal; text-align: right; line-height: 1.25 }
+.ts-v > .ic-go { flex: none; width: 14px; height: 14px }
+/* T02 / T03 (Brian, 2026-11-28, Firefox on the Pixel: Select sat alone on a second row, and the page jumped up when it
+   hid in Select mode). Firefox draws the Sort box wider than Chrome, so the row was a few px too long and wrapped.
+   The row now wraps by each control's SMALLEST size: Sort starts from 0 and takes whatever room is left (it shortens
+   first), so Filter, Sort, Export, Trash and Select always share one row, down to 320 px. */
+@media (max-width: 959px) {
+  .lbar.tb-a > .lb-q { flex: 1 0 100% }
+  .lbar.tb-a select.fx-sort { box-sizing: border-box; flex: 1 1 0 !important; min-width: 6.2rem !important; max-width: 9rem !important; width: auto !important }
+  .lbar.tb-a > .fx-sheet > summary.btn { padding: 0 12px }
+  .lbar.tb-a .tb-select { min-height: 38px; height: 38px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px !important }
+}
+@media (max-width: 399px) {   /* small phones: Filter shows its icon (and count) only, so the row still fits */
+  .lbar.tb-a > .fx-sheet > summary.btn .fx-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .lbar.tb-a > .fx-sheet > summary.btn { padding: 0 11px; gap: 4px }
+  .lbar.tb-a { gap: 5px !important }
+  .lbar.tb-a .tb-select { padding: 0 9px !important }
+  .lbar.tb-a select.fx-sort { min-width: 4.4rem !important }
+}
+/* T07 (Brian, 2026-11-28, phone sideways: the audio player, and the search + Filter bar on Talks, People and Tasks, stayed
+   pinned where the top bar USED to be after it slid away, with the list showing through above). Every pinned bar
+   now sits at var(--top-h); while the bars are away that is 0, so they slide up together with the top bar. */
+@media (max-width: 959px) and (max-height: 500px) and (orientation: landscape) {
+  html.bars-away { --top-h: 0px }
+  :is(.player, .lbar, .seg-wide, .sum-head:has(.notes-tabs), .settings-pane > .page-head, .pick-bar, .pk2) { transition: top .22s ease }
+}
+/* same look for every list's Select on phones (Tasks, People, Inbox matched Talks' outlined pill, 2026-11-28).
+   2026-12-08: Inbox's button is [data-inpick="start"], so it never got the pill (sweep miss); now it does. */
+@media (max-width: 959px) { .lbar :is([data-pk-start], [data-inpick="start"]) { min-height: 38px; height: 38px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px !important; flex: none } }
+/* T10 (2026-11-28): Back and Next always on one row (Next wrapped under on phones; the ✕ and a tap outside already end
+   the tour, so the extra Skip went); the page doesn't scroll under the tour. */
+.tour .row { flex-wrap: nowrap } .tour .row .btn { flex: none } .tour-dots { min-width: 0 }
+html.tour-on { overflow: hidden; overscroll-behavior: none }
+/* Sort pill on phones: the ⇅ and ▾ sit closer to the edges so "Newest", "Longest" and "By tag" show whole, never "New…" */
+@media (max-width: 959px) {
+  .lbar.tb-a select.fx-sort:not(.qp-native) { padding-left: 27px !important; padding-right: 20px !important; text-overflow: clip;
+    background-position: 8px center, calc(100% - 13px) 52%, calc(100% - 8px) 52% }
+}
+@media (max-width: 399px) { .lbar.tb-a select.fx-sort:not(.qp-native) { padding-left: 11px !important; font-size: .85rem; background-size: 0 0, 5px 5px, 5px 5px } }
+/* Sheets, round 2 (Brian, 2026-11-28 night: task pop-ups on Today and Tasks still "popping up very weird"). A frame-by-
+   frame recording at phone speed showed the sheet appearing all at once: its 0.16 s, 24 px rise was used up by the
+   slow first frame, and the dim behind barely showed in dark mode. Every phone sheet now slides the whole way up from
+   the bottom edge in 0.3 s on the iOS sheet curve (the slide stays visible even after a slow first frame), and the
+   page behind dims clearly in both themes. */
+@keyframes sheet-slide { from { transform: translateY(100%) } to { transform: none } }
+@keyframes scrim-in { from { opacity: 0 } to { opacity: 1 } }
+@media (max-width: 959px) {
+  .pp-body, .sp-sheet-body { animation: sheet-slide .3s cubic-bezier(.32, .72, 0, 1) both; will-change: transform }
+  /* bottom sheets from <details>: drawn once just below the screen (.sh-in, set before the first paint), then they
+     slide up with a transition, so the whole slide shows even when the first frame is slow (app.js) */
+  .fx-sheet[open] > .fx-body, .fx-sheet.task-sheet[open] > .fx-body, .fx-sheet[open] > .fx-body.in-sheet {
+    animation: none; transition: transform .3s cubic-bezier(.32, .72, 0, 1); will-change: transform }
+  .fx-sheet[open] > .fx-body.sh-in { transform: translateY(100%); transition: none }
+  .fx-sheet[open] > .fx-back, .pp-back, .sp-sheet-back { animation: scrim-in .25s ease-out both }
+  .fx-back { background: rgba(0, 0, 0, .42) }
+}
+@media (max-width: 959px) and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fx-back { background: rgba(0, 0, 0, .6) } }
+@media (max-width: 959px) { :root[data-theme="dark"] .fx-back { background: rgba(0, 0, 0, .6) } }
+@media (prefers-reduced-motion: reduce) { .fx-sheet[open] > .fx-body, .pp-body, .sp-sheet-body, .fx-sheet[open] > .fx-back { animation: none !important } }
+/* While a sheet is open, nothing around it may trap it (app.js marks those boxes .sh-anc): no trimming (clip-path,
+   e.g. the pressed look Firefox keeps after a tap), no move (transform, e.g. a swiped row or the page's rise-in), no
+   blur or filter, no containment. The side drawer keeps its own slide. */
+.sh-anc:not(.drawer-body), details.fx-sheet[open] { clip-path: none !important; transform: none !important; translate: none !important; scale: none !important;
+  rotate: none !important; filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  will-change: auto !important; contain: none !important; perspective: none !important; animation: none !important }
+
+/* T08 A1 (Brian picked 2026-12-08): the speaker colour row's "Auto" became a small round reset button (↺) at the end of
+   the dots; it shows as chosen (ringed) while the colour is automatic. */
+.swatches .sw-auto { flex: none; width: 30px; height: 30px; min-width: 30px; min-height: 30px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); display: grid; place-items: center }
+.swatches .sw-auto .icon { width: 16px; height: 16px }
+.swatches .sw-auto.on { box-shadow: 0 0 0 2px var(--ink); color: var(--ink) }
+/* T19 P2 (Brian picked 2026-12-08): talks still processing fold to ONE line at the top of Talks, with the first one's
+   progress under it; tap = that talk (one) or the Processing page (several). */
+.talks-now .row1 { padding-left: 16px; padding-right: 12px; border-top: 0 }
+.talks-now .row1 .rdot { background: var(--acc) } .talks-now .row1 .rdot.paused { background: var(--muted) }
+.talks-now .now-bar { height: 3px; margin: -4px 16px 10px 34px; border-radius: 3px; background: var(--line); overflow: hidden }
+.talks-now .now-bar span { display: block; height: 100%; border-radius: 3px; background: var(--acc) }
+.talks-now .nowrap { white-space: nowrap }
+/* F3 (Brian, 2026-12-08, picked A): on phones under 400 px the Sort box was cut ("Newe", "Last sp"). Filter shows its
+   icon (and count) only on every list bar, as Talks already did, and Sort holds a short name (app.js) sized to fit it. */
+@media (max-width: 399px) {
+  .lbar > .fx-sheet > summary.btn .fx-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .lbar > .fx-sheet > summary.btn { padding: 0 11px; gap: 4px }
+  .lbar select.fx-sort, .lbar .inline-label:has(> .fx-sort) { flex: 0 1 auto !important; width: auto !important; min-width: 0 !important; max-width: 6.6rem !important }
+  .lbar .inline-label > .fx-sort { width: 100% !important; max-width: 6.6rem !important }
+}
+/* F7b (Brian, 2026-12-08, picked Fix): under 380 px a one-line row detail (People "you owe 2 · ...", a talk's length)
+   was cut mid-word. A part that doesn't fit now drops whole, with its dot, so what shows is always complete. */
+/* K16 sweep (2026-12-09): paragraphs that are meant to wrap (Help's Screens list, Settings descriptions) are left out of
+   this one-line cap; under 380 px it cut Help to one line and hid Settings' second line behind the buttons. */
+@media (max-width: 380px) {
+  .item-sub:not(.progress-item .item-sub, .help-screens .item-sub, .help-dl .item-sub, .settings-pane .item-sub) { flex-wrap: wrap !important; max-height: 1.5em; row-gap: 0 !important; align-content: flex-start }
+}
+/* Sweep after F3 (2026-12-08): on phones under 360 px the Tasks tabs ran past their box ("Decisions" spilled out at
+   320-340 px). There each tab takes the width its words need, with a touch less padding and type. */
+@media (max-width: 359px) {
+  .seg-wide a { flex: 1 1 auto; padding: 0 4px; gap: 3px; font-size: .84rem; min-width: 0 }
+  .seg-wide .n { font-size: .66rem }
+}
+/* Sweep after F3 (2026-12-08): the public demo's welcome card kept its 3 buttons on one line (a later ".tour .row"
+   rule won), so "Look around" ran past the card on phones, and off the screen under 400 px. They wrap again there. */
+@media (max-width: 520px) { .tour.demo-welcome .row { flex-wrap: wrap } }
+
+/* C2a Today (Brian picked it 2026-12-08; kept that evening, the classic layout removed): chips (L1), your day as a
+   timeline (L7), the rest folded to one line each (L2), tighter (L8). */
+.dash-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 var(--s3) }
+.dash-chips .s-pill { flex: 1 1 auto; justify-content: center; gap: 4px; min-height: 34px; padding: 0 6px; font-size: .84rem; text-decoration: none }
+.dash-chips .s-pill b { font-weight: 750; font-variant-numeric: tabular-nums }
+.dash-chips .s-pill.hot { border-color: color-mix(in srgb, var(--warn) 70%, transparent) }
+/* small phones: All goes (it's the page you're on) so the four counts fit on one line; a long count wraps, never cuts */
+@media (max-width: 380px) { .dash-chips { gap: 4px } .dash-chips .s-pill { padding: 0 5px; font-size: .78rem } .dash-chips .s-pill[aria-current] { display: none } }
+html:not([data-density="comfortable"]) .tday :is(.item, .task-row) { padding-top: 5px; padding-bottom: 5px }
+.tl > .item, .tl > .row1 { min-height: 46px; gap: 8px }
+.tl > .row1 { padding: 5px 0 }
+.tl-time { flex: 0 0 62px; color: var(--muted); font-size: .78rem; font-weight: 600; line-height: 1.25; white-space: nowrap }
+.tl-time.bad { color: var(--bad) }
+.tl .task-row .tick-f { display: none }   /* still in the row: swipe right = Done uses it; the sheet has Done too */
+.tl :is(.item-title, .item-link, .r1-t) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.tl .item-full { display: none }
+.tl .item-sub { white-space: nowrap; overflow: hidden }
+.tl .r1-t small { white-space: nowrap }
+.tl-bell { width: 34px; height: 34px; min-width: 34px; border: 1px solid var(--line); border-radius: 50% }
+.tl-bell .icon { width: 17px; height: 17px }
+/* Now: the line between what already happened and what's still to come (takes no extra height) */
+.tl-now { position: relative; height: 0; border-top: 1.5px solid color-mix(in srgb, var(--acc) 70%, transparent) }
+.tl-now + :is(.item, .row1) { border-top: 0 }
+.tl-now span { position: absolute; top: -7px; left: 0; padding-right: 6px; background: var(--surface); color: var(--acc);
+  font-size: .66rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; line-height: 12px }
+.tfold-sec { margin-top: 10px }
+.tf > summary { list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent }
+.tf > summary::-webkit-details-marker { display: none }
+.tf + .tf > summary { border-top: 1px solid var(--line) }
+.tf .r1-t small { white-space: nowrap }
+.tf-chev { transition: transform .2s ease }
+.tf[open] .tf-chev { transform: rotate(90deg) }
+.tf-body { padding-bottom: 6px }
+.tf-body > :is(.item, .row1, details):first-child { border-top: 1px solid var(--line) }
+.tf-body .tiles { margin: 8px 0 2px }
+.tf-link { display: inline-block; margin: 6px 0 2px; font-size: .85rem }
+.prog-one .row1 { border-top: 0 }
+.row1 .rdot.acc { background: var(--acc) }
+.prog-one .r1-t small { white-space: nowrap }
+.prog-line { height: 3px; margin: -2px 0 9px; border-radius: 3px; background: var(--line); overflow: hidden }
+.prog-line span { display: block; height: 100%; background: var(--acc); border-radius: 3px }
+/* Small phones (320-380 px): a folded line's or Processing's small line wraps instead of being cut (Brian's rule:
+   nothing cut off). */
+@media (max-width: 380px) { .tf .r1-t small, .prog-one .r1-t small { white-space: normal } }
+/* A11y, keyboard only (a11y triage 2026-12-08). Nothing below shows for a mouse or a finger: html.kb-nav is set by
+   app.js after a key press and cleared by the next mouse or touch press, and summary.sr-only can only be reached with
+   Tab. */
+/* SB-01: a task's or note's hidden "Actions" tab stop outlines its whole row */
+.task-row:has(summary.sr-only:focus-visible), .fact-row:has(summary.sr-only:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px }
+/* SB-07: the right-click menu (and the computer's drop-down menus) show which item has the keyboard */
+html.kb-nav .ctx-item:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px }
+/* SB-08: an invisible native picker (date, time, Who, Kind) rings the row it sits in */
+html.kb-nav :is(.qp-row, .ts-pick):has(.qp-native:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px }
+/* SB-11: the phone's bottom bars never cover the focused item */
+@media (max-width: 959px) { html.kb-nav { scroll-padding-bottom: 96px } }
+/* SB-10: the tour and welcome cards take focus so the keyboard starts there; the card itself shows no ring */
+.tour:focus, .tour:focus-visible { outline: none }
+/* SB-28: the reading pane's resize line lights up while it has the keyboard */
+.rpane-drag:focus-visible::after { background: var(--acc) }
+/* SB-04/10: a list or the page's main part holds the keyboard for a moment (after its last row left); no ring */
+[data-fbox]:focus, [data-fbox]:focus-visible { outline: none }
+
+/* ===== V5 contrast (accessibility, Brian picked A for all five, 2026-12-08) ===== */
+/* V5-1 (SB-06, SB-26): text fields, round Done ticks, checkboxes and pick rings get a border that reaches 3:1
+   (--line-ctl). Card lines and dividers keep --line-strong. (The outline rail: 80% at rest, its small ticks darker.) */
+input, select, textarea, .tick, .cl-tick, .sf-tick, .qs-radio { --line-strong: var(--line-ctl) }
+/* V5-2 (SB-07): the top search pill shows the same 3 px blue ring as every other box when you click or Tab into it,
+   drawn around the pill itself so it follows its round ends exactly (2 px gap all the way round). */
+.dsearch:has(input:focus) { outline: 3px solid var(--focus); outline-offset: 2px }
+/* V5-5 (SB-15, SB-21, SB-25): speaker colours are one shade darker so white names on them read (4.5:1). A colour picked
+   for a speaker comes in as --sc. In dark mode the bar, chips and dots use a lighter tint of the same colour, so they
+   stand out on the dark page (3:1), with dark names on the bar. */
+i[style*="--sc"] { background-color: var(--sc) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .talk span:nth-child(n), :root:not([data-theme="light"]) .legend .speaker-chip:nth-child(n) i, :root:not([data-theme="light"]) i[style*="--sc"] { background-color: color-mix(in srgb, var(--sc) 62%, #fff) } }
+:root[data-theme="dark"] .talk span:nth-child(n), :root[data-theme="dark"] .legend .speaker-chip:nth-child(n) i, :root[data-theme="dark"] i[style*="--sc"] { background-color: color-mix(in srgb, var(--sc) 62%, #fff) }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .talk .sp-lab, :root:not([data-theme="light"]) .talk span .sp-lab { color: #1c1917 } }
+:root[data-theme="dark"] .talk .sp-lab, :root[data-theme="dark"] .talk span .sp-lab { color: #1c1917 }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cg-3 { fill: #a78bfa; background: #a78bfa } }
+:root[data-theme="dark"] .cg-3 { fill: #a78bfa; background: #a78bfa }

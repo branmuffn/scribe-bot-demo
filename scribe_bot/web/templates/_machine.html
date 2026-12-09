@@ -16,5 +16,5 @@
     {% if m.uptime_s is not none %}Running for {{ uptime_label(m.uptime_s) }} · {% endif %}
     {% for name, p in (m.procs or {}).items() %}{{ name|capitalize }} {% if p.running %}{{ p.cpu_pct }}% CPU, {{ p.mem_mb }} MB{% else %}<span class="bad">not running</span>{% endif %} · {% endfor %}
     Last recording {{ mc_last_recording|local_datetime if mc_last_recording else 'none yet' }} ·
-    {% if mc_live %}live reading, {{ mc_live_at }} · updates every 10 s{% elif mc_ts %}from the {{ mc_ts|local_datetime }} check, loading a live reading…{% else %}loading…{% endif %}</p>
+    {% if mc_live %}live reading, {{ mc_live_at }} · updates every 10 s{% elif mc_ts %}from the {{ mc_ts|local_datetime }} check, <span class="busy">loading a live reading</span>{% else %}<span class="busy">Loading</span>{% endif %}</p>
 </div>

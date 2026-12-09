@@ -1,5 +1,6 @@
 """Web app pages and actions against a temp database seeded with synthetic rows (never real data)."""
 import json
+import re
 import subprocess
 from datetime import date, timedelta
 
@@ -89,6 +90,12 @@ def test_every_page_renders(env, path):
     client, _, _ = env
     r = client.get(path)
     assert r.status_code == 200, path
+    # 2026-12-08: the C2a try-out switch sat inside {% block title %}, so Today's browser tab showed form code as text.
+    # A page title is plain words only, on every page.
+    if r.headers["content-type"].startswith("text/html"):
+        import re
+        title = re.search(r"<title>(.*?)</title>", r.text, re.S)
+        assert title and "<" not in title[1] and len(title[1]) < 80, (path, title and title[1][:120])
 
 
 def test_today_shows_only_what_needs_brian(env):
@@ -97,7 +104,7 @@ def test_today_shows_only_what_needs_brian(env):
     assert "Review the launch deck" in page                                      # Brian's overdue task
     assert 'href="/speaking"' in page                                            # Your week › Your speaking
     assert "Send the budget" not in page                                         # someone else's, not late: lives in Tasks
-    assert 'id="needs-you"' in page and '<h2>Needs you</h2><span class="count">3</span>' in page                    # redesign 2026-11-21: one line each, acted on where they live
+    assert 'id="needs-you"' in page and "Needs you<small>3 things" in page                                         # redesign 2026-11-21 + C2a fold: one line each, acted on where they live
     assert "Name 1 speaker" in page and 'href="/conversations/1#speakers"' in page and "1 glossary suggestion" in page
     assert "Cloud approvals" not in page                                          # empty groups are hidden
     assert "Speakers to name" in client.get("/review").text                       # old Discord links still open Review
@@ -136,7 +143,7 @@ def test_conversation_page_follows_output_design(env):
     assert a in page and b in page
     assert page.index(a) < page.index(b)
     assert "Sent to Claude" in page                                  # privacy badge
-    assert 'href="#L1">line 2</a>' in page                             # item -> transcript line
+    assert 'href="#L1">line 2<span class="sr-only"> of the transcript</span></a>' in page   # item -> transcript line (SB-35)
     assert '<details class="section transcript" id="transcript">' in page   # collapsed
     assert 'data-seek="9.5"' in page                                   # tap to play
     assert "Has a dog named Biscuit" in page
@@ -345,7 +352,7 @@ def test_trash_hides_everything_from_it_and_restores(env):
     page = client.post("/conversations/1/delete").text
     assert one(conn, "SELECT deleted_at IS NOT NULL FROM conversation WHERE id = 1") == 1
     assert 'href="/conversations/1"' not in page                                              # gone from the list
-    assert "Moved to Trash ›" in page and 'action="/undo/' in page      # Undo bar (short; Brian 2026-11-22)
+    assert "Moved to Trash <svg class=\"icon ic-go\"" in page and 'action="/undo/' in page      # Undo bar (short; Brian 2026-11-22)
     assert 'class="undo-label undo-go" href="/conversations?trash=1"' in page                # tap it to open Trash
     for path, gone in (("/tasks", "Review the launch deck"), ("/tasks?tab=waiting", "Send the budget"),
                        ("/people/2", "Has a dog named Biscuit"), ("/", "Speakers to name")):
@@ -487,12 +494,12 @@ def test_needs_you_later_and_dismiss(env):
     client, conn, _ = env
     rid = conn.execute("SELECT id FROM review_item WHERE kind = 'glossary' AND status = 'open'").fetchone()[0]
     page = client.get("/").text
-    assert "1 glossary suggestion" in page and '<h2>Needs you</h2><span class="count">3</span>' in page
+    assert "1 glossary suggestion" in page and "Needs you<small>3 things" in page
     review = client.get("/review").text
     assert f'action="/review/{rid}/later"' in review and f'action="/review/{rid}/dismiss"' in review
     client.post(f"/review/{rid}/later")
     page = client.get("/").text
-    assert "glossary suggestion" not in page and '<h2>Needs you</h2><span class="count">2</span>' in page and 'aria-label="2 need you"' in page
+    assert "glossary suggestion" not in page and "Needs you<small>2 things" in page and 'aria-label="2 need you"' in page
     assert "1 snoozed" in page and 'href="/review?tab=snoozed"' in page               # still in view: one line, to Review › Snoozed
     assert "Glossary suggestions" not in client.get("/review").text                 # Review › Open = Needs you
     review = client.get("/review?tab=snoozed").text
@@ -555,10 +562,10 @@ def test_today_badge_matches_needs_you_and_follows_the_toggle(env):
     conn.execute("INSERT INTO recording (source, original_path, sha256, received_at, status, title) "
                  "VALUES ('recorder', '/x/old.m4a', 'old1', ?, 'backlog', 'Older one')", (t,))
     page = client.get("/").text
-    assert '<h2>Needs you</h2><span class="count">4</span>' in page and 'aria-label="4 need you"' in page        # speaker + unsure task + glossary + old tasks
+    assert "Needs you<small>4 things" in page and 'aria-label="4 need you"' in page        # speaker + unsure task + glossary + old tasks
     assert 'aria-label="1 waiting"' in page                                      # the older recording: Inbox tab
     home = client.get("/?area=personal").text                                    # conversation 1 is Work
-    assert '<h2>Needs you</h2><span class="count">2</span>' in home and 'aria-label="2 need you"' in home and "speaker" not in home.split('id="needs-you"')[1].split("</section>")[0]
+    assert "Needs you<small>2 things" in home and 'aria-label="2 need you"' in home and "speaker" not in home.split('id="needs-you"')[1].split("</details>")[0]
     assert "1 glossary suggestion" in home                                        # no conversation: shows under both
     assert 'aria-label="2 need you"' in client.get("/tasks").text                # every page, same toggle (cookie)
 
@@ -640,7 +647,7 @@ def test_today_spend_starts_at_local_midnight(env):
 def test_waiting_on_quick_add_asks_who(env):
     client, conn, _ = env
     page = client.get("/tasks?tab=waiting").text.split('class="fx-sheet add-sheet"')[1].split("</form>")[0]   # the + sheet
-    assert '<option value="">Pick…</option>' in page and "required" in page and ">Me<" not in page
+    assert '<option value="">Pick</option>' in page and "required" in page and ">Me<" not in page
     assert client.post("/tasks", data={"title": "Synthetic", "owner": ""}).status_code == 400
     assert client.post("/tasks", data={"title": "Synthetic", "owner": "999"}).status_code == 400
     client.post("/tasks", data={"title": "Send the synthetic slides", "owner": "2"})
@@ -709,7 +716,7 @@ def test_search_groups_by_conversation_with_tabs_filters_and_one_conversation(en
     one = client.get("/search?q=budget&conv=1").text
     assert "← All results" in one and 'href="/conversations/1?tx=1#L2"' in one
     from scribe_bot.web import routes
-    monkeypatch.setattr(routes, "COMMON_HITS", 0)   # a word this common isn't grouped: newest hits, with a hint
+    monkeypatch.setattr(routes.search, "COMMON_HITS", 0)   # a word this common isn't grouped: newest hits, with a hint
     common = client.get("/search?q=budget").text
     assert "just the newest 100" in common and 'href="/conversations/1?tx=1#L2"' in common and "result-group" not in common
 
@@ -951,7 +958,7 @@ def test_delete_person_and_undo(env):
     conn.execute("INSERT INTO voiceprint (person_id, embedding, sample_count, updated_at) VALUES (2, ?, 3, ?)",
                  (bytes(range(16)), db.now()))
     conn.execute("UPDATE decision SET people = '[2]' WHERE id = 1")
-    assert "Delete…" in client.get("/people/2").text and "Delete…" not in client.get("/people/1").text
+    assert "data-panel=\"pa-delete\"" in client.get("/people/2").text and "data-panel=\"pa-delete\"" not in client.get("/people/1").text
     client.post("/people/2/delete")
     assert conn.execute("SELECT count(*) FROM person WHERE id = 2").fetchone()[0] == 0
     assert conn.execute("SELECT count(*) FROM voiceprint").fetchone()[0] == 0
@@ -1050,7 +1057,7 @@ def test_conversations_sort(env):
         return page.index("Apple tasting") < page.index("Weekly sync")
     assert not apple_first("newest") and apple_first("oldest") and apple_first("longest") and apple_first("title")
     assert not apple_first("bogus")
-    assert '<option value="longest" selected>↕ Longest</option>' in client.get("/conversations?order=longest").text
+    assert '<option value="longest" selected>Longest</option>' in client.get("/conversations?order=longest").text
 
 
 def test_rename_updates_earlier_ai_text(env):
@@ -1100,6 +1107,8 @@ def test_short_speaker_can_be_folded_into_another(env):
                  "(SELECT min(id) FROM segment WHERE conversation_id = 1)", (b,))
     conn.execute("UPDATE segment SET speaker_id = ? WHERE conversation_id = 1 AND id > "
                  "(SELECT min(id) FROM segment WHERE conversation_id = 1)", (a,))
+    conn.execute("UPDATE segment SET end_s = 120 WHERE conversation_id = 1 AND idx = "   # P5-04: a piece = under 15% too
+                 "(SELECT max(idx) FROM segment WHERE conversation_id = 1)")
     page = client.get("/conversations/1").text
     assert f'action="/speakers/{b}/fold"' in page and "probably part of someone else" in page
     client.post(f"/speakers/{b}/fold", data={"into": a})
@@ -1224,8 +1233,9 @@ def test_inbox_quick_title_preview_and_full_transcript(env, tmp_path):
 def test_today_next_up_and_short_sections(env):
     client, conn, _ = env
     page = client.get("/").text
-    # Redesign (Brian picked sheet 3, 2026-11-21): four tiles on top, then one line per item
-    assert page.count('class="dash-tile') == 4 and 'href="/tasks?tab=waiting"' in page
+    # C2a (Brian kept it 2026-12-08): All + four count chips on top, your day, then one folded line per section
+    chips = page.split('class="dash-chips"')[1].split("</nav>")[0]
+    assert chips.count('class="s-pill') == 5 and 'href="/tasks?tab=waiting"' in chips
     due = page.split('id="sec-due"')[1].split("</section>")[0]
     assert "Review the launch deck" in due and 'action="/tasks/1/done"' in due             # oldest late task first
     assert 'id="recent"' in page and "Weekly sync with Alex" in page.split('id="recent"')[1]
@@ -1261,7 +1271,7 @@ def test_status_ring_shows_processing_and_paused(env):
     assert 'sb-ring on' in page and 'hx-get="/status/ring"' in page
     assert "Processing ·" in client.get("/status/sheet").text
     conn.execute("INSERT INTO setting (key, value) VALUES ('pipeline_paused', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
-    assert "❚❚" in client.get("/status/ring").text and "Processing · Paused" in client.get("/status/sheet").text
+    assert "#i-pause" in client.get("/status/ring").text   # P3-09: a drawn pause icon and "Processing · Paused" in client.get("/status/sheet").text
 
 
 def test_talks_select_can_delete_and_make_ai_notes(env):
@@ -1396,7 +1406,7 @@ def test_dont_know_and_not_x_for_speakers(env, monkeypatch):
     client.post("/speakers/3/name", data={"person_id": "", "special": "idk"}, headers=h)
     assert one(conn, "SELECT unknown FROM speaker WHERE id = 3") == 1
     assert one(conn, "SELECT status FROM review_item WHERE kind = 'speaker' AND ref_id = 3") == "dismissed"
-    assert 'sp-idk-q' in client.get("/conversations/1").text
+    assert 'sp-state-idk' in client.get("/conversations/1").text   # 2026-11-26: a "Don't know" tag on the row
     assert "to name" not in client.get("/conversations").text.split('id="conv-list"')[1]
     # Not X: back to unnamed (asked again), voiceprint sample removed
     conn.execute("UPDATE speaker SET confirmed = 1 WHERE id = 1")
@@ -1467,7 +1477,7 @@ def test_inbox_delete_shows_first_in_trash(env):
                        "VALUES ('recorder', ?, 'zz9zz', 60, ?, 'backlog', 'Zebra memo')", (str(src), db.now())).lastrowid
     assert "Moved to Trash" in client.post("/inbox/bulk", data={"ids": str(rid), "what": "skip"}).text
     trash = client.get("/conversations?trash=1").text
-    assert "Zebra memo" in trash and trash.index("Zebra memo") < trash.index("Weekly sync with Alex") and "From Inbox" in trash
+    assert "Zebra memo" in trash and trash.index("Zebra memo") < trash.index("Weekly sync with Alex") and "from Inbox" in trash
     client.post(f"/recordings/{rid}/unskip")
     assert "Zebra memo" not in client.get("/conversations?trash=1").text
 
@@ -1497,7 +1507,7 @@ def test_person_picker_data(env):
     assert alex["sub"].startswith("In 1 talk")
     assert any(p["name"] == "Alex Example" for p in j["suggested"]) and len(j["suggested"]) <= 5
     css = client.get("/static/app.css").text
-    assert "--chev-r:" in css and "@media (hover: hover) { .tap-row:hover" in css   # crisp arrows; no sticky square hover on phones
+    assert "--chev-r:" in css and re.search(r"@media \(hover: hover\) \{[^{}]*\.tap-row:hover", css)   # crisp arrows; no sticky square hover on phones
 
 
 def test_prefetch_does_not_mark_a_talk_opened(env):

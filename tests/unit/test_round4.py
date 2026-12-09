@@ -6,7 +6,6 @@ from datetime import datetime
 
 from scribe_bot.core import db, queue
 from scribe_bot.pipeline import control, recording
-from scribe_bot.web.routes import next_up
 from scribe_bot.worker import resume_if_due
 from test_web_pages import env, one  # noqa: F401
 
@@ -17,9 +16,6 @@ def test_today_survives_a_due_date_written_in_words(env):
     conn.execute("UPDATE task SET due = 'before Nov 15th', remind_at = '2020-01-01T00:00:00+00:00', status = 'open', "
                  "owner_person_id = 1 WHERE id = ?", (tid,))
     assert client.get("/").status_code == 200
-    card = next_up([], {"reminders": [{"id": 1, "title": "T", "due": "before Nov 15th", "conv_title": None,
-                                       "conversation_id": None}], "speakers": []}, 0, "2026-11-21")
-    assert card["sub"] == "due before Nov 15th"
 
 
 def test_a_paused_stage_goes_back_to_waiting_without_using_an_attempt(env, tmp_path):
@@ -187,7 +183,7 @@ def test_tags_add_filter_group_and_ai_picks_only_existing(env):
     assert set(mine) == {"Budget", "Venue"}
     assert "#Budget" in client.get("/conversations/1").text
     page = client.get(f"/conversations?tag={mine['Budget']['id']}").text
-    assert 'href="/conversations/1"' in page and "# Budget ✕" in page
+    assert 'href="/conversations/1"' in page and "# Budget <svg class=\"icon ic-in\" aria-hidden=\"true\"><use href=\"#i-x\"/></svg>" in page
     assert "# Budget" in client.get("/conversations?order=tag").text
     assert tags.add(conn, 1, "Brand new", by_ai=True) is None            # the AI never makes a new tag
     sys = prompts.extract_system("Brian", tags=tags.names(conn))

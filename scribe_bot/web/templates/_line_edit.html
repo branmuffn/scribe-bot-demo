@@ -7,7 +7,7 @@
             <label class="le-k" for="ls-{{ s.id }}" title="Changes only this line. To relabel everything a speaker said, tap their name above the transcript.">Who said this</label>
             <select id="ls-{{ s.id }}" name="speaker_id" data-le-who>{% for sp in speakers %}
               <option value="{{ sp.id }}" {{ 'selected' if sp.id == s.speaker_id }}>{{ sp.name }}</option>{% endfor %}
-              <option value="">Someone new…</option></select>
+              <option value="">Someone new</option></select>
             <input name="new_name" placeholder="Their name" aria-label="Someone else's name" class="le-new" hidden>
             <button class="btn btn-sm btn-primary le-new" hidden>Save</button>
           </form>

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
-{% block title %}Settings · Scribe Bot{% endblock %}
+{% block title %}{{ group_title ~ ' · ' if group != 'home' }}Settings · Scribe Bot{% endblock %}
 {# R5-17: a back link in the same top spot as every other page. Phone: a group goes back to the Settings list; the list
    and every computer view go back to Today (on a computer the groups are listed on the left). #}
-{% block back %}{% if group == 'home' %}<a class="back-link" href="/">‹ Today</a>{% else %}<a class="back-link settings-back" href="/settings">‹ Settings</a><a class="back-link settings-back-wide" href="/">‹ Today</a>{% endif %}{% endblock %}
+{% block back %}{% if group == 'home' %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% else %}<a class="back-link settings-back" href="/settings?list=1">{{ m.icon_go(1) }}Settings</a><a class="back-link settings-back-wide" href="/">{{ m.icon_go(1) }}Today</a>{% endif %}{% endblock %}
 {% block body %}
 {# Claude-settings style: on wide screens the groups stay listed on the left (icons), the open one on the right.
    On a phone: the list, then one group per page with "‹ Settings". #}

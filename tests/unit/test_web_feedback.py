@@ -86,7 +86,8 @@ def test_change_task_person_moves_between_lists_and_counts_as_wrong(env):
     assert one(conn, "SELECT owner_person_id FROM task WHERE id = 2") == 1
     assert one(conn, "SELECT rated FROM task WHERE id = 2") == "wrong"
     page = client.get("/conversations/1").text
-    mine = page[page.index("<h2>You owe</h2>"):page.index("<h2>They owe you</h2>")]
+    start = page.index("<h2>You owe</h2>")   # P2.5: an empty "They owe you" is left out, so cut at the section's end
+    mine = page[start:page.index("</section>", start)]
     assert "Send the budget" in mine
     client.post("/tasks/1/owner", data={"new_name": "Dana Demo"}, headers=HX)
     assert one(conn, "SELECT p.name FROM task t JOIN person p ON p.id = t.owner_person_id WHERE t.id = 1") == "Dana Demo"

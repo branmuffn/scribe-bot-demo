@@ -1,12 +1,20 @@
 {# Shared UI parts. One style per thing: badges, empty states, item rows. Every AI item links to its transcript line. #}
 
 {% macro icon(name) -%}<svg class="icon" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{%- endmacro %}
+{# P5-06 (2026-11-26): the drawn chevron that replaced typed "‹ " (back links, back=1) and " ›" (links that go on) #}
+{% macro icon_in(name) -%}<svg class="icon ic-in" aria-hidden="true"><use href="#i-{{ name }}"/></svg>{%- endmacro %}
+{% macro icon_go(back=0) -%}<svg class="icon ic-go{{ ' ic-back' if back }}" aria-hidden="true"><use href="#i-chev"/></svg>{%- endmacro %}
 
-{% macro area_toggle(area, short=False) -%}
+{% macro area_toggle(area, short=False, used=True) -%}
 {% set areas = [("all", "All"), ("work", "Work"), ("personal", "Home"), ("school", "School"), ("other", "Other")] %}
-{% if short %}{# phone top bar: one small pill that opens the 5 choices (Brian, 2026-11-21: + School, Other) #}
+{% if not used %}{# P2.7: greyed out where it changes nothing; same size and place, so nothing moves between pages #}
+{% set why = "Work / Home doesn't change this page" %}
+{% if short %}<span class="area-pill area-off" aria-disabled="true" title="{{ why }}">{{ dict(areas)[area] }} ▾</span>
+{% else %}<span class="seg seg-areas area-off" role="group" aria-label="Areas ({{ why|lower }})" aria-disabled="true" title="{{ why }}">
+  {% for a, label in areas %}<a class="{{ 'on' if area == a }}" aria-disabled="true">{{ label }}</a>{% endfor %}</span>{% endif %}{# an <a> with no href: the same look as the live switch, but not a link #}
+{% elif short %}{# phone top bar: one small pill that opens the 5 choices (Brian, 2026-11-21: + School, Other) #}
 <details class="row-menu area-menu"><summary class="area-pill" aria-label="Showing: {{ dict(areas)[area] }}. Change">{{ dict(areas)[area] }} ▾</summary>
-  <div class="menu-panel">{% for a, label in areas %}<a class="menu-item{{ ' on' if area == a }}" href="?area={{ a }}">{{ label }}{{ ' ✓' if area == a }}</a>{% endfor %}</div></details>
+  <div class="menu-panel">{% for a, label in areas %}<a class="menu-item{{ ' on' if area == a }}" href="?area={{ a }}">{{ label }}{% if area == a %} {{ icon_in("check") }}{% endif %}</a>{% endfor %}</div></details>
 {% else %}<span class="seg seg-areas" role="group" aria-label="Show an area">
   {% for a, label in areas %}<a href="?area={{ a }}" class="{{ 'on' if area == a }}" {{ 'aria-current=true' if area == a }}>{{ label }}</a>{% endfor %}
 </span>{% endif %}
@@ -18,20 +26,20 @@
 {% macro voice(src) -%}<button type="button" class="voice-btn" data-voice="{{ src }}" aria-label="Play their voice" title="Play a short sample of their voice"><span class="vb-ic" aria-hidden="true"></span><span class="vb-t">Voice</span></button>{%- endmacro %}
 
 {% macro avatar(name, cls="") -%}{% set n = (name or "?")|trim %}{% set ns = namespace(w=[]) %}{% for p in n.split() if p[:1].isalpha() %}{% set ns.w = ns.w + [p] %}{% endfor %}{% set parts = ns.w or [n] %}{# F6: "Lena Fischer (demo)" is LF, not L( #}
-{% set pal = ["#2563eb", "#db2777", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#dc2626", "#4d7c0f"] %}
-<span class="av {{ cls }}" style="--av:{{ pal[(n|sum_chars) % 8] }};background:var(--av)" aria-hidden="true">{{ (parts[0][:1] ~ (parts[-1][:1] if parts|length > 1 else ""))|upper }}</span>
+{% set pal = ["#2563eb", "#db2777", "#15803d", "#b45309", "#7c3aed", "#0e7490", "#dc2626", "#4d7c0f"] %}{# V5-5: white initials 4.5:1+ #}
+<span class="av lead {{ cls }}" style="--av:{{ pal[(n|sum_chars) % 8] }};background:var(--av)" aria-hidden="true">{{ (parts[0][:1] ~ (parts[-1][:1] if parts|length > 1 else ""))|upper }}</span>
 {%- endmacro %}
 
 {# Needs you "Remind me" menu (clock button): pick when the item comes back. Until then it waits under Snoozed on Today
    and in Review, so nothing vanishes. `later` = the snooze action; `now` = "Bring back now" while it's snoozed. #}
-{% macro snooze_menu(later, now=None) -%}
+{% macro snooze_menu(later, now=None, quick="stay") -%}
 <details class="row-menu"><summary class="icon-btn" aria-label="Remind me later" title="Remind me later">{{ icon("clock") }}</summary>
-  <div class="menu-panel">{{ snooze_forms(later, now) }}</div></details>
+  <div class="menu-panel">{{ snooze_forms(later, now, quick=quick) }}</div></details>
 {%- endmacro %}
-{% macro snooze_forms(later, now=None) -%}
-    {% if now %}<form method="post" action="{{ now }}"><button class="menu-item">{{ icon("sun") }} Bring back now</button></form>{% endif %}
+{% macro snooze_forms(later, now=None, quick=None) -%}
+    {% if now %}<form method="post" action="{{ now }}"{% if quick %} data-quick="stay"{% endif %}><button class="menu-item">{{ icon("sun") }} Bring back now</button></form>{% endif %}
     <div class="menu-label">Remind me</div>
-    {% for value, text in snooze_options() %}<form method="post" action="{{ later }}"><input type="hidden" name="until" value="{{ value }}">
+    {% for value, text in snooze_options() %}<form method="post" action="{{ later }}"{% if quick %} data-quick="{{ quick }}"{% endif %}><input type="hidden" name="until" value="{{ value }}">
       <button class="menu-item">{{ text }}</button></form>{% endfor %}
     {# Brian, 2026-11-21: one tap opens the date-and-time picker; picking saves (no extra Remind me button). #}
     <form method="post" action="{{ later }}" class="menu-item qp-row" data-quick-pick><input type="hidden" name="until" value="pick">
@@ -69,7 +77,7 @@
   <div class="fx-back" data-fx-close aria-hidden="true"></div>
   <div class="fx-body" role="group" aria-label="Status"><div class="fx-grab" aria-hidden="true"></div>
     <div class="fx-head"><b>Scribe Bot status</b></div>
-    <div hx-get="/status/sheet" hx-trigger="intersect" hx-swap="innerHTML"><p class="meta">Loading…</p></div></div></details>
+    <div hx-get="/status/sheet" hx-trigger="intersect" hx-swap="innerHTML"><p class="meta busy">Loading</p></div></div></details>
 {%- endmacro %}
 
 {# 🔔 Notifications, with a dot while there are new ones. #}
@@ -120,7 +128,7 @@
 {%- endmacro %}
 
 {% macro status_badge(s) -%}
-  {%- if s and s not in ('done', 'extracted') %}<span class="badge badge-warn">{{ {'transcribing': 'Transcribing.', 'transcribed': 'Transcribed', 'failed': 'Failed'}.get(s, s|capitalize) }}</span>{% endif -%}
+  {%- if s and s not in ('done', 'extracted') %}<span class="badge badge-warn{{ ' busy' if s == 'transcribing' }}">{{ {'transcribing': 'Transcribing', 'transcribed': 'Transcribed', 'failed': 'Failed'}.get(s, s|capitalize) }}</span>{% endif -%}
 {%- endmacro %}
 
 {% macro empty(ic, title, hint=None) %}
@@ -138,6 +146,8 @@
     <button class="btn btn-ghost btn-icon" title="Remove from history" aria-label="Remove “{{ r.q }}” from history">{{ icon("x") }}</button></form></div></div>
 {% endmacro %}
 {% macro none_found() %}<div class="empty compact">None found</div>{% endmacro %}
+{# P2.5: the sections that came out empty, named on one line instead of a box each ("Nothing found: Decisions"). #}
+{% macro none_line(parts) %}{% set empty = parts|rejectattr(1)|map(attribute=0)|list %}{% if empty %}<p class="meta none-line">Nothing found: {{ empty|join(" · ") }}</p>{% endif %}{% endmacro %}
 
 {% macro section(title, count=None, id=None, help=None) %}
 <div class="section-head"{% if id %} id="{{ id }}"{% endif %}>{% if title %}<h2>{{ title }}</h2>{% endif %}{% if count is not none %}<span class="count">{{ count }}</span>{% endif %}</div>
@@ -158,12 +168,12 @@ method="post" action="{{ action }}"{% if tgt %} hx-post="{{ action }}" hx-target
 
 {% macro line_link(item, conversation_id=None) -%}
   {%- if item.line is number -%}
-    <a class="lnk" href="{% if conversation_id %}/conversations/{{ conversation_id }}?tx=1{% endif %}#L{{ item.line }}">line {{ item.line + 1 }}</a>
+    <a class="lnk" href="{% if conversation_id %}/conversations/{{ conversation_id }}?tx=1{% endif %}#L{{ item.line }}">line {{ item.line + 1 }}<span class="sr-only"> of the transcript</span></a>
   {%- endif -%}
 {%- endmacro %}
 
-{% macro due(t) -%}
-  {%- if t.due and t.due|short_due %}<span class="due-v{{ ' bad' if t.status == 'open' and t.due < today }}" title="{{ t.due }}">{{ 'Overdue · ' if t.status == 'open' and t.due < today }}{{ t.due|short_due }}</span>{% endif -%}
+{% macro due(t, plain=False) -%}{# plain: the timeline's own label already says Overdue (C2a) #}
+  {%- if t.due and t.due|short_due %}<span class="due-v{{ ' bad' if t.status == 'open' and t.due < today and not plain }}" title="{{ t.due }}">{{ 'Overdue · ' if t.status == 'open' and t.due < today and not plain }}{{ t.due|short_due }}</span>{% endif -%}
 {%- endmacro %}
 
 {# Edit in place: ✎ next to the text, or double-tap the text itself; it becomes an edit box right there (app.js).
@@ -190,16 +200,25 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
 {% if t.short_title and t.title and t.short_title|trim != t.title|trim %}<div class="item-full">{{ t.title }}</div>{% endif %}
 {%- endmacro %}
 
-{% macro task_row(t, people, show_owner=False, show_conv=False, tgt=None, oob=None, keep=False, reminder=False) %}
+{% macro task_row(t, people, show_owner=False, show_conv=False, tgt=None, oob=None, keep=False, reminder=False, keep_done=False, lead=None, lead_bad=False, more=None) %}
+{# F138 (Brian, 2026-11-26: "marking as done is kind of slow"): Done, Not needed, Delete and Reopen show at once and are
+   sent in the background (data-quick, app.js); a list that hides done tasks folds the row away, a talk's own list
+   (keep_done) fills the circle and keeps the row. Undo puts it back. #}
+{% set qf = 'mark' if keep_done else 'fold' %}
 {# Redesign (Brian, 2026-11-21): one line. Tap the circle = Done; everything else (not needed, remind me, person, edit,
    remove) is under ⋯, or swipe: right = remind me later, left = remove. Tap the task for its sheet (whole title + actions). #}
 {# Swipe (Brian, 2026-11-22): right-to-left = Delete or Not needed; left-to-right = Done or Remind. First = long swipe. #}
 {% set swl = [{"t": "Delete", "i": "trash", "c": "red", "f": 'form[action$="/delete"]'}, {"t": "Not needed", "i": "x", "c": "ink", "f": 'form[action$="/not-needed"]'}] %}
 {% set swr = [{"t": "Done", "i": "check", "c": "green", "f": "form.tick-f"}, {"t": "Tomorrow", "i": "clock", "c": "amber", "f": 'form:has(input[value="tomorrow"])'}] %}
 <div class="item task-row{{ ' not-needed' if t.closed_as and t.status == 'done' }}" id="task-{{ t.id }}" data-pick-id="{{ t.id }}"{% if t.status != 'done' %} data-sw='{{ {"l": swl, "r": swr}|tojson }}'{% endif %}>
-  <span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick: {{ t.title }}"></span>
-  {% if t.status == 'done' %}<form {{ hx("/tasks/" ~ t.id ~ "/reopen", tgt, oob) }} class="tick-f"><button class="tick on" aria-label="Reopen: {{ t.title }}" title="Done. Tap to reopen"></button></form>
-  {% else %}<form {{ hx("/tasks/" ~ t.id ~ "/done", tgt, oob) }} class="tick-f"><button class="tick" aria-label="Done: {{ t.title }}" title="Done"></button></form>{% endif %}
+  <span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick: {{ t.title }}" tabindex="0"></span>
+  {# C2a "Your day" (Brian, 2026-12-08): a time label on the left (Overdue, Today, Thu); the circle stays in the row for
+     swipe-to-Done and the sheet, the timeline just doesn't show it #}
+  {% if lead %}<span class="tl-time{{ ' bad' if lead_bad }}">{{ lead }}</span>{% endif %}
+  {# F137 (Brian, 2026-11-26): the done circle is its own control (a ring that fills green with a ✓), never the select
+     box: picking uses the square .pk-cb above, like every other list. #}
+  {% if t.status == 'done' %}<form {{ hx("/tasks/" ~ t.id ~ "/reopen", tgt, oob) }} class="tick-f" data-quick="{{ qf }}"><button class="tick on" aria-label="Reopen: {{ t.title }}" title="Done. Tap to reopen"></button></form>
+  {% else %}<form {{ hx("/tasks/" ~ t.id ~ "/done", tgt, oob) }} class="tick-f" data-quick="{{ qf }}"><button class="tick" aria-label="Mark done: {{ t.title }}" title="Mark done"></button></form>{% endif %}
   {# Brian, 2026-11-21: no ⋯ (it took a column); tap or long-press the task opens its sheet #}
   <div class="item-main" data-open-sheet="ts-{{ t.id }}">
     <div class="item-title{{ ' done-text' if t.status == 'done' and not t.closed_as }}">{{ t.short_title or t.title }}</div>
@@ -207,17 +226,17 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
     <div class="item-sub">
       {% if t.closed_as and t.status == 'done' %}<span class="badge badge-outline" title="Closed without being done">Not needed{{ ': ' ~ t.closed_note if t.closed_note }}</span>{% endif %}
       {% if show_owner and t.owner_person_id != 1 %}<b>{{ t.owner_name|who }}</b>{% endif %}
-      {{ due(t) }}
-      {% if t.confidence is not none and t.confidence < 0.6 %}<form class="inline-form" {{ hx("/tasks/" ~ t.id ~ "/sure", tgt, oob) }}>
+      {{ due(t, plain=lead is not none) }}{% if more %}<a class="tl-more" href="{{ more[1] }}">{{ more[0] }}</a>{% endif %}
+      {% if t.confidence is not none and t.confidence < 0.6 %}<form class="inline-form" {{ hx("/tasks/" ~ t.id ~ "/sure", tgt, oob) }} data-quick="stay">
         <button class="badge badge-warn" title="The AI wasn't sure about this task. Tap if it looks right; ⋯ to fix or remove it.">Unsure {{ icon("check") }}</button></form>{% endif %}
       {% if t.remind_at and t.status == 'open' %}<span class="badge badge-outline" title="Reminder">{{ icon("clock") }}{{ 'now' if t.remind_at <= now_iso else t.remind_at|when_back }}</span>{% endif %}
-      {% if show_conv and t.conv_title %}<a href="/conversations/{{ t.conversation_id }}{% if t.line is number %}?tx=1#L{{ t.line }}{% endif %}">{{ t.conv_title }}</a>
-      {% elif t.conversation_id %}{{ line_link(t) }}{% endif %}
+      {% if show_conv and t.conv_title %}<a class="row-talk" href="/conversations/{{ t.conversation_id }}{% if t.line is number %}?tx=1#L{{ t.line }}{% endif %}">{{ t.conv_title }}</a>
+      {% elif t.conversation_id and lead is none %}{{ line_link(t) }}{% endif %}{# the timeline row stays short (C2a) #}
     </div>
   </div>
   <div class="item-actions">
-    {% if keep and t.status != 'done' %}<form {{ hx("/tasks/" ~ t.id ~ "/keep", tgt, oob) }}><button class="btn btn-sm" aria-label="Still need it: {{ t.title }}">Keep</button></form>{% endif %}
-    {% if reminder and t.status != 'done' %}<form method="post" action="/tasks/{{ t.id }}/remind/clear"><button class="btn btn-sm btn-ghost" title="Drop the reminder; the task stays open">Stop reminding</button></form>{% endif %}
+    {% if keep and t.status != 'done' %}<form {{ hx("/tasks/" ~ t.id ~ "/keep", tgt, oob) }} data-quick="fold"><button class="btn btn-sm" aria-label="Keep: {{ t.title }}">Keep</button></form>{% endif %}
+    {% if reminder and t.status != 'done' %}<form method="post" action="/tasks/{{ t.id }}/remind/clear" data-quick="fold"><button class="btn btn-sm btn-ghost" title="Drop the reminder; the task stays open">Stop reminding</button></form>{% endif %}
     {# Brian, 2026-11-21: tap a task (or ⋯) = a sheet with the whole title and every action; swipe down or tap outside closes #}
     <details class="fx-sheet task-sheet" id="ts-{{ t.id }}"><summary class="sr-only">Actions: {{ t.title }}</summary>
     <div class="fx-back" data-fx-close aria-hidden="true"></div>
@@ -225,27 +244,27 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
       {# Q1-A (Brian, 2026-11-21; like Google Tasks / Apple Reminders): the whole title, then one row per detail (tap a row
          to change just that), then Done · Edit · ⋯ (Not needed, Remove). #}
       {# Brian, 2026-11-21: no Edit button. Tap the title to change it; tapping away saves (Esc cancels). #}
-      <div class="sh-head"><b class="ts-title"{% if people %} {{ editable("/tasks/" ~ t.id ~ "/edit", "title", t.title, "task", tgt, single=True, extra={"owner": t.owner_person_id, "due": t.due or ""}) }} data-edit-tap{% endif %}>{{ t.title }}</b><button type="button" class="icon-btn" data-fx-close aria-label="Close">{{ icon("x") }}</button></div>
+      <div class="sh-head"><b class="ts-title"{% if people %} {{ editable("/tasks/" ~ t.id ~ "/edit", "title", t.title, "task", tgt, single=True, extra={"owner": t.owner_person_id, "due": t.due or ""}) }} data-edit-tap tabindex="0" role="button" aria-label="Edit: {{ t.title }}"{% endif %}>{{ t.title }}</b><button type="button" class="icon-btn" data-fx-close aria-label="Close">{{ icon("x") }}</button></div>
       <div class="ts-rows">
         {# Brian, 2026-11-21: "too many clicks". Tapping Due opens the calendar at once and the date saves when you pick it;
-           tapping Who opens the list of people at once and saves on pick (＋ Someone new… asks for the name right there). #}
-        {% if people %}<form {{ hx("/tasks/" ~ t.id ~ "/edit", tgt, oob) }} class="ts-row ts-pick" data-quick-pick data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("calendar") }}</span><span class="grow">Due</span><span class="ts-v">{{ t.due|short_due|replace('due ', '') if t.due else 'None' }} ›</span>
+           tapping Who opens the list of people at once and saves on pick (＋ Someone new asks for the name right there). #}
+        {% if people %}<form {{ hx("/tasks/" ~ t.id ~ "/edit", tgt, oob) }} class="ts-row ts-pick" data-quick-pick data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("calendar") }}</span><span class="grow">Due</span><span class="ts-v">{{ t.due|short_due|replace('due ', '') if t.due else 'None' }} {{ icon_go() }}</span>
           <input type="hidden" name="title" value="{{ t.title }}"><input type="hidden" name="owner" value="{{ t.owner_person_id }}">
           <input type="date" name="due" value="{{ t.due if t.due and t.due[:4]|int > 2000 and t.due[4:5] == '-' else '' }}" aria-label="Due date" class="qp-native" data-autosave></form>
-        <form {{ hx("/tasks/" ~ t.id ~ "/owner", tgt, oob) }} class="ts-row ts-pick" data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("users") }}</span><span class="grow">Who</span><span class="ts-v">{{ 'You' if t.owner_person_id == 1 else (t.owner_name|who or 'Someone') }} ›</span>
+        <form {{ hx("/tasks/" ~ t.id ~ "/owner", tgt, oob) }} class="ts-row ts-pick" data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("users") }}</span><span class="grow">Who</span><span class="ts-v">{{ 'You' if t.owner_person_id == 1 else (t.owner_name|who or 'Someone') }} {{ icon_go() }}</span>
           <select name="person_id" data-people data-selected="{{ t.owner_person_id or '' }}" aria-label="Who" class="qp-native qp-select" data-autosave><option value="">Who?</option></select>
           <input name="new_name" placeholder="New person's name" aria-label="New person's name" class="qp-new" hidden data-enter-submits></form>{% endif %}
-        {% if t.status == 'open' %}<details class="ts-row"><summary><span class="ts-ic" aria-hidden="true">{{ icon("clock") }}</span><span class="grow">Remind me</span><span class="ts-v">{{ ('now' if t.remind_at <= now_iso else t.remind_at|when_back) if t.remind_at else 'Off' }} ›</span></summary>
-          <div class="ts-in">{{ snooze_forms("/tasks/" ~ t.id ~ "/remind", "/tasks/" ~ t.id ~ "/remind/now" if t.remind_at and t.remind_at > now_iso else None) }}
-            {% if t.remind_at %}<form method="post" action="/tasks/{{ t.id }}/remind/clear"><button class="menu-item">Stop reminding</button></form>{% endif %}</div></details>{% endif %}
+        {% if t.status == 'open' %}<details class="ts-row"><summary><span class="ts-ic" aria-hidden="true">{{ icon("clock") }}</span><span class="grow">Remind me</span><span class="ts-v">{{ ('now' if t.remind_at <= now_iso else t.remind_at|when_back) if t.remind_at else 'Off' }} {{ icon_go() }}</span></summary>
+          <div class="ts-in">{{ snooze_forms("/tasks/" ~ t.id ~ "/remind", "/tasks/" ~ t.id ~ "/remind/now" if t.remind_at and t.remind_at > now_iso else None, quick="stay") }}
+            {% if t.remind_at %}<form method="post" action="/tasks/{{ t.id }}/remind/clear" data-quick="stay"><button class="menu-item">Stop reminding</button></form>{% endif %}</div></details>{% endif %}
         {% if t.conversation_id %}<a class="ts-row ts-link" href="/conversations/{{ t.conversation_id }}{% if t.line is number %}?tx=1#L{{ t.line }}{% endif %}"><span class="ts-ic" aria-hidden="true">{{ icon("chat") }}</span><span class="grow cut">{{ t.conv_title or 'Open the talk' }}</span><span class="chev-r" aria-hidden="true">›</span></a>{% endif %}
       </div>
       <div class="ts-btns">
-        {% if t.status == 'done' %}<form {{ hx("/tasks/" ~ t.id ~ "/reopen", tgt, oob) }} class="grow"><button class="btn btn-block">↺ Reopen</button></form>
-        {% else %}<form {{ hx("/tasks/" ~ t.id ~ "/done", tgt, oob) }} class="grow"><button class="btn btn-primary btn-block">✓ Done</button></form>{% endif %}
+        {% if t.status == 'done' %}<form {{ hx("/tasks/" ~ t.id ~ "/reopen", tgt, oob) }} class="grow" data-quick="{{ qf }}"><button class="btn btn-block">{{ icon("undo") }} Reopen</button></form>
+        {% else %}<form {{ hx("/tasks/" ~ t.id ~ "/done", tgt, oob) }} class="grow" data-quick="{{ qf }}"><button class="btn btn-primary btn-block">{{ icon("check") }} Done</button></form>{% endif %}
         {# Brian picked A (2026-11-21): no ⋯; Not needed and Remove are one tap each #}
-        {% if t.status == 'open' %}<form {{ hx("/tasks/" ~ t.id ~ "/not-needed", tgt, oob) }} class="grow"><button class="btn btn-block" aria-label="Not needed: {{ t.title }}">Not needed</button></form>{% endif %}
-        <form {{ hx("/tasks/" ~ t.id ~ "/delete", tgt, oob) }} class="ts-del"><button class="btn ts-del-btn" aria-label="Remove: {{ t.title }}" title="Remove"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button></form>
+        {% if t.status == 'open' %}<form {{ hx("/tasks/" ~ t.id ~ "/not-needed", tgt, oob) }} class="grow" data-quick="{{ 'stay' if keep_done else 'fold' }}"><button class="btn btn-block" aria-label="Not needed: {{ t.title }}">Not needed</button></form>{% endif %}
+        <form {{ hx("/tasks/" ~ t.id ~ "/delete", tgt, oob) }} class="ts-del" data-quick="fold"><button class="btn ts-del-btn" aria-label="Remove: {{ t.title }}" title="Remove"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button></form>
       </div>
     </div></details>
   </div>
@@ -259,10 +278,10 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
   <div class="item-main">{% if t.conversation_id %}<a class="item-title plain" href="/conversations/{{ t.conversation_id }}{% if t.line is number %}?tx=1#L{{ t.line }}{% endif %}">{{ t.short_title or t.title }}</a>{% else %}<div class="item-title">{{ t.short_title or t.title }}</div>{% endif %}{{ task_full(t) }}
     <div class="item-sub">{% if t.owner_person_id and t.owner_person_id != 1 %}<b>{{ t.owner_name }}</b>{% endif %}{% if t.conv_title %}<span>{{ t.conv_title }}</span>{% endif %}</div></div>
   <div class="item-actions">
-    <form {{ hx("/tasks/" ~ t.id ~ "/file", tgt) }} class="keep-f">
+    <form {{ hx("/tasks/" ~ t.id ~ "/file", tgt) }} class="keep-f" data-quick="fold">
       <select name="area" class="tag-pick" aria-label="Area for this task">{% for a, l in [("work", "Work"), ("personal", "Home"), ("school", "School"), ("other", "Other")] %}<option value="{{ a }}" {{ 'selected' if (t.area or 'work') == a }}>{{ l }}</option>{% endfor %}</select>
       <button class="ib ib-ok" aria-label="Keep: {{ t.title }}" title="Keep">{{ icon("check") }}</button></form>
-    <form {{ hx("/tasks/" ~ t.id ~ "/delete", tgt) }}><button class="ib ib-no" aria-label="Remove: {{ t.title }}" title="Wrong, remove">{{ icon("x") }}</button></form>
+    <form {{ hx("/tasks/" ~ t.id ~ "/delete", tgt) }} data-quick="fold"><button class="ib ib-no" aria-label="Remove: {{ t.title }}" title="Wrong, remove">{{ icon("x") }}</button></form>
   </div>
 </div>
 {% endmacro %}
@@ -284,12 +303,12 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
     <details class="fx-sheet task-sheet" id="fs-{{ f.id }}"><summary class="sr-only">Note: {{ f.value }}</summary>
     <div class="fx-back" data-fx-close aria-hidden="true"></div>
     <div class="fx-body" role="dialog" aria-label="Note"><div class="fx-grab" aria-hidden="true"></div>
-      <div class="sh-head"><b class="ts-title" {{ editable("/facts/" ~ f.id ~ "/edit", "value", f.value, "note", tgt, single=True) }} data-edit-tap>{{ f.value }}</b><button type="button" class="icon-btn" data-fx-close aria-label="Close">{{ icon("x") }}</button></div>
+      <div class="sh-head"><b class="ts-title" {{ editable("/facts/" ~ f.id ~ "/edit", "value", f.value, "note", tgt, single=True) }} data-edit-tap tabindex="0" role="button" aria-label="Edit: {{ f.value }}">{{ f.value }}</b><button type="button" class="icon-btn" data-fx-close aria-label="Close">{{ icon("x") }}</button></div>
       <div class="ts-rows">
-        {% if people %}<form {{ hx("/facts/" ~ f.id ~ "/person", tgt, oob) }} class="ts-row ts-pick" data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("users") }}</span><span class="grow">About</span><span class="ts-v">{{ f.person_name or 'Someone' }} ›</span>
+        {% if people %}<form {{ hx("/facts/" ~ f.id ~ "/person", tgt, oob) }} class="ts-row ts-pick" data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("users") }}</span><span class="grow">About</span><span class="ts-v">{{ f.person_name or 'Someone' }} {{ icon_go() }}</span>
           <select name="person_id" id="fp-{{ f.id }}" data-people data-selected="{{ f.person_id or '' }}" aria-label="Who is this note about?" class="qp-native qp-select" data-autosave><option value="">Who?</option></select>
           <input name="new_name" placeholder="New person's name" aria-label="New person's name" class="qp-new" hidden data-enter-submits></form>{% endif %}
-        <form {{ hx("/facts/" ~ f.id ~ "/kind", tgt, oob) }} class="ts-row ts-pick" data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("tag") }}</span><span class="grow">Kind</span><span class="ts-v">{{ (f.type or 'other')|capitalize }} ›</span>
+        <form {{ hx("/facts/" ~ f.id ~ "/kind", tgt, oob) }} class="ts-row ts-pick" data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("tag") }}</span><span class="grow">Kind</span><span class="ts-v">{{ (f.type or 'other')|capitalize }} {{ icon_go() }}</span>
           <select name="kind" aria-label="Kind of note" class="qp-native qp-select" data-autosave>{% for k in ["birthday", "family", "event", "preference", "work", "other"] %}<option value="{{ k }}" {{ 'selected' if (f.type or 'other') == k }}>{{ k|capitalize }}</option>{% endfor %}</select></form>
         {% if show_source and f.conversation_id %}<a class="ts-row ts-link" href="/conversations/{{ f.conversation_id }}{% if f.line is number %}?tx=1#L{{ f.line }}{% endif %}"><span class="ts-ic" aria-hidden="true">{{ icon("chat") }}</span><span class="grow">From</span><span class="ts-v cut">{{ f.conv_title or 'the talk' }}</span><span class="chev-r" aria-hidden="true">›</span></a>{% endif %}
       </div>
@@ -335,19 +354,19 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
    Transcript-only talks are 'transcribed' (it only worked for 'done', so Brian never saw it). #}
 {% set del = {"t": "Delete", "i": "trash", "c": "red", "f": "form.sw-trash"} %}
 {% set summ = {"t": "Summarize", "i": "sparkle", "c": "blue", "f": "form.sw-sum"} %}
-<div class="item tap-row conv-row" data-id="{{ c.id }}" data-ai="{{ 1 if ai else 0 }}" data-sw='{{ {"l": [del], "r": [del] if ai or c.id in (ai_busy or ()) or c.status not in ('done', 'transcribed', 'extracted') else [summ]}|tojson }}'>
+<div class="item tap-row conv-row" data-id="{{ c.id }}" data-ai="{{ 1 if ai else 0 }}" data-sw='{{ {"l": [del], "r": [] if ai or c.id in (ai_busy or ()) or c.status not in ('done', 'transcribed', 'extracted') else [summ]}|tojson }}'>
   <form method="post" action="/conversations/{{ c.id }}/delete" class="sw-trash" hidden></form>{# the title link stretches over the whole card, so a tap anywhere opens it #}
   {% if not ai %}<form method="get" action="/talks-bulk/ai" class="sw-sum" data-sw-keep hidden><input type="hidden" name="ids" value="{{ c.id }}"></form>{% endif %}
   {# B1: a checkbox on computers; B3: tap the round icon to pick (phones and computers) #}
-  <span class="row-cb" data-row-cb role="checkbox" aria-checked="false" aria-label="Select"></span>
-  <span class="cr-ic {{ 'cr-ai' if ai else 'cr-tx' }}" data-pick-ic title="{{ 'AI notes' if ai else 'Transcript only' }}: tap to select">{{ icon("sparkle" if ai else "lines") }}</span>
+  <span class="row-cb" data-row-cb role="checkbox" aria-checked="false" aria-label="Pick: {{ c.title }}" tabindex="0"></span>
+  <span class="cr-ic lead {{ 'cr-ai' if ai else 'cr-tx' }}" data-pick-ic title="{{ 'AI notes' if ai else 'Transcript only' }}: tap to select">{{ icon("sparkle" if ai else "lines") }}</span>
   <div class="item-main">
     <a class="item-link" href="/conversations/{{ c.id }}" title="{{ c.title }}">{{ c.short_title or c.title }}</a>
     <div class="item-sub">
-      {% if c.id in (ai_busy or ()) %}<span class="badge badge-warn">Summarizing.</span>{% endif %}
+      {% if c.id in (ai_busy or ()) %}<span class="badge badge-warn busy">Summarizing</span>{% endif %}
       {% if c.opened_at is none and c.status in ('done', 'transcribed') %}<span class="badge badge-new">New</span>{% endif %}
       <span>{{ (c.started_at or c.created_at)|local_date }}</span>
-      {% if c.duration_s %}<span>{{ (c.duration_s / 60)|round|int }} min</span>{% endif %}
+      {% if c.duration_s %}<span>{{ c.duration_s|mins }}</span>{% endif %}
       {% if c.people %}<span class="cr-people">{{ c.people }}</span>{% elif c.type in ('learning', 'personal') %}<span>{{ 'Learning' if c.type == 'learning' else 'Personal' }}</span>{% endif %}
       {% if sort and c.area_guess %}<span>AI guess: <b>{{ c.area_guess|area_label }}</b></span>{% endif %}
     </div>
@@ -373,8 +392,8 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
 
 {# One number as a tile, the M14 health layout Brian likes: name with its level beside it, a big value, a short line under
    it, the details on hover. With href the whole tile is a link. #}
-{% macro stat_tile(name, value, level=None, tip=None, sub=None, href=None, level_text=None, id=None) -%}
-{% if href %}<a class="tile{{ ' lv-' ~ level if level }}" href="{{ href }}"{% else %}<div class="tile{{ ' lv-' ~ level if level }}" tabindex="0"{% endif %}{% if tip %} title="{{ tip }}"{% endif %}{% if id %} id="{{ id }}"{% endif %}>
+{% macro stat_tile(name, value, level=None, tip=None, sub=None, href=None, level_text=None, id=None, external=False) -%}
+{% if href %}<a class="tile{{ ' lv-' ~ level if level }}{{ ' tile-ext' if external }}" href="{{ href }}"{% if external %} target="_blank" rel="noopener noreferrer"{% endif %}{% else %}<div class="tile{{ ' lv-' ~ level if level }}" tabindex="0"{% endif %}{% if tip %} title="{{ tip }}"{% endif %}{% if id %} id="{{ id }}"{% endif %}>
   <div class="tile-head"><span class="tile-name">{{ name }}</span>{% if level %}{{ light(level, level_text) }}{% endif %}</div>
   <div class="tile-value">{{ value }}</div>
   {% if sub %}<div class="tile-sub">{{ sub }}</div>{% endif %}
@@ -407,27 +426,27 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
 {% endmacro %}
 
 {# One recording being processed (Today's live card and Status, DECISION S): step, bar with %, time left, ready time,
-   and each step on tap. data-job lets app.js keep "Each step" open across the card's 15 s refresh. #}
+   and each step on tap. data-job lets app.js keep "Each step" open across the card's 5 s refresh. #}
 {% macro progress_item(j, here=False, ctl=True) %}{# here = on that talk's own page: the title is plain text (a link there swapped in
    just this card as a bare page, Brian 2026-11-21). ctl=False on pages with their own Pause/Resume bar (Processing,
    Status): the card keeps only its own Cancel, so the same Pause isn't offered twice (F124). #}
 <div class="item progress-item{{ ' tap-row' if j.conversation_id and not here }}"><div class="item-main">
   {% if j.conversation_id and not here %}<a class="item-link" href="/conversations/{{ j.conversation_id }}">{{ j.title|recorder_title }}</a>{% else %}<div class="item-title">{{ j.title|recorder_title }}</div>{% endif %}
   {% if j.preview %}<p class="inbox-preview prog-preview">“{{ j.preview }}”</p>{% endif %}
-  <div class="item-sub">{% if j.paused and not j.pausing %}<span><b>Paused</b>{% if j.resume_label %} · resumes {{ j.resume_label }}{% endif %}</span>{% elif j.pausing %}<span><b>Pausing…</b> stops within about 30 s</span>{% else %}<span><b>Step {{ j.step }} of {{ j.steps }}</b> · {{ j.current.label if j.current else 'Finishing' }}</span>{% endif %}<span>{{ j.minutes|round|int }} min</span></div>
+  <div class="item-sub">{% if j.paused and not j.pausing %}<span><b>Paused</b>{% if j.resume_label %} · resumes {{ j.resume_label }}{% endif %}</span>{% elif j.pausing %}<span><b class="busy">Pausing</b> stops within about 30 s</span>{% else %}<span><b>Step {{ j.step }} of {{ j.steps }}</b> · {{ j.current.label if j.current else 'Finishing' }}</span>{% endif %}<span>{{ j.minutes|round|int }} min</span></div>
   <div class="progress-bar"><div class="meter" role="progressbar" aria-label="Processing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.percent }}"><span style="width:{{ j.percent }}%"></span></div><b>{{ j.percent }}%</b></div>
   {% if not j.paused %}<div class="item-sub">{% if j.started %}<span>started {{ j.started }}</span>{% elif j.starts %}<span>starts ~{{ j.starts }}</span>{% else %}<span>waiting its turn</span>{% endif %}
     {% if j.current %}<span>about {{ j.remaining_s|duration }} left</span>{% endif %}<span><b>ready ~{{ j.eta }}</b></span></div>{% endif %}
   {% if not j.done and (ctl or (j.paused and j.can_cancel)) %}<div class="prog-ctl">
-    {% if not ctl %}{% elif not j.paused %}<form method="post" action="/processing/pause"><button class="chip" title="Stops at the next safe point; nothing is lost">❚❚ Pause</button></form>
-    {% else %}<form method="post" action="/processing/resume"><input type="hidden" name="when" value="now"><button class="chip chip-on">▶ Resume now</button></form>
+    {% if not ctl %}{% elif not j.paused %}<form method="post" action="/processing/pause"><button class="chip" title="Stops at the next safe point; nothing is lost">{{ icon("pause") }} Pause</button></form>
+    {% else %}<form method="post" action="/processing/resume"><input type="hidden" name="when" value="now"><button class="chip chip-on">{{ icon("play") }} Resume now</button></form>
       {# F58 (screen pass): fixed times say AM like every other time (F48); this one said "1 am" #}
-      {% if not j.resume_label %}<form method="post" action="/processing/resume"><input type="hidden" name="when" value="tonight"><button class="chip">☾ Resume at 1 AM</button></form>{% endif %}{% endif %}
-    {% if j.paused and j.can_cancel %}<form method="post" action="/processing/{{ j.job_id }}/cancel"><button class="chip chip-bad" title="Back to the Inbox; half-done files are deleted">✕ Cancel</button></form>{% endif %}
+      {% if not j.resume_label %}<form method="post" action="/processing/resume"><input type="hidden" name="when" value="tonight"><button class="chip">{{ icon("moon") }} Resume at 1 AM</button></form>{% endif %}{% endif %}
+    {% if j.paused and j.can_cancel %}<form method="post" action="/processing/{{ j.job_id }}/cancel"><button class="chip chip-bad" title="Back to the Inbox; half-done files are deleted">{{ icon("x") }} Cancel</button></form>{% endif %}
   </div>{% endif %}
   <details class="steps" data-job="{{ j.job_id }}"><summary>Each step</summary>
     <ol>{% for s in j.stages %}
-      <li class="step-{{ s.status }}"><span>{{ {'done': '✓', 'running': '●', 'failed': '✕'}.get(s.status, '○') }} {{ s.label }}</span>
+      <li class="step-{{ s.status }}"><span><i class="st-mark" aria-hidden="true">{% if s.status == 'done' %}{{ icon_in("check") }}{% elif s.status == 'failed' %}{{ icon_in("x") }}{% endif %}</i>{{ s.label }}</span>
         <span>{% if s.took %}{{ s.took }}{% elif s.status == 'running' %}est. {{ s.estimate_s|duration }}{% elif s.status == 'failed' %}failed{% else %}est. {{ s.estimate_s|duration }}{% endif %}{% if s.ends and s.status != 'failed' %} · {{ 'done ' if s.took }}{{ s.ends }}{% endif %}</span></li>{% endfor %}
     </ol></details>
 </div></div>
@@ -476,7 +495,7 @@ hx-get="{{ action }}" hx-trigger="change, keyup changed delay:350ms from:find in
   {%- if live %} hx-get="{{ action }}" hx-include="closest form" hx-trigger="keyup changed delay:350ms, search" hx-target="#content" hx-select="#content" hx-swap="outerHTML" hx-push-url="true"{% endif %}></label>
 {%- endmacro %}
 {% macro filter_sheet(n, clear_url, showing="") -%}
-<details class="fx-sheet"><summary class="btn{{ ' fx-on' if n }}">{{ icon("filter") }} Filter{% if n %} · {{ n }}{% endif %}</summary>
+<details class="fx-sheet"><summary class="btn{{ ' fx-on' if n }}" title="Filter">{{ icon("filter") }} <span class="fx-word">Filter</span>{% if n %} · {{ n }}{% endif %}</summary>
   <div class="fx-back" data-fx-close aria-hidden="true"></div>
   <div class="fx-body" role="group" aria-label="Filters">
     <div class="fx-grab" aria-hidden="true"></div>
@@ -494,7 +513,7 @@ hx-get="{{ action }}" hx-trigger="change, keyup changed delay:350ms from:find in
 <details class="fx-sheet adv-sheet"><summary class="icon-btn adv-btn" aria-label="Advanced search" title="Advanced search">{{ icon("tune") }}</summary>
   <div class="fx-back" data-fx-close aria-hidden="true"></div>
   <div class="fx-body adv-body" role="group" aria-label="Advanced search">
-    <div hx-get="/search/advanced{{ '?' ~ request.query_params if request.url.path == '/search' and request.query_params else '' }}" hx-trigger="intersect once" hx-swap="outerHTML"><p class="meta">Loading…</p></div></div></details>
+    <div hx-get="/search/advanced{{ '?' ~ request.query_params if request.url.path == '/search' and request.query_params else '' }}" hx-trigger="intersect once" hx-swap="outerHTML"><p class="meta busy">Loading</p></div></div></details>
 {%- endmacro %}
 
 {# ⚙ Quick settings (Brian picked A3, 2026-11-23): density, reading pane (computers) and theme; All settings at the bottom #}

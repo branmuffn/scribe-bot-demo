@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Processing history · Scribe Bot{% endblock %}
-{% block back %}<a class="back-link" href="/status">‹ Status</a>{% endblock %}
+{% block back %}<a class="back-link" href="/status">{{ m.icon_go(1) }}Status</a>{% endblock %}
 {% block body %}
 <div class="page-head"><h1>Processing history</h1></div>
 <p class="meta page-lede">Newest first.</p>
@@ -11,27 +11,30 @@
   <div class="ctl-bar">
     {% if heat and not ctl.paused %}<span class="ctl-dot hot" aria-hidden="true"></span><span class="grow"><b>Paused</b> <span class="meta">the Mac is hot</span></span>
     {% elif ctl.paused %}<span class="ctl-dot paused" aria-hidden="true"></span><span class="grow"><b>Paused</b>{% if ctl.resume_label %} <span class="meta">until {{ ctl.resume_label }}</span>{% endif %}</span>
-      <form method="post" action="/processing/resume"><input type="hidden" name="when" value="now"><button class="pill pill-pri" aria-label="Resume now">▶ Resume</button></form>
-      <form method="post" action="/processing/resume"><input type="hidden" name="when" value="tonight"><button class="pill" aria-label="Resume at 1 AM">☾ 1 AM</button></form>
+      <form method="post" action="/processing/resume"><input type="hidden" name="when" value="now"><button class="pill pill-pri" aria-label="Resume now">{{ m.icon("play") }} Resume</button></form>
+      <form method="post" action="/processing/resume"><input type="hidden" name="when" value="tonight"><button class="pill" aria-label="Resume at 1 AM">{{ m.icon("moon") }} 1 AM</button></form>
     {% else %}{% set busy = rows|selectattr('p')|list %}<span class="ctl-dot{% if busy %} on{% endif %}" aria-hidden="true"></span><span class="grow">{% if busy %}<b>Processing now</b>{% else %}Idle{% endif %}</span>
-      <form method="post" action="/processing/pause"><button class="pill" aria-label="Pause processing">❚❚ Pause</button></form>{% endif %}
+      <form method="post" action="/processing/pause"><button class="pill" aria-label="Pause processing">{{ m.icon("pause") }} Pause</button></form>{% endif %}
   </div>
   {# Brian, 2026-11-21: how hard processing works. One tap picks; the lit one is on. R10-A: a one-row switch. #}
   <div class="card pad speed-card">
-    <div class="speed-head"><b>Speed</b>{% if pace_label %}<span class="meta">Now: {{ pace_label }}</span>{% endif %}</div>
+    {# P5-22 (2026-11-26): the long explanation sits behind a small ⓘ you tap to read (PREFERENCES §3) #}
+    <div class="speed-head"><b>Speed</b><details class="tip"><summary class="tip-btn" aria-label="What the speeds mean" title="What the speeds mean">{{ m.icon("help") }}</summary>
+      <p class="tip-body meta">Scribe Bot's own speed: full = 4 cores, half = 2. Auto goes to half speed while other apps are busy and pauses if they use most of the Mac. Every setting: half speed at 90 °C, pause at 95 °C.</p></details>
+      {% if pace_label %}<span class="meta">Now: {{ pace_label }}</span>{% endif %}</div>
     <form method="post" action="/processing/speed" class="seg-switch">
       {% for k, label, sub in [("auto", "Auto", "Half speed while other apps are busy"), ("full", "Full", "All 4 cores"),
                                ("gentle", "Gentle", "Half the cores, cooler"), ("night", "Night", "Night only: waits for 1 AM")] %}
       <button name="mode" value="{{ k }}" class="seg-opt{% if speed == k %} on{% endif %}" aria-pressed="{{ 'true' if speed == k else 'false' }}" title="{{ sub }}">{{ label }}</button>
       {% endfor %}
     </form>
-    <p class="meta speed-note">Scribe Bot's own speed: full = 4 cores, half = 2. Auto goes to half speed while other apps are busy and pauses if they use most of the Mac. Every setting: half speed at 90 °C, pause at 95 °C.</p>
   </div>
-  {% set live = rows|selectattr("p")|map(attribute="p")|sort(attribute="queue_pos")|list %}{% if live %}<div class="card" style="margin-top:8px">{{ m.progress_list(live, ctl=False) }}</div>{% endif %}
+  {% set live = rows|selectattr("p")|map(attribute="p")|sort(attribute="queue_pos")|list %}{% if live %}<div class="card">{{ m.progress_list(live, ctl=False) }}</div>{% endif %}
 </section>
 <div class="card" id="history-list">
   {% set gs = namespace(g="") %}
-  {% for r in rows %}
+  {# P5-22: the recording being worked on shows once, in the live card above, not again here #}
+  {% for r in rows if not r.p %}
   {{ m.list_head(r.sent|date_group, gs) }}
   <details class="fx-sheet in-row hist-row" id="job-{{ r.id }}">
     <summary class="item tap-row"><div class="item-main">
@@ -52,7 +55,7 @@
       {% if r.p %}<div class="card">{{ m.progress_item(r.p, ctl=False) }}</div>{% endif %}
       {% if r.status == 'failed' %}<p class="meta">A step failed 3 times. Try again picks up at that step; the finished steps are kept.</p>{% endif %}
       <div class="chips-row">{% if r.status == 'failed' %}<form method="post" action="/processing/{{ r.id }}/retry"><button class="chip chip-on">↻ Try again</button></form>{% endif %}
-        {% if r.cid %}<a class="chip chip-on" href="/conversations/{{ r.cid }}">Open the talk ›</a>{% endif %}</div>
+        {% if r.cid %}<a class="chip chip-on" href="/conversations/{{ r.cid }}">Open the talk {{ m.icon_go() }}</a>{% endif %}</div>
     </div>
   </details>
   {% else %}{{ m.empty("clock", "Nothing processed yet", "Recordings you send from the Inbox show up here.") }}{% endfor %}

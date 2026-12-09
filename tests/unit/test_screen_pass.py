@@ -49,7 +49,7 @@ def test_f56_inbox_sheet_chips_use_drawn_icons(demo):
     html = demo.get("/inbox").text
     assert "＋ Transcript" not in html and "⏱" not in html
     assert '<use href="#i-plus"/></svg> Transcript</button>' in html
-    assert '<use href="#i-calendar"/></svg> Process at…</button>' in html
+    assert '<use href="#i-calendar"/></svg> Process at</button>' in html
 
 
 def test_f57_actions_are_named_like_their_buttons(demo):
@@ -91,7 +91,7 @@ def test_f60_select_bars_dim_their_actions_at_zero():
 def test_f61_person_menu_puts_delete_last(demo):
     html = demo.get("/people/2").text
     menu = html[html.index('data-panel="pa-merge"'):]
-    assert menu.index("Export as PDF") < menu.index("Delete…")
+    assert menu.index("Export as PDF") < menu.index("Delete<")
 
 
 def test_f62_durations_say_min(demo):
@@ -117,8 +117,7 @@ def test_f64_demo_talk_shows_no_zero_cost_and_estimates_round_like_the_inbox(dem
 
 
 def test_f65_links_that_go_on_use_the_chevron(demo):
-    assert "Talks ›</a>" in demo.get("/speaking").text
-    assert "in this conversation →" not in _tpl("search.html") and "in this talk ›</a>" in _tpl("search.html")
+    assert "in this conversation →" not in _tpl("search.html") and "in this talk {{ m.icon_go() }}</a>" in _tpl("search.html")
 
 
 def test_f66_today_due_tasks_get_the_people_list(demo):
@@ -159,8 +158,9 @@ def test_pages_say_talk_not_conversation(demo):
         said = " ".join(re.findall(r'(?:aria-label|title|placeholder|alt)="([^"]*)"', page))   # what screen readers and tooltips say
         text = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", page, flags=re.S) + " " + said
         assert not re.search(r"\b[Cc]onversations?\b", text), (path, re.findall(r".{40}\b[Cc]onversations?\b.{20}", text)[:3])
-    tour = _static("app.js")   # the demo tour's cards
-    assert "Each talk opens with this strip" in tour and "one card per talk" in tour and "per conversation" not in tour
+    js = _static("app.js"); tour = " ".join(re.findall(r'(?:title|text): "([^"]*)"', js[js.index("var TOUR = ["):js.index("];", js.index("var TOUR = ["))]))   # the tour's words
+    # N6 (2026-11-26): the new 6-step tour still says talk, never conversation
+    assert "The top of a talk shows" in tour and "any word in any talk" in tour and "conversation" not in tour.lower()
 
 
 def test_costs_and_ledger_use_plain_words(demo):
@@ -182,7 +182,7 @@ def test_help_points_to_more_and_uses_the_button_names(demo):
     assert "⋯ at the top" not in html and "More (⋯)" not in html
     assert "More › Processing history (☰ on a phone, the side bar on a computer)" in html
     assert "AI notes, Transcript only" not in html and "Summarize, Transcribe or Delete" in html
-    assert "Transcript only is free" not in _static("app.js") and "Transcribe is free and stays on the M14" in _static("app.js")
+    assert "Transcript only is free" not in _static("app.js") and "Transcribe = free, done on the M14" in _static("app.js")
 
 
 def test_ai_settings_list_note_fits_a_model_with_no_key(demo):
@@ -251,7 +251,7 @@ def test_trash_and_not_sorted_have_their_own_heading(demo):
     recording; Not sorted did the same. Each now has its own heading with the count under it."""
     trash = demo.get("/conversations?trash=1").text
     assert "<h1>Trash</h1>" in trash and "<h1>Talks</h1>" not in trash and 'class="fab"' not in trash
-    assert re.search(r'<div class="meta">\d+ items? · each is removed for good', trash)
+    assert re.search(r'<div class="meta">\d+ items? · each is deleted for good', trash)   # P2.2: shorter wording
     unsorted = demo.get("/conversations?unsorted=1").text
     assert "<h1>Not sorted</h1>" in unsorted and "<h1>Talks</h1>" not in unsorted
     talks = demo.get("/conversations").text
@@ -364,12 +364,13 @@ def test_a_line_link_moves_the_one_k_mark():
     changing (back/forward) marks its line too."""
     js = _static("app.js")
     assert 'document.querySelectorAll(".line.cursor").forEach(function (l) { if (l !== ln) l.classList.remove("cursor"); });' in js
-    assert js.count('if (l !== ln) l.classList.remove("cursor")') == 2          # markLine and the lines-arrived handler
+    assert js.count('if (l !== ln) l.classList.remove("cursor")') == 1          # P4: one markLine, shared
+    assert "window.sbMarkLine = markLine;" in js and "window.sbMarkLine(ln)" in js   # the lines-arrived handler uses it
     assert 'window.addEventListener("hashchange", function () {' in js
     assert 'markLine(document.getElementById(lnk.getAttribute("href").slice(1)))' in js   # same link twice: no hashchange
     assert "if (line) { openTranscript(); markLine(line); }" in js
     # nothing else adds the mark without clearing the old one
-    assert js.count('classList.add("cursor")') == 3                            # markLine, the lines-arrived handler, j/k
+    assert js.count('classList.add("cursor")') == 2                            # markLine and j/k
     assert 'ls.forEach(function (l) { l.classList.remove("cursor"); });' in js
 
 
@@ -394,7 +395,7 @@ def test_copy_says_it_copied_and_keeps_the_buttons_icon():
     menu = macros[macros.index("{% macro menu("):]
     assert menu.index("<details") < menu.index("{{ caller() }}")   # the Copy summary button lives in a <details> menu
     assert 'data-copy="#recap"' in _tpl("conversation.html").split('{% call m.menu("this talk") %}')[1].split("{% endcall %}")[0]
-    assert "writeText(text.trim()).then(done, function () {" in js
+    assert "window.sbCopy(text).then(" in js and js.count("writeText(") == 1   # P4: one copy helper
     assert "window.ScribeToast = note;" in _static("ui.js")
 
 
@@ -511,12 +512,13 @@ def test_the_load_tile_compares_like_with_like():
 def test_one_pause_per_page(demo):
     """F124 (500 dark pass): Processing showed ❚❚ Pause in its top bar, on the running recording's card and again in
     that recording's history row; Status did the same. All of them pause everything. Pages with their own bar now
-    show it once; Today, which has no bar, keeps the card's Pause."""
+    show it once. Today (C2a, kept 2026-12-08) shows Processing as one line that opens the Processing page, where Pause is."""
     for path in ("/processing", "/status"):
         page = demo.get(path).text
         assert 'class="progress-bar"' in page, path                    # a recording is running in the demo
         assert page.count('action="/processing/pause"') + page.count('action="/settings/pause"') == 1, path
-    assert demo.get("/").text.count('action="/processing/pause"') >= 1
+    today = demo.get("/").text
+    assert 'action="/processing/pause"' not in today and 'class="card prog-one"><a class="row1" href="/processing"' in today
 
 
 def test_pausing_from_status_cancels_a_timed_resume(demo):
@@ -661,7 +663,6 @@ def test_compare_on_a_demo_talk_offers_the_other_model(demo):  # noqa: F811
 
 def _crawl(demo):  # noqa: F811
     """Every kind of page the app links to, once each: yields (path, html)."""
-    from urllib.parse import urlsplit
 
     from tests.unit.test_click_everything import SKIP, START, Page, kind
     seen, todo = set(), list(START)
@@ -715,12 +716,14 @@ def test_work_and_home_are_the_same_pill_on_every_page(demo):  # noqa: F811
 
 def test_every_back_link_is_the_same_text_link(demo):  # noqa: F811
     """D-SP-4 (Brian, 2026-11-26: 4A): most pages said "‹ Today" in grey text, but a talk had an arrow icon and a bold
-    "Talks". Every back link on every page is the same text link: "‹ <where it goes>"."""
+    "Talks". Every back link on every page is the same text link: "‹ <where it goes>" (the ‹ drawn since P5-06)."""
     bad, n = [], 0
     for u, html in _crawl(demo):
         for cls, inner in re.findall(r'<a class="([^"]*\b(?:back-link|cv-back)\b[^"]*)"[^>]*>(.*?)</a>', html, re.S):
             n += 1
-            if "back-link" not in cls.split() or not inner.startswith("‹ ") or "<" in inner:
+            # P5-06 (2026-11-26): the "‹" is a drawn chevron now; then plain text, nothing else
+            rest = re.sub(r'^<svg class="icon ic-go ic-back" aria-hidden="true"><use href="#i-chev"/></svg>', "", inner)
+            if "back-link" not in cls.split() or rest == inner or "<" in rest or "‹" in rest:
                 bad.append((u, cls, inner[:60]))
     assert n > 15 and not bad, bad
 
@@ -793,7 +796,8 @@ def test_f141_swipe_buttons_fill_the_gap_and_settle_on_a_spring():
     js, css = _swipe_block(), _static("app.css")
     assert 'L.style.setProperty("--p"' in js and 'L.style.setProperty("--n", a.length)' in js
     assert ".sw-b { flex: 0 0 calc(var(--p, 0) * 1px / var(--n, 1))" in css
-    assert "opacity: clamp(0, calc((var(--p, 0) / var(--n, 1) - 18) / 34), 1)" in css
+    # T01 (2026-11-28): icon and word show only once they fit (was a fade by width that showed cut words)
+    assert ".sw-layer.sw-ico .sw-in, .sw-layer.sw-full .sw-b:first-child .sw-in { opacity: 1; transform: none }" in css
     assert ".sw-layer.sw-full .sw-b:first-child .sw-in, .sw-layer.sw-pick .sw-go .sw-in { opacity: 1; transform: scale(1.12) }" in css
     assert "requestAnimationFrame(step)" in js and "prefers-reduced-motion: reduce" in js
     assert "if (h._leaving) { st = null; return; }" in js
@@ -812,11 +816,15 @@ def test_f141_every_swipe_colour_has_a_light_and_two_dark_shades(demo):
             for side in json.loads(_h.unescape(raw)).values():
                 used |= {a.get("c", "ink") for a in side}
     assert used >= {"red", "green", "ink"}, used
+    # T01 (2026-11-28): each colour is defined once as --sw-<name> for light, system dark and picked Dark
+    light = re.search(r":root \{ (--sw-red[^}]*)\}", css).group(1)
+    sysdark = re.search(r':root:not\(\[data-theme="light"\]\) \{ (--sw-red[^}]*)\}', css).group(1)
+    picked = re.search(r':root\[data-theme="dark"\] \{ (--sw-red[^}]*)\}', css).group(1)
     for c in used:
-        assert re.search(rf"\.sw-c-{c} \{{ --sw-c: #[0-9a-f]{{6}} \}}", css), c
-        assert f':root:not([data-theme="light"]) .sw-c-{c} {{ --sw-c:' in css, c
-        assert f':root[data-theme="dark"] .sw-c-{c} {{ --sw-c:' in css, c
-    assert ".sw-layer { position: absolute; z-index: 0; display: flex; overflow: hidden; background: var(--sw-c) }" in css
+        assert f".sw-c-{c}" in css and f"--sw-c: var(--sw-{c})" in css.replace(".sw-c-teal, .sw-c-dark { --sw-c: var(--sw-teal) }", ".sw-c-teal { --sw-c: var(--sw-teal) }"), c
+        for block in (light, sysdark, picked):
+            assert re.search(rf"--sw-{c}: #[0-9a-f]{{6}}", block), (c, block)
+    assert ".sw-layer { position: absolute; z-index: 0; display: flex; overflow: hidden; background: var(--sw-near, var(--sw-c)) }" in css
 
 
 def test_f139_holding_a_transcript_line_copies_it_on_a_phone(demo):
@@ -849,3 +857,36 @@ def test_f140_the_peeking_side_bar_floats_over_the_top_bar():
     side = [int(z) for z in re.findall(r"  \.sidebar \{[^}]*z-index:\s*(\d+)", css)]
     assert side and min(side) > top, (side, top)
     assert max(_z(css, ".dtop:has(details[open])")) > min(_z(css, "html.side-rail .sidebar.peek"))   # its menus still win
+
+
+def _lstar(h: str) -> float:
+    """CIE lightness (0-100) of a #rrggbb colour, which tracks how different two greys look."""
+    c = [int(h.lstrip("#")[k:k + 2], 16) / 255 for k in (0, 2, 4)]
+    c = [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in c]
+    y = .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+    return 116 * (y ** (1 / 3) if y > .008856 else 7.787 * y + 16 / 116) - 16
+
+
+def test_f142_a_hover_fill_can_be_seen_on_the_page_and_on_cards_in_both_themes():
+    """F142 (live, Light at 1440): the bell, the status ring, transcript lines and other hovers on the page
+    background used --surface-2, which in light is 1.7 lightness points from the page, so hovering showed
+    nothing. Every hover that fills a background uses --hover, which stands clearly off the page, the cards and
+    a resting grey (--surface-2) in light and in dark."""
+    rules = _css_rules(_static("app.css"))
+    hovers = [(sel, body) for _, sel, body in rules if ":hover" in sel and re.search(r"background:\s*var\(--", body)]
+    assert len(hovers) >= 20, len(hovers)
+    faint = [sel for sel, body in hovers if re.search(r"background:\s*var\(--(surface-2|surface|bg)\)", body)]
+    assert not faint, faint
+    for theme, tok in _theme_tokens().items():
+        h = _lstar(tok["hover"])
+        for under in ("bg", "surface", "surface-2"):
+            assert abs(h - _lstar(tok[under])) >= 4, (theme, under, round(h, 1), round(_lstar(tok[under]), 1))
+
+
+def test_f143_processing_history_card_keeps_its_gap_from_the_job_above():
+    """F143 (live, 500 Dark): on Processing history the "This week" card sat 2 px under the running job's card,
+    while every other card on the page is 12 px apart."""
+    css = _static("app.css")
+    assert re.search(r"#history-list\s*\{[^}]*margin-top:\s*12px", css)
+    tpl = (WEB / "templates" / "processing.html").read_text()
+    assert 'style="margin-top' not in tpl

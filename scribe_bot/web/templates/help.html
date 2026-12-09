@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Help · Scribe Bot{% endblock %}
-{% block back %}<a class="back-link" href="/">‹ Today</a>{% endblock %}
+{% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
 {# Compact pass (Brian, 2026-11-21): short sections that fold open, plus what each button does. #}
 <div class="page-head"><div><h1>Help</h1><div class="meta">What each screen is for, and what the buttons do.</div></div>
@@ -15,7 +15,7 @@
       <dt>▶ Summarize</dt><dd>Transcribe it on the M14, then the AI writes the summary, tasks and decisions. Shows the time and cost first.</dd>
       <dt>Transcribe</dt><dd>Transcript only: made on the M14, free. Tap Summarize on the talk later if you want AI notes.</dd>
       {# F57 (screen pass): help names the actions the way the buttons do (Summarize, Transcribe), and the times say AM like the app #}
-      <dt>{{ m.icon("calendar") }} Process at…</dt><dd>Pick a time (or <b>Tonight, 1 AM</b>) and Summarize or Transcribe: it waits, then starts by itself. The row shows {{ m.icon("calendar") }} and the time; <i>Cancel that</i> in its sheet undoes it.</dd>
+      <dt>{{ m.icon("calendar") }} Process at</dt><dd>Pick a time (or <b>Tonight, 1 AM</b>) and Summarize or Transcribe: it waits, then starts by itself. The row shows {{ m.icon("calendar") }} and the time; <i>Cancel that</i> in its sheet undoes it.</dd>
       <dt>Remind me</dt><dd>A reminder only: it hides the recording from Needs you until the time you pick. Nothing is processed; you still decide.</dd>
       <dt>Delete</dt><dd>Moves it to Trash (bottom of Talks). Restore it there within 30 days; after that it and its audio are deleted for good.</dd>
       <dt>Read / + Transcript</dt><dd>Read a phone transcript that synced with it, or paste one in.</dd>
@@ -43,10 +43,10 @@
     </dl>
     <h3>Tasks and People</h3>
     <dl>
-      <dt>The circle</dt><dd>Done.</dd>
+      <dt>The done circle</dt><dd>Tap it to mark a task done: it turns green with a ✓. Tap again to reopen.</dd>
       <dt>Tap a task</dt><dd>Its whole title, then one row each for Due, Who, Remind me and the talk (tap a row to change just that), then Done, ✎ Edit and ⋯ (Not needed, Remove).</dd>
-      <dt>Tasks › Select</dt><dd>Or long-press a task. Tick several, then Done, Not needed or Delete (Undo for 10 minutes).</dd>
-      <dt>People › Select</dt><dd>The initials circles become round checkboxes; then Merge (same person, keep one name) or Remove (Undo for 10 minutes).</dd>
+      <dt>Tasks › Select</dt><dd>Or long-press a task. The done circles become square select boxes (blue when ticked). Tick several, then Done, Not needed or Delete (Undo for 10 minutes).</dd>
+      <dt>People › Select</dt><dd>The initials circles become square select boxes (blue when ticked); then Merge (same person, keep one name) or Remove (Undo for 10 minutes).</dd>
       <dt>Voices not named yet</dt><dd>The row at the top of People: speakers who were given tasks or notes before they had a name. Pick who it is; the talk, Tasks and People all update.</dd>
     </dl>
   </div>
@@ -56,7 +56,7 @@
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>Screens</h2></summary>
   <div class="card help-screens">
     {% for ic, title, href, text in [
-      ("sun", "Today", "/", "Only what needs you: Next up, the Inbox line, Needs you, due tasks, recent talks. The clock on an item reminds you later; until then it waits under Snoozed. History keeps what you handled, with Restore."),
+      ("sun", "Today", "/", "Only what needs you. The chips on top count what's waiting (to process, due, waiting, unsure); tap one to open that list. Your day shows what's late, then today's recordings and tasks in time order around a Now line. Below, one-line folds open in place: Needs you, Late promises to you, Recent talks, Your week. The clock on a Needs you item reminds you later; until then it waits under Snoozed. History keeps what you handled, with Restore."),
       ("inbox", "Inbox", "/inbox", "Recordings waiting for your OK; nothing is transcribed until you give it. Quick titles come from the first 2 minutes or a synced transcript (no AI). Older recordings (on the phone before Scribe Bot was set up) work the same: Summarize, Transcribe or Delete, one at a time or several with Select."),
       ("chat", "Talks", "/conversations", "Lists show a short name; the talk page has the full one. "~"Every talk with its summary, tasks, decisions, notes and transcript. Trash (the bin next to Select on Talks) keeps removed talks and deleted Inbox recordings 30 days, then deletes them with their audio."),
       ("users", "People", "/people", "Everyone you've talked to, A to Z. Names mentioned but not added, and voices not named yet, each wait in one row at the top."),

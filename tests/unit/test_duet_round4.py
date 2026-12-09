@@ -75,7 +75,7 @@ def test_r4_11_13_line_fixes_compact_with_who_said_this(env):
     """Who said this is in the ⋯ panel too; picking a name saves it; the panel is one row per fix."""
     client, _, _ = env
     html = client.get("/conversations/1?tx=1").text
-    assert "data-le-who" in html and "Someone new…" in html and "le-panel" in html
+    assert "data-le-who" in html and "Someone new" in html and "le-panel" in html
     assert 'select[data-le-who]' in APP and "requestSubmit" in APP
 
 
@@ -97,7 +97,10 @@ def test_r4_15_16_tags_save_without_a_page_load(env):
     assert 'class="row tag-form" novalidate' in html and "data-tag-input" in html and 'autocomplete="off"' in html
     # the form is read before the box is cleared (it once sent an empty name)
     assert UI.index("var body = new URLSearchParams(new FormData(f)).toString();") < UI.index('inp.value = ""; shut();')
-    assert ".tag-sugg" in CSS and ".tag-pending" in CSS
+    assert ".tag-sugg" in CSS
+    # V5-3 (SB-23, Brian picked A, 2026-12-08): a just-added tag is no longer faded while it saves (faded text was
+    # under 4.5:1); it still carries tag-pending until the save comes back
+    assert "tag-pending" in UI and ".tag-chip.tag-pending { opacity" not in CSS
 
 
 def test_r4_17_drop_downs_look_like_the_right_click_menu():

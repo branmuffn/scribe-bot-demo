@@ -29,9 +29,7 @@ from scribe_bot.core.secrets import KeychainStore
 WEB = Path(__file__).parent
 WORKER_STALE_SECONDS = 180  # the worker beats every ~30 s
 AREAS = ("all", "work", "personal", "school", "other")   # Brian, 2026-11-20: + School, Other
-from scribe_bot.web.export import AREAS as AREA_LABELS  # noqa: E402  (one list of area names for pages and exports)
 templates = Jinja2Templates(directory=WEB / "templates")
-templates.env.globals["area_labels"] = AREA_LABELS
 from scribe_bot.ai.prompts import MEETING_TYPES  # noqa: E402  (review cards and the confirm step list them)
 templates.env.globals["meeting_types"] = MEETING_TYPES
 
@@ -50,7 +48,6 @@ templates.env.globals["public_demo"] = public_demo()
 # Every static file counts (2026-11-25: only the CSS/JS did, so a new logo alone would have kept the old cached one).
 templates.env.globals["asset_v"] = hashlib.sha256(b"".join(
     f.name.encode() + f.read_bytes() for f in sorted((WEB / "static").iterdir()) if f.is_file())).hexdigest()[:10]
-templates.env.filters["local_time"] = progress.local_time
 templates.env.filters["duration"] = progress.duration_label
 
 
@@ -452,6 +449,30 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
         except sqlite3.Error:   # a read-only copy (the public demo): nothing to tidy
             pass
 
+    def _quick_reply(made: list[int], to: str) -> JSONResponse:
+        """F138 (Brian, 2026-11-26: "marking as done is kind of slow"): a quick action (Done, Delete, Dismiss...) sent by
+        the page in the background gets this small answer instead of a redirect to a whole new page: the page already
+        shows the change, so it only needs the Undo bar's label and id (and a short note, e.g. the demo's)."""
+        from urllib.parse import parse_qs, urlsplit
+
+        from scribe_bot.web.routes import NOTES
+        u, out = None, {"ok": True, "to": to, "undo": None, "note": None}
+        if made:
+            try:
+                conn = db.connect(cfg.db_path, any_thread=True)
+                try:
+                    q = ",".join("?" * len(made))
+                    u = conn.execute(f"SELECT id, label FROM undo_action WHERE id IN ({q}) AND undone_at IS NULL "
+                                     "ORDER BY id DESC LIMIT 1", made).fetchone()
+                finally:
+                    conn.close()
+            except sqlite3.Error:
+                u = None
+        if u:
+            out["undo"] = {"id": u["id"], "label": u["label"]}
+        out["note"] = NOTES.get((parse_qs(urlsplit(to).query).get("note") or [""])[0])
+        return JSONResponse(out)
+
     @app.middleware("http")
     async def guard_and_area(request: Request, call_next):
         if request.method not in ("GET", "HEAD", "OPTIONS") and not own_post(request):
@@ -461,6 +482,8 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
         response = await call_next(request)
         if made:   # F75: a tap that changed nothing leaves no Undo of its own (see undo.drop_noops)
             await run_in_threadpool(_drop_noop_undos, made)
+        if request.headers.get("x-quick") == "1" and response.status_code in (302, 303):   # F138
+            response = await run_in_threadpool(_quick_reply, made, response.headers.get("location", ""))
         # Speed log (Brian, 2026-11-22: "still not loading quickly"): the phone reads this to split M14 time from network
         response.headers["Server-Timing"] = f"app;dur={(time.perf_counter() - t0) * 1000:.0f}"
         if request.url.path.startswith("/static/") and "v=" in request.url.query and response.status_code == 200:
@@ -574,8 +597,10 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
     from starlette.exceptions import HTTPException as StarletteHTTPException
 
     def wants_page(request: Request) -> bool:
-        return (request.method == "GET" and not request.headers.get("hx-request")
-                and "text/html" in request.headers.get("accept", ""))
+        # P5-02 (2026-11-26): a plain browser form (POST, not HTMX, not a background quick action) whose item is gone
+        # showed raw code text ({"detail": ...}) as the whole page. It gets the same friendly page as a GET now.
+        return (request.method in ("GET", "POST") and not request.headers.get("hx-request")
+                and not request.headers.get("x-quick") and "text/html" in request.headers.get("accept", ""))
 
     def error_page(request: Request, code: int, detail) -> HTMLResponse:
         title = {404: "Not here", 410: "Gone"}.get(code, "That didn't work")
@@ -614,6 +639,9 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
             # a page that can't open without a value it wasn't given (/people/2/merge with no ?into=): it doesn't exist as
             # asked. Dropping the value and trying again would send the page back to itself, round and round.
             return error_page(request, 404, None)
+        if wants_page(request) and request.method == "POST":
+            return error_page(request, 400, "That form was missing something or had a value it can't use. "
+                                            "Go back, check it and try again.")
         if wants_page(request) and where == {"query"}:
             # F71: a filter value that isn't what the page takes (?n=abc, ?person=x from an old or mangled link) showed raw
             # code text ({"detail": ...}). The page opens without those values instead; nothing else in the address changes.

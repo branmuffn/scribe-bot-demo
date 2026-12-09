@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}{{ it.title|recorder_title }} · Scribe Bot{% endblock %}
-{% block back %}<a class="back-link" href="/inbox">‹ Inbox</a>{% endblock %}
+{% block back %}<a class="back-link" href="/inbox">{{ m.icon_go(1) }}Inbox</a>{% endblock %}
 {% block body %}
 {# The whole Recorder transcript, unedited (Brian, 2026-11-20): read it before choosing what to process. #}
 <div class="page-head"><div>
   <h1>{% if it.quick_title %}“{{ it.quick_title }}”{% else %}{{ it.title|recorder_title }}{% endif %}</h1>
-  <div class="meta">{{ it.title|recorder_title }} · {{ ((it.duration_s or 0) / 60)|round(1) }} min · {{ words }} words · from Google Recorder, not processed yet</div></div></div>
+  <div class="meta">{{ it.title|recorder_title }} · {{ it.duration_s|mins }} · {{ words }} words · from Google Recorder, not processed yet</div></div></div>
 
 <div class="row tx-tools">
   <button type="button" class="btn btn-sm" data-copy="#tx-all">Copy all</button>
@@ -18,7 +18,7 @@
 {% endfor %}</textarea>
 </div>
 
-{% set colors = ["#2563eb", "#db2777", "#16a34a", "#d97706", "#7c3aed", "#0891b2"] %}{% set ns = namespace(names=[]) %}
+{% set colors = ["#2563eb", "#db2777", "#15803d", "#b45309", "#7c3aed", "#0e7490"] %}{% set ns = namespace(names=[]) %}
 <div class="card tx-read" id="tx-read">
   {% for t in turns %}{% if t.speaker and t.speaker not in ns.names %}{% set ns.names = ns.names + [t.speaker] %}{% endif %}
   <p>{% if t.speaker %}<span class="tx-who"><span class="tx-dot" style="background:{{ colors[ns.names.index(t.speaker) % 6] }}"></span>{{ t.speaker }}</span>{% endif %}{{ t.text }}</p>

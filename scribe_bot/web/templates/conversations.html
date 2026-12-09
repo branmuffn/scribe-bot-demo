@@ -1,33 +1,33 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}{% if trash %}Trash{% else %}Talks{% endif %} · Scribe Bot{% endblock %}
-{% block back %}{% if trash or unsorted %}<a class="back-link" href="/conversations">‹ Talks</a>{% endif %}{% endblock %}
+{% block back %}{% if trash or unsorted %}<a class="back-link" href="/conversations">{{ m.icon_go(1) }}Talks</a>{% endif %}{% endblock %}
 {% block body %}
 {% if trash %}
 {# F97 (500 pass): Trash opened as "‹ Talks", then a "Talks" heading, then a small TRASH label, and the ＋ for a new recording #}
 {% set n = rows|length + skipped|length %}
-<div class="page-head"><div><h1>Trash</h1><div class="meta">{{ n }} item{{ '' if n == 1 else 's' }} · each is removed for good, audio included, {{ trash_days }} days after it lands here</div></div>
+<div class="page-head"><div><h1>Trash</h1><div class="meta">{{ n }} item{{ '' if n == 1 else 's' }} · each is deleted for good (audio too) {{ trash_days }} days after it lands here</div></div>
   {# D-SP-1 sweep: a Select button, the same as Tasks, Inbox and People #}
   {% if items|length > 1 %}<button type="button" class="btn btn-ghost" data-pk-start="trash-list">Select</button>{% endif %}</div>
 {# N4 / A3.3 (Brian, 2026-11-25): pick several, the same way as Inbox and People #}
 <div class="pk2" data-pk-bar="trash-list" hidden role="region" aria-label="Selected items in Trash">
-  <div class="pk-top"><button type="button" class="icon-btn" data-pk-done aria-label="Stop selecting">✕</button>
+  <div class="pk-top"><button type="button" class="icon-btn" data-pk-done aria-label="Stop selecting">{{ m.icon("x") }}</button>
     <span class="pick-n" aria-live="polite">0 selected</span><button type="button" class="linkish pk-all-in" data-pk-all aria-checked="false"><span class="row-cb" aria-hidden="true"></span><span class="pk-all-t">Select all</span></button></div>
   <div class="pk-bot">
-    <button type="button" data-pk-post="/trash-bulk/restore"><i aria-hidden="true">↺</i><span class="pk-l">Restore</span></button>
+    <button type="button" data-pk-post="/trash-bulk/restore"><i class="pk-ic" aria-hidden="true">{{ m.icon("undo") }}</i><span class="pk-l">Restore</span></button>
     <button type="button" data-pk-post="/trash-bulk/forever" data-pk-confirm="Delete the selected talks forever? (Recordings skipped in the Inbox leave by themselves after {{ trash_days }} days.)" class="pk-danger"><i class="pk-ic" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></i><span class="pk-l">Delete forever</span></button>
   </div></div>
 <div class="card" id="trash-list" data-picker>
   {% for c in items %}{% if c.from_inbox %}
-  <div class="item tr-row" data-pick-id="r{{ c.id }}"><span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick"></span><div class="item-main"><div class="item-title">{{ c.title|recorder_title }}</div>
-    <div class="item-sub"><span>From Inbox</span><span>{{ c.received_at|local_date }}</span>{% if c.duration_s %}<span>{{ (c.duration_s / 60)|round|int }} min</span>{% endif %}
-      <span title="Removed for good on this day">kept until {{ c.gone_on|local_date }}</span></div></div>
-    <div class="item-actions tr-act"><form method="post" action="/recordings/{{ c.id }}/unskip"><button class="btn btn-sm">Restore</button></form></div></div>
+  <div class="item tr-row" data-pick-id="r{{ c.id }}"><span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick: {{ c.title|recorder_title }}" tabindex="0"></span><div class="item-main"><div class="item-title">{{ c.title|recorder_title }}</div>
+    <div class="item-sub"><span class="tr-date">{{ c.received_at|local_date }}</span><span class="tr-from">from Inbox{% if c.duration_s %} · {{ c.duration_s|mins }}{% endif %}</span>
+      <span class="tr-until" title="Deleted for good on this day">kept until {{ c.gone_on|local_date }}</span></div></div>
+    <div class="item-actions tr-act"><form method="post" action="/recordings/{{ c.id }}/unskip" data-quick="fold"><button class="btn btn-sm tr-restore">{{ m.icon("undo") }}<span>Restore</span></button></form></div></div>
   {% else %}
-  <div class="item tr-row" data-pick-id="c{{ c.id }}"><span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick"></span><div class="item-main"><div class="item-title">{{ c.title }}</div>
-    <div class="item-sub"><span>{{ (c.started_at or c.created_at)|local_date }}</span><span>trashed {{ c.deleted_at|local_date }}</span>
-      <span title="Removed for good on this day">kept until {{ c.gone_on|local_date }}</span></div></div>
-    <div class="item-actions tr-act"><form method="post" action="/conversations/{{ c.id }}/restore"><button class="btn btn-sm">Restore</button></form></div></div>
+  <div class="item tr-row" data-pick-id="c{{ c.id }}"><span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick: {{ c.title }}" tabindex="0"></span><div class="item-main"><div class="item-title">{{ c.title }}</div>
+    <div class="item-sub"><span class="tr-date">{{ (c.started_at or c.created_at)|local_date }}</span><span class="tr-from">trashed {{ c.deleted_at|local_date }}</span>
+      <span class="tr-until" title="Deleted for good on this day">kept until {{ c.gone_on|local_date }}</span></div></div>
+    <div class="item-actions tr-act"><form method="post" action="/conversations/{{ c.id }}/restore" data-quick="fold"><button class="btn btn-sm tr-restore">{{ m.icon("undo") }}<span>Restore</span></button></form></div></div>
   {% endif %}{% else %}{{ m.empty("trash", "Trash is empty") }}{% endfor %}
 </div>
 {% elif unsorted %}
@@ -59,7 +59,7 @@
     <label class="fx-f"><span>To</span><input type="date" name="end" value="{{ f.end }}"></label>
   {{ m.filter_sheet_end() }}
   <select name="order" aria-label="Sort" class="fx-sort" onchange="this.form.submit()">
-    {% for k, (label, _) in orders.items() %}<option value="{{ k }}" {{ 'selected' if f.order == k }}>↕ {{ label }}</option>{% endfor %}</select>
+    {% for k, (label, _) in orders.items() %}<option value="{{ k }}" {{ 'selected' if f.order == k }}>{{ label }}</option>{% endfor %}</select>
   {% set qs = request.query_params|string %}
   {# Brian, 2026-11-20: one "Export" button; two rows (Notes / Notes + transcripts), each with .md and .pdf #}
   <span class="tb-sp" aria-hidden="true"></span>
@@ -78,11 +78,11 @@
       <div class="fx-foot"><button type="button" class="btn btn-ghost" data-fx-close>Close</button></div></div></details>
   <a class="tb-ib tb-trash" href="/conversations?trash=1" aria-label="Trash{% if n_trash %}, {{ n_trash }} items{% endif %}" title="Trash: deleted talks and recordings, restore within 30 days">{{ m.icon("trash") }}</a>{# Brian, 2026-11-22: no count on the bin #}
   {% macro drop(name) %}{% set q = request.query_params.multi_items()|rejectattr(0, "equalto", name)|list %}/conversations{% if q %}?{{ q|urlencode }}{% endif %}{% endmacro %}
-  {% if f.person %}<a class="fx-chip" href="{{ drop('person') }}">{{ pname }} ✕</a>{% endif %}
-  {% if f.type %}<a class="fx-chip" href="{{ drop('type') }}">{{ types|selectattr(0, "equalto", f.type)|map(attribute=1)|first }} ✕</a>{% endif %}
-  {% if f.tag %}<a class="fx-chip" href="{{ drop('tag') }}"># {{ all_tags|selectattr("id", "equalto", f.tag|int)|map(attribute="name")|first }} ✕</a>{% endif %}
-  {% if f.start %}<a class="fx-chip" href="{{ drop('start') }}">From {{ f.start }} ✕</a>{% endif %}
-  {% if f.end %}<a class="fx-chip" href="{{ drop('end') }}">To {{ f.end }} ✕</a>{% endif %}
+  {% if f.person %}<a class="fx-chip" href="{{ drop('person') }}">{{ pname }} {{ m.icon_in("x") }}</a>{% endif %}
+  {% if f.type %}<a class="fx-chip" href="{{ drop('type') }}">{{ types|selectattr(0, "equalto", f.type)|map(attribute=1)|first }} {{ m.icon_in("x") }}</a>{% endif %}
+  {% if f.tag %}<a class="fx-chip" href="{{ drop('tag') }}"># {{ all_tags|selectattr("id", "equalto", f.tag|int)|map(attribute="name")|first }} {{ m.icon_in("x") }}</a>{% endif %}
+  {% if f.start %}<a class="fx-chip" href="{{ drop('start') }}">From {{ f.start }} {{ m.icon_in("x") }}</a>{% endif %}
+  {% if f.end %}<a class="fx-chip" href="{{ drop('end') }}">To {{ f.end }} {{ m.icon_in("x") }}</a>{% endif %}
 </form>
 {% if night %}<div class="notice" role="status">{{ m.icon("clock") }}<div style="flex:1"><b>Transcribed {{ night_label }}</b> (9 PM to 7 AM): {{ total }} talk{{ 's' if total != 1 }}. Tap one to read it or Summarize it.</div>
   <a class="btn btn-sm" href="/conversations">All talks</a></div>{% endif %}
@@ -91,14 +91,14 @@
   {# Brian, 2026-11-22: Select only exported; now Summarize, Merge and Delete too. Long-press a talk, tap its icon, or tick its box.
      N3 (Brian, 2026-11-25): on a phone it looks like Inbox and People: the count and Select all on top, labelled
      buttons at the bottom in the tab bar's place. On computers it stays the toolbar above the list. #}
-  <div class="pk-top"><button type="button" class="icon-btn pk-x" data-pick-mode aria-label="Stop selecting">✕</button>
+  <div class="pk-top"><button type="button" class="icon-btn pk-x" data-pick-mode aria-label="Stop selecting">{{ m.icon("x") }}</button>
   <button type="button" class="btn btn-ghost btn-sm pk-all" data-pick-all role="checkbox" aria-checked="false"><span class="row-cb" aria-hidden="true"></span><span class="pk-all-t">Select all</span></button><span class="pick-n" aria-live="polite">0 selected</span>{# F59 (screen pass): "selected", like Inbox, People, Tasks and Trash (it said "0 picked") #}<span class="pk-break" aria-hidden="true"></span></div>
   <div class="pk-bot">
   <button type="button" class="btn btn-sm" data-pick-act="ai" disabled title="Summarize the selected talks (you see the cost first)">{{ m.icon("sparkle") }}<span>Summarize</span></button>
   <button type="button" class="btn btn-sm" data-pick-act="merge" disabled title="Join 2 or more into one talk, in recorded order; the originals go to Trash">{{ m.icon("merge") }}<span>Merge</span></button>
   <button type="button" class="btn btn-sm danger" data-pick-act="trash" disabled title="Move to Trash (Undo, or Restore within 30 days)">{{ m.icon("trash") }}<span>Delete</span></button>
   <button type="button" class="btn btn-sm" data-pick-export disabled title="Export the selected talks">{{ m.icon("download") }}<span>Export</span></button></div></div>
-<div class="card" id="conv-list">
+<div class="card" id="conv-list" data-found="{{ total }}">
   {% set gs = namespace(g="") %}
   {% for c in rows %}{% if f.order in ('newest', 'oldest') %}{{ m.list_head((c.started_at or c.created_at)|date_group, gs) }}{% elif f.order == 'tag' %}{{ m.list_head("# " ~ c.first_tag if c.first_tag else "No tag", gs) }}{% endif %}{{ m.conv_row(c) }}
   {% else %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Merge people · Scribe Bot{% endblock %}
-{% block back %}<a class="back-link" href="/people">‹ People</a>{% endblock %}
+{% block back %}<a class="back-link" href="/people">{{ m.icon_go(1) }}People</a>{% endblock %}
 {% block body %}
 <div class="page-head"><div><h1>Merge people</h1><div class="meta">Use this when two entries are the same person.</div></div></div>
 <div class="card pad stack">

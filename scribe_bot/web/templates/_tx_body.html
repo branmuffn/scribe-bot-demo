@@ -1,6 +1,6 @@
 {# The transcript (player + lines). Loaded only when the Transcript section opens (Brian, 2026-11-22: talk pages were
    424 KB, 80% of it this; phones lagged after a few talks). #}
-  {% if segments %}<p class="fix-help">Fix it: tap a <b>coloured name</b> to change who said those lines, <b>✂ split</b> where someone else starts, or <b>✎ fix words</b>. Tap a line to play it.</p>{% endif %}
+  {% if segments %}<p class="fix-help">Fix it: tap a <b>coloured name</b> to change who said those lines, <b>{{ m.icon_in("cut") }}split</b> where someone else starts, or <b>{{ m.icon_in("pencil") }}fix words</b>. Tap a line to play it.</p>{% endif %}
   {% if has_audio %}<div class="player"><audio id="player" controls preload="none" data-warm src="/audio/conversation/{{ c.id }}"></audio></div>{% endif %}
   {% set palette = person_colors.keys()|list %}{% set sp_color = {} %}
   {% set split_sp = [] %}
@@ -19,7 +19,7 @@
       <div><button type="button" class="who" style="--c:{{ sp_color.get(s.speaker_id, 'currentColor') }}" aria-label="{{ s.name }}: change who said this">{{ s.name }}</button><span {{ m.editable("/segments/" ~ s.id ~ "/text", "text", s.text, "line " ~ (s.idx + 1), "L" ~ s.idx, same=True) }}>{{ s.text }}</span></div>
       <details class="line-edit">
         <summary class="icon-btn" aria-label="Fix line {{ s.idx + 1 }}" title="Fix this line">{{ m.icon("dots") }}</summary>
-        <div class="chip-panel"><p class="meta">Loading…</p></div>{# filled on first open: 250 hidden forms made the page 840 KB.
+        <div class="chip-panel"><p class="meta busy">Loading</p></div>{# filled on first open: 250 hidden forms made the page 840 KB.
           U12 (Brian, 2026-11-25: "unusable as built"): filled at once from #line-edit-tpl below, with no trip to the M14 #}
       </details>
     </div>

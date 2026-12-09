@@ -30,6 +30,12 @@
     if (side.querySelector("details[open] > .fx-body")) return;
     clearTimeout(peekT); side.classList.remove("peek");
   });
+  // SB-31 (a11y, 2026-12-08): Esc folds a peeking sidebar back too (moving the mouse over it again opens it again)
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    var side = document.querySelector(".sidebar.peek"); clearTimeout(peekT);
+    if (side) side.classList.remove("peek");
+  });
 
   /* ---------- A3: Quick settings ---------- */
   function paintQs() {
@@ -72,18 +78,46 @@
     var on = paneOn();
     document.body.classList.toggle("pane-on", on); p.hidden = !on;
     if (on && !p.dataset.ready) { p.dataset.ready = "1"; p.classList.add("empty"); sizes(); }
+    document.body.classList.toggle("rp-open", on && !p.classList.contains("empty"));   // P5-11 A
+    sepAria();
   }
+  /* SB-28 (a11y, 2026-12-08): the drag line also moves with the arrow keys once it has the keyboard focus (Tab):
+     Left and Right beside the list (Left makes the preview wider), Up and Down under it (Up makes it taller), Shift for
+     bigger steps, Home and End for the smallest and largest. Screen readers hear the size. Dragging is unchanged. */
+  function sepAria() {
+    var d = document.querySelector("[data-rpane-drag]"), p = pane(); if (!d || !p || p.hidden) return;
+    var below = html.dataset.pane === "below", r = p.getBoundingClientRect(), v = Math.round(below ? r.height : r.width);
+    var min = below ? 200 : 300, max = Math.max(min, below ? clampH(1e5) : clampW(1e5));
+    d.setAttribute("aria-orientation", below ? "horizontal" : "vertical");
+    d.setAttribute("aria-label", below ? "Preview height: arrow keys make it taller or shorter" : "Preview width: arrow keys make it wider or narrower");
+    d.setAttribute("aria-valuemin", min); d.setAttribute("aria-valuemax", max);
+    d.setAttribute("aria-valuenow", Math.max(min, Math.min(v, max))); d.setAttribute("aria-valuetext", v + " pixels " + (below ? "tall" : "wide"));
+  }
+  document.addEventListener("keydown", function (e) {
+    var d = e.target; if (!d || !d.matches || !d.matches("[data-rpane-drag]") || !paneOn() || e.metaKey || e.ctrlKey || e.altKey) return;
+    var below = html.dataset.pane === "below", r = pane().getBoundingClientRect(), v = below ? r.height : r.width;
+    var step = e.shiftKey ? 120 : 40, k = e.key, nv = null;
+    if (k === (below ? "ArrowUp" : "ArrowLeft")) nv = v + step;
+    else if (k === (below ? "ArrowDown" : "ArrowRight")) nv = v - step;
+    else if (k === "Home") nv = 0;
+    else if (k === "End") nv = 1e5;
+    if (nv == null) return;
+    e.preventDefault();
+    nv = Math.round(below ? clampH(nv) : clampW(nv));
+    html.style.setProperty(below ? "--pane-h" : "--pane-w", nv + "px"); store(below ? "paneH" : "paneW", String(nv));
+    sepAria();
+  });
   function rowOf(a) { return closest(a, "#conv-list .item, #people-list .item"); }
   function openIn(href, row) {
     var p = pane(), f = frame(); if (!p || !f) return;
     document.querySelectorAll("#conv-list .item.current, #people-list .item.current").forEach(function (x) { x.classList.remove("current"); });
     if (row) { row.classList.add("current"); row.querySelectorAll(".badge-new").forEach(function (x) { x.remove(); }); }   // F101: opened, so no longer New
-    p.classList.remove("empty"); f.src = href; p.dataset.href = href;
+    p.classList.remove("empty"); f.src = href; p.dataset.href = href; document.body.classList.add("rp-open");
     var full = p.querySelector("[data-rpane-full]"); if (full) full.href = href;
   }
   function closePane() {
     var p = pane(), f = frame(); if (!p) return;
-    p.classList.add("empty"); if (f) f.removeAttribute("src"); delete p.dataset.href;
+    p.classList.add("empty"); if (f) f.removeAttribute("src"); delete p.dataset.href; document.body.classList.remove("rp-open");
     document.querySelectorAll(".item.current").forEach(function (x) { x.classList.remove("current"); });
   }
   document.addEventListener("click", function (e) {
@@ -151,8 +185,8 @@
   });
   ["pointerup", "pointercancel"].forEach(function (ev) { document.addEventListener(ev, function () {
     if (!drag) return; if (drag.v) store(drag.below ? "paneH" : "paneW", String(Math.round(drag.v)));
-    drag = null; var p = pane(); if (p) p.classList.remove("dragging"); document.body.classList.remove("pane-dragging"); }); });
-  addEventListener("resize", function () { if (paneOn()) sizes(); });
+    drag = null; var p = pane(); if (p) p.classList.remove("dragging"); document.body.classList.remove("pane-dragging"); sepAria(); }); });
+  addEventListener("resize", function () { if (paneOn()) { sizes(); sepAria(); } });
   wide.addEventListener ? wide.addEventListener("change", paneMode) : wide.addListener(paneMode);
 
   /* B10 (2026-11-25): naming a speaker (or any other change) in the pane left the list beside it stale ("3 to name"
@@ -169,9 +203,11 @@
   function refreshRow(kind, rid) {
     var id = String(rid).replace(/\D/g, ""), sel = (kind === "people" ? "#people-list" : "#conv-list") + ' .item[data-id="' + id + '"]';
     var row = document.querySelector(sel); if (!row) return;
-    fetch(location.href, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
+    // P3-06: a talk's row comes on its own (small); a person's row still comes with its page
+    var url = kind === "people" ? location.href : "/conversations/" + id + "/row";
+    fetch(url, { credentials: "same-origin" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
       if (!t) return;
-      var fresh = new DOMParser().parseFromString(t, "text/html").querySelector(sel), cur = document.querySelector(sel);
+      var doc = new DOMParser().parseFromString(t, "text/html"), fresh = doc.querySelector(sel) || doc.querySelector('.item[data-id="' + id + '"]'), cur = document.querySelector(sel);
       if (!fresh || !cur) return;
       if (cur.classList.contains("current")) fresh.classList.add("current");
       if (cur.classList.contains("picked")) fresh.classList.add("picked");
@@ -190,29 +226,36 @@
   /* ---------- C1: phone drawer ---------- */
   function drawer() { return document.getElementById("drawer"); }
   function setDp(v, anim) { var d = drawer(); if (!d) return; d.classList.toggle("anim", !!anim); d.style.setProperty("--dp", String(v)); }
-  function openDrawer() { var d = drawer(); if (!d) return; d.hidden = false; setDp(0, false); requestAnimationFrame(function () { requestAnimationFrame(function () { setDp(1, true); }); }); html.classList.add("pop-lock"); }
-  function closeDrawer() { var d = drawer(); if (!d || d.hidden) return; setDp(0, true); html.classList.remove("pop-lock"); setTimeout(function () { if (d.style.getPropertyValue("--dp") === "0") d.hidden = true; }, 260); }
+  /* SB-09 (a11y, 2026-12-08): ☰ says whether the menu is open, the page behind an open menu can't be reached (inert:
+     nothing to see, it is covered anyway), and a keyboard user lands on the menu's first place, then back on ☰. */
+  var KEEP = "#drawer, #sr-status, #undo-bar, #net-note, .copy-note, .hold-tip, .ctx-menu, .pp-sheet, dialog, script, template";
+  function kbd() { return !!(window.sbKb && window.sbKb()); }
+  function mark(open) {
+    var b = document.querySelector("[data-drawer-open]"); if (b) b.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open && document.body) [].forEach.call(document.body.children, function (c) {
+      if (!c.inert && !c.matches(KEEP)) { c.inert = true; c.setAttribute("data-drawer-inert", ""); } });
+    if (!open) document.querySelectorAll("[data-drawer-inert]").forEach(function (c) { c.inert = false; c.removeAttribute("data-drawer-inert"); });
+  }
+  function openDrawer() { var d = drawer(); if (!d) return; d.hidden = false; setDp(0, false); requestAnimationFrame(function () { requestAnimationFrame(function () { setDp(1, true); }); }); html.classList.add("pop-lock");
+    mark(true);
+    if (kbd()) { var a = [].filter.call(d.querySelectorAll(".drawer-body a[href], .drawer-body summary"), function (x) { return x.getClientRects().length; })[0]; if (a) a.focus({ preventScroll: true }); } }
+  function closeDrawer() { var d = drawer(); mark(false); if (!d || d.hidden) return;
+    var back = kbd() && (d.contains(document.activeElement) || document.activeElement === document.body) && document.querySelector("[data-drawer-open]");
+    setDp(0, true); html.classList.remove("pop-lock"); setTimeout(function () { if (d.style.getPropertyValue("--dp") === "0") d.hidden = true; }, 260);
+    if (back) back.focus(); }
   document.addEventListener("click", function (e) {
     if (closest(e.target, "[data-drawer-open]")) { openDrawer(); return; }
     if (closest(e.target, "[data-drawer-close]") || closest(e.target, ".drawer a")) closeDrawer();
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrawer(); });
-  document.addEventListener("htmx:beforeSwap", function () { var d = drawer(); if (d) { d.hidden = true; setDp(0); html.classList.remove("pop-lock"); } });
+  document.addEventListener("htmx:beforeSwap", function () { var d = drawer(); if (d) { d.hidden = true; setDp(0); html.classList.remove("pop-lock"); } mark(false); });
+  // a window made wide hides the menu (CSS) but leaves it open for when it narrows again: the page is usable meanwhile
+  function wideMark() { var d = drawer(); mark(!!(d && !d.hidden && !wide.matches)); }
+  wide.addEventListener ? wide.addEventListener("change", wideMark) : wide.addListener(wideMark);
 
   /* ---------- Touch gestures: edge swipe = drawer (swipe-to-go-back removed, Brian 2026-11-23) ---------- */
-  var EDGE = 28, g = null, bubble = null;
+  var EDGE = 28, g = null;
   function busy() { return document.querySelector("details.fx-sheet[open], details.row-menu[open], details.chip-menu[open], dialog[open], .pp-sheet:not([hidden]), .picking, .pk2:not([hidden]), .ctx-menu, .sp-sheet:not([hidden])"); }
-  function scrollsX(el) {
-    for (; el && el !== document.body; el = el.parentElement) {
-      if (el.scrollWidth > el.clientWidth + 2) { var o = getComputedStyle(el).overflowX; if (o === "auto" || o === "scroll") return true; }
-    }
-    return false;
-  }
-  function excluded(t) {
-    return closest(t, "[data-sw], .sw-host, .sw-layer, input, textarea, select, audio, video, .lines, .rail, .rail-out, .player, .talk, .sp-bar, .drawer, .up-card, .undo-bar, .tabs, [contenteditable], .no-swipe") || scrollsX(t);
-  }
-  function canForward() { return !(window.navigation && navigation.canGoForward === false); }
-  function canBack() { return !(window.navigation && navigation.canGoBack === false) && history.length > 1; }
   document.addEventListener("touchstart", function (e) {
     if (wide.matches || inPane || e.touches.length !== 1) { g = null; return; }
     var t = e.touches[0], d = drawer();
@@ -226,16 +269,14 @@
     var t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
     if (!g.dir) {
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-      if (Math.abs(dy) > Math.abs(dx) * (g.kind === "nav" ? 0.8 : 1.5)) { if (g.kind === "edge") closeDrawer(); g = null; hideBubble(); return; }   // a scroll
+      if (Math.abs(dy) > Math.abs(dx) * 1.5) { if (g.kind === "edge") closeDrawer(); g = null; return; }   // a scroll
       g.dir = dx > 0 ? 1 : -1;
       if (g.kind === "edge" && g.dir < 0) { g = null; return; }
       if (g.kind === "edge") { var d = drawer(); d.hidden = false; setDp(0); html.classList.add("pop-lock"); }
-      if (g.kind === "nav" && (g.dir > 0 ? !canBack() : !canForward())) { g = null; return; }
     }
     var db = document.querySelector(".drawer-body"), w = (db && db.offsetWidth) || Math.min(272, innerWidth * 0.76);
     if (g.kind === "edge") { g.v = Math.max(0, Math.min(1, dx / w)); setDp(g.v); }
-    else if (g.kind === "close") { g.v = Math.max(0, Math.min(1, 1 + dx / w)); setDp(g.v); }
-    else { showBubble(g.dir, Math.abs(dx)); g.go = Math.abs(dx) > Math.min(110, innerWidth * 0.28) && g.dir === (dx > 0 ? 1 : -1); }
+    else { g.v = Math.max(0, Math.min(1, 1 + dx / w)); setDp(g.v); }   // "close"
     // speed over the last ~100 ms (not since the start), so a quick flick at the end counts (Brian: it snapped shut)
     (g.pts = g.pts || []).push([e.timeStamp, t.clientX]); while (g.pts.length > 2 && e.timeStamp - g.pts[0][0] > 100) g.pts.shift();
   }, { passive: true });
@@ -243,32 +284,16 @@
     if (!g) return;
     var P = g.pts || [], speed = P.length > 1 && P[P.length - 1][0] > P[0][0] ? (P[P.length - 1][1] - P[0][1]) / (P[P.length - 1][0] - P[0][0]) : 0;   // px per ms
     // open past a quarter, or on any rightward flick; a leftward flick always closes
-    if (g.kind === "edge") { if (speed < -0.15 || ((g.v || 0) < 0.25 && speed < 0.2)) closeDrawer(); else setDp(1, true); }
-    else if (g.kind === "close" && g.dir) { if (speed < -0.2 || ((g.v || 1) < 0.75 && speed < 0.15)) closeDrawer(); else setDp(1, true); }
-    else if (g.kind === "nav" && g.dir) { var go = g.go; hideBubble(go); if (go) { if (g.dir > 0) history.back(); else history.forward(); } }
+    if (g.kind === "edge") { if (speed < -0.15 || ((g.v || 0) < 0.25 && speed < 0.2)) closeDrawer(); else { setDp(1, true); mark(true); } }
+    else if (g.kind === "close" && g.dir) { if (speed < -0.2 || ((g.v || 1) < 0.75 && speed < 0.15)) closeDrawer(); else { setDp(1, true); mark(true); } }
     g = null;
   });
-  document.addEventListener("touchcancel", function () { if (g && g.kind === "edge") closeDrawer(); hideBubble(); g = null; });
-  function showBubble(dir, dist) {
-    if (!bubble) { bubble = document.createElement("div"); bubble.className = "nav-swipe"; bubble.setAttribute("aria-hidden", "true");
-      bubble.innerHTML = '<svg class="icon"><use href="#i-chev"/></svg>'; document.body.appendChild(bubble); }
-    var p = Math.min(1, dist / Math.min(110, innerWidth * 0.28));
-    bubble.style.transition = "none";
-    bubble.style.left = dir > 0 ? (-44 + p * 64) + "px" : "auto";
-    bubble.style.right = dir < 0 ? (-44 + p * 64) + "px" : "auto";
-    bubble.style.opacity = String(Math.min(1, p * 1.4));
-    bubble.firstChild.style.transform = dir > 0 ? "rotate(180deg)" : "none";
-    bubble.classList.toggle("go", p >= 1);
-  }
-  function hideBubble(went) {
-    if (!bubble) return; bubble.style.transition = "opacity .2s, left .2s, right .2s";
-    bubble.style.opacity = "0"; if (!went) { bubble.style.left = bubble.style.left !== "auto" ? "-44px" : "auto"; bubble.style.right = bubble.style.right !== "auto" ? "-44px" : "auto"; }
-  }
+  document.addEventListener("touchcancel", function () { if (g && g.kind === "edge") closeDrawer(); g = null; });
 
   function ready() { paneMode(); paintQs(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready); else ready();
   document.addEventListener("htmx:afterSettle", ready);
-  addEventListener("pageshow", function () { closeDrawer(); hideBubble(); });
+  addEventListener("pageshow", closeDrawer);
 })();
 
 /* Talk page (Brian's picks D, E2, F2, 2026-11-23) */
@@ -277,6 +302,15 @@
   var html = document.documentElement;
   /* D: the speaker bar opens the full list (tap outside, ✕ or Esc closes it) */
   function sheet() { return document.getElementById("sp-sheet"); }
+  /* SB-13 (a11y, 2026-12-08): opened with the keyboard, the sheet takes the focus (the speaker it opened on, or ✕), and
+     closing it puts the keyboard back on the button that opened it. Taps: no change. */
+  var spBack = null;
+  function kbd() { return !!(window.sbKb && window.sbKb()); }
+  function spShut(s) {
+    var b = spBack; spBack = null;
+    s.hidden = true; html.classList.remove("pop-lock");
+    if (b && kbd()) { if (!b.isConnected) b = document.querySelector(b.matches(".sp-todo") ? ".sp-todo" : ".sp-bar[data-sp-open]"); if (b) b.focus(); }   // redrawn since: the new one
+  }
   document.addEventListener("click", function (e) {
     var opener = closest(e.target, "[data-sp-open]");
     if (opener) { var s = sheet(); if (!s) return; s.hidden = false; html.classList.add("pop-lock");
@@ -284,12 +318,29 @@
       var seg = closest(e.target, ".sp-seg[data-sp-id]"), row = null;
       if (seg) row = s.querySelector('.speaker-chip[data-sp-id="' + seg.dataset.spId + '"]');
       else if (opener.hasAttribute("data-sp-first-open")) row = s.querySelector(".speaker-chip.sp-unnamed");
+      // Brian, 2026-11-26: "x to name" shows which ones: the rest of the list dims until the panel closes
+      s.classList.toggle("sp-focus-todo", opener.hasAttribute("data-sp-first-open")); s._spFocusRow = row;
       s.querySelectorAll(".speaker-chip[open]").forEach(function (d) { if (d !== row) d.open = false; });
       if (row) { row.open = true; setTimeout(function () { row.scrollIntoView({ block: "nearest" }); }, 0); }
+      spBack = kbd() ? opener : null;
+      if (spBack) { var to = row && row.querySelector(":scope > summary") || s.querySelector(".pp-x"); if (to) to.focus({ preventScroll: true }); }
       return; }
-    if (closest(e.target, "[data-sp-close]")) { var s2 = sheet(); if (s2) { s2.hidden = true; html.classList.remove("pop-lock"); } }
+    if (closest(e.target, "[data-sp-close]")) { var s2 = sheet(); if (s2) spShut(s2); }
   });
-  document.addEventListener("keydown", function (e) { var s = sheet(); if (e.key === "Escape" && s && !s.hidden && !document.querySelector(".pp-sheet:not([hidden])")) { s.hidden = true; html.classList.remove("pop-lock"); } });
+  // B3 (Brian, 2026-11-26): the "x to name" dimming ends as soon as he taps elsewhere in the panel, opens or closes a
+  // row, or closes the panel: every row is usable again (the To name / Don't know tags tell them apart)
+  function unfocus() { var s = sheet(); if (s) { s.classList.remove("sp-focus-todo"); s._spFocusRow = null; } }
+  document.addEventListener("toggle", function (e) {
+    var s = sheet(), d = e.target; if (!s || !s.classList.contains("sp-focus-todo") || !d.matches || !d.matches(".speaker-chip") || !s.contains(d)) return;
+    if (d === s._spFocusRow && d.open) return;   // the row "x to name" itself opened
+    unfocus();
+  }, true);
+  document.addEventListener("pointerdown", function (e) {
+    var s = sheet(); if (!s || s.hidden || !s.classList.contains("sp-focus-todo")) return;
+    if (!closest(e.target, ".sp-todo-row") && !closest(e.target, ".pp-sheet")) unfocus();
+  }, true);
+  new MutationObserver(function () { var s = sheet(); if (s && s.hidden) unfocus(); }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  document.addEventListener("keydown", function (e) { var s = sheet(); if (e.key === "Escape" && s && !s.hidden && !document.querySelector(".pp-sheet:not([hidden])")) spShut(s); });
   // after a fix the page part is swapped in: a sheet that was open stays open
   document.addEventListener("htmx:beforeSwap", function () { var s = sheet(); window.__spWasOpen = !!(s && !s.hidden); });
   document.addEventListener("htmx:afterSettle", function () { var s = sheet(); if (s && window.__spWasOpen) s.hidden = false; else html.classList.toggle("pop-lock", !!(s && !s.hidden)); fold(); });
@@ -350,16 +401,17 @@
 
   /* F2: press and hold the summary to copy it all; double-tap selects a word (then the phone's own Copy works) */
   function note(t) {
-    var n = document.querySelector(".copy-note"); if (!n) { n = document.createElement("div"); n.className = "copy-note"; n.setAttribute("role", "status"); document.body.appendChild(n); }
-    n.textContent = t; requestAnimationFrame(function () { n.classList.add("on"); }); clearTimeout(n._t); n._t = setTimeout(function () { n.classList.remove("on"); }, 1600);
+    // a11y (2026-12-08): screen readers hear it from #sr-status (a status box made on the spot, text and all, is often
+    // missed), so this one stays out of their way
+    var n = document.querySelector(".copy-note"); if (!n) { n = document.createElement("div"); n.className = "copy-note"; n.setAttribute("aria-hidden", "true"); document.body.appendChild(n); }
+    n.textContent = t; if (window.sbSay) window.sbSay(t); else n.setAttribute("role", "status"); requestAnimationFrame(function () { n.classList.add("on"); }); clearTimeout(n._t); n._t = setTimeout(function () { n.classList.remove("on"); }, 1600);
   }
   window.ScribeToast = note;
   function copyText(card) {
     var det = card.querySelector(".notes-detailed:not([hidden]) .detail-notes"), recap = document.getElementById("recap");
     var text = det ? det.innerText : recap ? recap.value : card.innerText;
     var ok = function () { note(det ? "Detailed notes copied" : "Summary copied"); };
-    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text.trim()).then(ok, function () { note("Couldn't copy"); });
-    else { var ta = document.createElement("textarea"); ta.value = text.trim(); document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); ok(); } catch (_) { note("Couldn't copy"); } ta.remove(); }
+    window.sbCopy(text).then(function (done) { if (done) ok(); else note("Couldn't copy"); });
   }
   var hold = null, held = 0;
   document.addEventListener("pointerdown", function (e) {
@@ -445,16 +497,20 @@
         a.x || function () { submit(row.querySelector(a.f)); }, a.c === "red" ? "danger" : ""));
     });
     if (!menu.children.length) { menu = null; return; }
+    openAt(e);
+  });
+  // the menu opens at the pointer, kept on screen, with its first item focused
+  function openAt(e) {
     document.body.appendChild(menu);
     var w = menu.offsetWidth, h = menu.offsetHeight;
     menu.style.left = Math.max(8, Math.min(e.clientX, innerWidth - w - 8)) + "px";
     menu.style.top = Math.max(8, e.clientY + h > innerHeight - 8 ? e.clientY - h : e.clientY) + "px";
     var first = menu.querySelector("button"); if (first) first.focus({ preventScroll: true });
-  });
+  }
   /* C4 round 2 (Brian, 2026-11-25: "various things don't right click"): everything that isn't a list row gets a menu
      that fits it. A transcript line (play, who said it, fix words, copy), a speaker, a tag or pill, any text you can
      edit, the summary, a link, and anywhere else on a page that has a ⋯ menu (its items, mirrored). Selected text,
-     fields, the audio player and pages with nothing to offer keep the browser's own menu (Copy, Paste…). */
+     fields, the audio player and pages with nothing to offer keep the browser's own menu (Copy, Paste). */
   function show(e, list) {
     list = list.filter(Boolean);
     while (list.length && list[list.length - 1] === "-") list.pop();
@@ -465,21 +521,11 @@
       if (x === "-") { if (menu.lastChild && menu.lastChild.tagName !== "HR") menu.appendChild(sep()); return; }
       var b = item(x.i || "dots", x.t, x.fn, x.cls); if (x.on) b.setAttribute("aria-checked", "true"); menu.appendChild(b);
     });
-    document.body.appendChild(menu);
-    var w = menu.offsetWidth, h = menu.offsetHeight;
-    menu.style.left = Math.max(8, Math.min(e.clientX, innerWidth - w - 8)) + "px";
-    menu.style.top = Math.max(8, e.clientY + h > innerHeight - 8 ? e.clientY - h : e.clientY) + "px";
-    var first = menu.querySelector("button"); if (first) first.focus({ preventScroll: true });
+    openAt(e);
     return true;
   }
-  function copy(text, what) {
-    var done = function () { if (window.ScribeToast) window.ScribeToast(what + " copied"); };
-    var old = function () {   // no clipboard API (plain http, older phones): the textarea way
-      var ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;opacity:0";
-      document.body.appendChild(ta); ta.select(); var ok = false; try { ok = document.execCommand("copy"); } catch (_) {} ta.remove();
-      if (window.ScribeToast) window.ScribeToast(ok ? what + " copied" : "Couldn't copy");
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) navigator.clipboard.writeText(text).then(done, old); else old();
+  function copy(text, what) {   // P4: the app's one sbCopy (app.js)
+    window.sbCopy(text).then(function (ok) { if (window.ScribeToast) window.ScribeToast(ok ? what + " copied" : "Couldn't copy"); });
   }
   function lineText(line) {
     var who = line.querySelector(".who"), words = line.querySelector("[data-edit-url]"), ts = (line.querySelector(".t") || {}).textContent || "";
@@ -490,13 +536,17 @@
      line). Press and hold a transcript line on a touch screen: it lights up, then the whole line (time, who, words) is
      copied with a "Line copied" note, like holding the summary. Moving the finger (a scroll) cancels it; the buttons in
      the line (time, name, ⋯) keep their own taps. */
+  /* F4 (2026-12-07, Firefox pre-check): this used to skip any press inside an open fold ("details[open]") or a form,
+     but the whole transcript IS an open fold, so holding a line never copied anything. Only a line's own panels and
+     forms (its edit panel, the speaker picker) keep their taps. */
+  var LINE_OWN = ".line details[open], .line form";
   var lh = null, lheld = null;
   function lhStop(e) { if (!lh || (e && e.type === "pointermove" && Math.hypot(e.clientX - lh.x, e.clientY - lh.y) < 10)) return;
     clearTimeout(lh.t); lh.line.classList.remove("holding"); lh = null; }
   document.addEventListener("pointerdown", function (e) {
     if (e.pointerType !== "touch") return;
     var line = closest(e.target, ".lines .line[data-seg]");
-    if (!line || closest(e.target, "button, a, summary, input, textarea, select, details[open], form, [contenteditable]")) return;
+    if (!line || closest(e.target, "button, a, summary, input, textarea, select, " + LINE_OWN + ", [contenteditable]")) return;
     lh = { line: line, x: e.clientX, y: e.clientY, t: setTimeout(function () {
       var l = lh && lh.line; lh = null; if (!l) return;
       l.classList.remove("holding"); var txt = lineText(l); if (!txt) return;
@@ -509,7 +559,21 @@
   ["pointerup", "pointercancel", "pointermove"].forEach(function (ev) { document.addEventListener(ev, lhStop, true); });
   addEventListener("scroll", function () { lhStop(); }, { passive: true, capture: true });
   function justHeld(t) { return lheld && Date.now() - lheld.at < 900 && closest(t, ".lines .line") === lheld.line; }
-  document.addEventListener("contextmenu", function (e) { if (lh || justHeld(e.target)) e.preventDefault(); });   // no phone menu over it
+  /* T06 (Brian, 2026-11-28, Firefox on the Pixel: holding a line selected its words instead). Firefox ends the touch
+     (pointercancel) when its own long-press starts, which stopped the timer above; its long-press still sends
+     "contextmenu", so a touch hold on a line copies right there and the phone's own menu and selection never show. */
+  var lt = 0; document.addEventListener("pointerdown", function (e) { if (e.pointerType === "touch") lt = Date.now(); }, true);
+  document.addEventListener("contextmenu", function (e) {
+    if (justHeld(e.target)) { e.preventDefault(); return; }
+    var line = closest(e.target, ".lines .line[data-seg]");
+    if (line && (lh || Date.now() - lt < 2000) && !closest(e.target, "button, a, summary, input, textarea, select, " + LINE_OWN + ", [contenteditable]")) {
+      e.preventDefault(); if (lh) { clearTimeout(lh.t); lh.line.classList.remove("holding"); lh = null; }
+      var txt = lineText(line); if (!txt) return;
+      lheld = { line: line, at: Date.now() }; copy(txt, "Line");
+      try { getSelection().removeAllRanges(); } catch (_) {}
+      line.classList.add("flash"); setTimeout(function () { line.classList.remove("flash"); }, 900);
+    }
+  });   // no phone menu over it
   document.addEventListener("click", function (e) { if (justHeld(e.target)) { e.preventDefault(); e.stopPropagation(); lheld = null; } }, true);   // the lift isn't a tap
   document.addEventListener("selectionchange", function () { if (lheld && Date.now() - lheld.at < 900) { var s = getSelection(); if (s && !s.isCollapsed) s.removeAllRanges(); } });
   function editIt(x) { if (!x || !window.ScribeEdit) return; delete x.dataset.wrapped; if (x.dataset.editValue) x.textContent = x.dataset.editValue; window.ScribeEdit(x); }
@@ -530,7 +594,7 @@
         fix = line.querySelector("details.line-edit"), ts = (line.querySelector(".t") || {}).textContent || "";
     var text = words ? (words.dataset.editValue || words.textContent).trim() : "";
     return [seek && { i: "play", t: "Play from " + ts.trim(), fn: function () { seek.click(); } },
-      who && { i: "users", t: "Who said this…", fn: function () { who.click(); } },
+      who && { i: "users", t: "Who said this", fn: function () { who.click(); } },
       words && { i: "pencil", t: "Fix words", fn: function () { editIt(words); } },
       fix && { i: "dots", t: "More fixes (who, words, join)", fn: function () { fix.open = true; } }, "-",
       text && { i: "copy", t: "Copy line", fn: function () { copy(lineText(line), "Line"); } },
@@ -541,10 +605,10 @@
     var name = (chip.querySelector(".speaker-name") || {}).textContent || "this speaker", named = !chip.classList.contains("sp-unnamed") && !chip.classList.contains("sp-idk");
     var au = chip.querySelector("audio"), page = chip.querySelector('.sp-links a[href^="/people/"]'), notX = chip.querySelector('.sp-links form button');
     var lines = function () { return document.querySelectorAll('.lines .line[data-sp="' + id + '"]'); };
-    return [{ i: "users", t: named ? "Change who " + name + " is…" : "Name " + name + "…", fn: function () { seg.click(); } },
+    return [{ i: "users", t: named ? "Change who " + name + " is" : "Name " + name, fn: function () { seg.click(); } },
       au && { i: "play", t: "Play their voice", fn: function () { au.play(); } },
       lines().length && { i: "chat", t: "Go to their first line", fn: function () {
-        var l = lines()[0]; if (l) { l.scrollIntoView({ block: "center", behavior: "smooth" }); l.classList.add("flash"); setTimeout(function () { l.classList.remove("flash"); }, 1600); } } },
+        var l = lines()[0]; if (l) { l.scrollIntoView({ block: "center", behavior: window.sbSmooth ? window.sbSmooth() : "smooth" }); l.classList.add("flash"); setTimeout(function () { l.classList.remove("flash"); }, 1600); } } },
       lines().length && { i: "copy", t: "Copy what they said", fn: function () {
         copy([].map.call(lines(), function (l) { var w = l.querySelector("[data-edit-url]"); return w ? (w.dataset.editValue || w.textContent).trim() : ""; }).filter(Boolean).join("\n"), name + "'s lines"); } },
       page && { i: "chev", t: page.textContent.replace("›", "").trim(), fn: function () { location.href = page.href; } },
@@ -572,7 +636,7 @@
         rm && { i: "x", t: "Remove tag", cls: "danger", fn: function () { submit(rm); } }]); }
     var chip = closest(t, "details.speaker-chip");
     if (chip) { var au = chip.querySelector("audio"), pl = chip.querySelector('a[href^="/people/"]');
-      return show(e, [{ i: "users", t: "Who is it…", fn: function () { chip.open = true; var s = chip.querySelector("select"); if (s) s.focus(); } },
+      return show(e, [{ i: "users", t: "Who is it", fn: function () { chip.open = true; var s = chip.querySelector("select"); if (s) s.focus(); } },
         au && { i: "play", t: "Play their voice", fn: function () { au.play(); } },
         { i: "dots", t: "Color, merge and more", fn: function () { chip.open = true; } },
         pl && { i: "chev", t: pl.textContent.replace("›", "").trim(), fn: function () { location.href = pl.href; } }]); }
@@ -590,8 +654,14 @@
     }
     var ed = closest(t, "[data-edit-url]");
     if (ed) { var v = (ed.dataset.editValue || ed.textContent).trim(), lab = ed.dataset.editLabel || "text";
+      // P5-21 (2026-11-26): a decision's menu matches a task's: Open talk, Open in new tab and Remove too
+      var drow = closest(ed, '.item[id^="decision-"]'), dl = drow && drow.querySelector('.item-sub a[href^="/conversations/"]'),
+          dwrong = drow && drow.querySelector('form[hx-post$="/wrong"], form[action$="/wrong"]');
       return show(e, [{ i: "pencil", t: "Edit " + lab, fn: function () { editIt(ed); } },
-        v && { i: "copy", t: "Copy " + lab, fn: function () { copy(v, lab.charAt(0).toUpperCase() + lab.slice(1)); } }]); }
+        v && { i: "copy", t: "Copy " + lab, fn: function () { copy(v, lab.charAt(0).toUpperCase() + lab.slice(1)); } },
+        dl && "-", dl && { i: "chev", t: "Open talk", fn: function () { location.href = dl.href; } },
+        dl && { i: "open", t: "Open in new tab", fn: function () { window.open(dl.href, "_blank"); } },
+        dwrong && "-", dwrong && { i: "x", t: "Remove", cls: "danger", fn: function () { submit(dwrong); } }]); }
     var link = closest(t, "a[href]:not([href^='#']):not([download])");
     if (link && !closest(link, ".fx-body")) {
       var hr = link.href;
@@ -655,13 +725,13 @@ document.addEventListener("click", function (e) {
   var d = b.closest("details"); if (d) d.open = false;
   var short = document.querySelector('[data-notes="short"]'); if (short && !short.classList.contains("on")) short.click();
   var ul = document.querySelector(".takeaways[data-edit-url]");
-  if (ul && window.ScribeEdit) { window.ScribeEdit(ul); var f = ul.nextElementSibling; if (f && f.scrollIntoView) f.scrollIntoView({ block: "center", behavior: "smooth" }); }
+  if (ul && window.ScribeEdit) { window.ScribeEdit(ul); var f = ul.nextElementSibling; if (f && f.scrollIntoView) f.scrollIntoView({ block: "center", behavior: window.sbSmooth ? window.sbSmooth() : "smooth" }); }
 });
 
 /* C2 + C3: search filter pills, each opening a full list (people get their own search box) */
 (function () {
   function closest(t, sel) { return t && t.closest ? t.closest(sel) : null; }
-  var html = document.documentElement, COLORS = ["#2563eb", "#ea580c", "#16a34a", "#9333ea", "#db2777", "#0891b2", "#ca8a04", "#dc2626"];
+  var html = document.documentElement, COLORS = ["#2563eb", "#c2410c", "#15803d", "#9333ea", "#db2777", "#0e7490", "#a16207", "#dc2626"];
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function go(params) {
     var u = new URL(location.href); u.searchParams.delete("n"); u.searchParams.delete("conv");
@@ -1088,4 +1158,84 @@ document.addEventListener("input", function (e) {
   addEventListener("scroll", function (e) { if (menu && !(e.target.nodeType === 1 && menu.contains(e.target))) close(); }, { capture: true, passive: true });
   addEventListener("resize", close);
   document.addEventListener("htmx:beforeSwap", close);
+})();
+
+/* P5-10 A (Brian picked, 2026-11-26): Talks and People use the Inbox layout on a computer with the pane on the right.
+   The page's top (title, search, Filter, Sort) stays full width and the pane starts level with the list's first row,
+   following it up as the page scrolls, to just under the bars that stay at the top. */
+(function () {
+  var html = document.documentElement, wides = [], ro = null, raf = 0, was = null;
+  function list() { return document.querySelector("#conv-list, #people-list, #trash-list"); }
+  function active() {
+    var b = document.body;
+    return !!b && b.classList.contains("pane-on") && html.dataset.pane === "right" && !html.classList.contains("in-pane");
+  }
+  function split() {
+    wides.forEach(function (x) { x.classList.remove("rp-wide"); }); wides = [];
+    var b = document.body; if (!b) return;
+    var l = list(), main = document.querySelector(".main"), ok = active() && l && main && main.contains(l);
+    b.classList.toggle("rp-split", !!ok);
+    if (!ok) { b.style.removeProperty("--rp-top"); return; }
+    // only the page's top (up to the search/Filter/Sort bar) runs full width; a "Processing now" card stays in the list column
+    var bar = main.querySelector(".lbar"), top = bar || l;
+    for (var n = top; n && n !== main; n = n.parentElement)
+      for (var p = n === top && bar ? n : n.previousElementSibling; p; p = p.previousElementSibling)
+        if (!p.matches("script, template, [hidden]")) { p.classList.add("rp-wide"); wides.push(p); }
+    if (window.ResizeObserver) {
+      if (ro) ro.disconnect(); else ro = new ResizeObserver(later);
+      wides.forEach(function (x) { ro.observe(x); }); ro.observe(l);
+    }
+    place();
+  }
+  function later() { if (!raf) raf = requestAnimationFrame(place); }
+  function place() {
+    raf = 0; var b = document.body, l = list(); if (!b || !l || !b.classList.contains("rp-split")) return;
+    var bar = document.querySelector(".main .lbar"), first = bar;   // the pane starts level with what follows the bar
+    if (bar) { do { first = first.nextElementSibling; } while (first && (first.hidden || first.matches("script, template, .pick-bar, .pk2") || !first.getBoundingClientRect().height)); }
+    if (first) l = first;
+    var floor = 0;
+    document.querySelectorAll(".dtop, .topbar, .rp-wide").forEach(function (x) {
+      var cs = getComputedStyle(x); if (cs.position !== "sticky" && cs.position !== "fixed") return;
+      var r = x.getBoundingClientRect(); if (r.height && r.top <= 1 + parseFloat(cs.top || 0)) floor = Math.max(floor, r.bottom);
+    });
+    b.style.setProperty("--rp-top", Math.round(Math.max(floor, l.getBoundingClientRect().top)) + "px");
+  }
+  function check() { var a = active(); if (a !== was) { was = a; split(); } }
+  addEventListener("scroll", later, { passive: true });
+  addEventListener("resize", function () { check(); later(); });
+  addEventListener("load", function () { check(); later(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
+  function start() {
+    check();
+    // the pane switches on and off (Quick settings, the layout buttons, the window crossing 960 px)
+    new MutationObserver(check).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    new MutationObserver(check).observe(html, { attributes: true, attributeFilter: ["data-pane", "class"] });
+  }
+  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+  document.addEventListener("htmx:afterSettle", function () { if (was) split(); });
+})();
+
+/* P5-12 A (Brian picked, 2026-11-26): a phone held sideways is only ~400 px tall and the two bars took a third of it.
+   Scrolling down slides both bars away; any scroll up (or reaching the top) brings them back, like Chrome and Gmail.
+   Never while a pop-up, menu or Select is open. */
+(function () {
+  var html = document.documentElement, mq = matchMedia("(max-width: 959px) and (max-height: 500px) and (orientation: landscape)");
+  var last = scrollY, acc = 0, raf = 0;
+  function set(away) { if (html.classList.contains("bars-away") !== away) { html.classList.toggle("bars-away", away);
+    setTimeout(function () { dispatchEvent(new Event("scroll")); }, 240); } }   // T07: the pinned speaker name re-measures once the bars have moved
+  function tick() {
+    raf = 0; var y = scrollY, d = y - last; last = y;
+    if (!mq.matches || y < 60 || document.querySelector("details[open].fx-sheet, details[open].row-menu, .picking, body.picking")) { acc = 0; set(false); return; }
+    acc = (d > 0) === (acc > 0) ? acc + d : d;
+    if (acc > 24) set(true); else if (acc < -12) set(false);
+  }
+  addEventListener("scroll", function () { if (!raf) raf = requestAnimationFrame(tick); }, { passive: true });
+  if (mq.addEventListener) mq.addEventListener("change", function () { if (!mq.matches) set(false); });
+})();
+
+/* P5-22: an ⓘ tip closes on a tap outside it and on Esc, like every other pop-up */
+(function () {
+  function shut(except) { document.querySelectorAll("details.tip[open]").forEach(function (d) { if (d !== except) d.open = false; }); }
+  document.addEventListener("pointerdown", function (e) { shut(e.target.closest && e.target.closest("details.tip")); }, true);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") shut(null); });
 })();

@@ -47,11 +47,11 @@
    places fold under More. #}
 {% set more_places = m.more_places %}
 {% if not in_pane %}
-<aside class="sidebar" aria-label="Main">
+<nav class="sidebar" aria-label="Menu">{# SB-30 (a11y 2026-12-08): a nav landmark, not a second "Main" (the phone tab bar) #}
   <div class="side-top"><button type="button" class="icon-btn side-toggle" data-side-toggle aria-label="Fold the menu" title="Fold or open the menu">{{ m.icon("menu") }}</button>
     <a class="brand" href="/"><img src="/static/icon.svg?v={{ asset_v }}" alt=""> <span class="nl">Scribe Bot</span></a></div>
   <a class="side-add" href="/capture" title="Add recording"><span class="nv-ic">{{ m.icon("plus") }}</span><span class="nl">Add recording</span></a>
-  <div class="side-areas">{{ m.area_toggle(area) }}</div>
+  <div class="side-areas">{{ m.area_toggle(area, used=area_used) }}</div>
   <ul class="navlist">
     {% for key, href, icon, label in tabs %}
     <li><a href="{{ href }}" class="{{ 'on' if tab_on == key }}" {{ 'aria-current=page' if tab_on == key }} title="{{ label }}"><span class="nv-ic">{{ m.icon(icon) }}</span><span class="nl">{{ label }}</span>
@@ -59,9 +59,9 @@
     {% endfor %}
   </ul>
   <details class="side-more" data-remember="side-more"><summary title="More places"><span class="nv-ic">{{ m.icon("chev-d") }}</span><span class="nl nl-more">More</span><span class="nl nl-less">Hide</span></summary>
-    <ul class="navlist">{% for href, icon, label in more_places %}<li><a href="{{ href }}" class="{{ 'on' if (href == '/conversations?trash=1' and request.query_params.get('trash')) or (href != '/conversations?trash=1' and request.url.path == href) }}" title="{{ label }}"><span class="nv-ic">{{ m.icon(icon) }}</span><span class="nl">{{ label }}</span></a></li>{% endfor %}</ul></details>
+    <ul class="navlist">{% for href, icon, label in more_places %}{% set here = (href == '/conversations?trash=1' and request.query_params.get('trash')) or (href != '/conversations?trash=1' and request.url.path == href) %}<li><a href="{{ href }}" class="{{ 'on' if here }}" {{ 'aria-current=page' if here }} title="{{ label }}"><span class="nv-ic">{{ m.icon(icon) }}</span><span class="nl">{{ label }}</span></a></li>{% endfor %}</ul></details>
   <div class="side-foot nl">{% if public_demo %}Demo · made-up data{% else %}Runs on the M14{% endif %}</div>
-</aside>
+</nav>
 
 {# Desktop top bar: search with advanced search (☷) on its right, then 🔔, status and ⚙ Quick settings #}
 <header class="dtop">
@@ -73,9 +73,9 @@
 
 {# Phone top bar: ☰ opens the drawer (or swipe in from the left edge) #}
 <header class="topbar"><div class="topbar-in">
-  <button type="button" class="icon-btn drawer-btn" data-drawer-open aria-label="Open the menu" title="Menu">{{ m.icon("menu") }}</button>
+  <button type="button" class="icon-btn drawer-btn" data-drawer-open aria-label="Open the menu" aria-expanded="false" aria-controls="drawer" title="Menu">{{ m.icon("menu") }}</button>
   <a class="brand" href="/" aria-label="Scribe Bot home"><img src="/static/icon.svg?v={{ asset_v }}" alt=""> <span class="brand-text">Scribe Bot</span></a>
-  {{ m.area_toggle(area, short=True) }}
+  {{ m.area_toggle(area, short=True, used=area_used) }}
   <a class="icon-btn" href="/search" aria-label="Search" title="Search">{{ m.icon("search") }}</a>
   {{ m.bell() }}
   {{ m.status_ring(ring) if ring else m.more_menu(head_alert) }}
@@ -87,7 +87,7 @@
   <div class="drawer-back" data-drawer-close></div>
   <nav class="drawer-body" aria-label="All places">
     <div class="drawer-head"><img src="/static/icon.svg?v={{ asset_v }}" alt=""> <b>Scribe Bot</b></div>
-    <ul class="navlist">{% for key, href, icon, label in tabs %}<li><a href="{{ href }}" class="{{ 'on' if tab_on == key }}"><span class="nv-ic">{{ m.icon(icon) }}</span><span class="nl">{{ label }}</span>
+    <ul class="navlist">{% for key, href, icon, label in tabs %}<li><a href="{{ href }}" class="{{ 'on' if tab_on == key }}" {{ 'aria-current=page' if tab_on == key }}><span class="nv-ic">{{ m.icon(icon) }}</span><span class="nl">{{ label }}</span>
       {% if key == 'today' and needs_count %}<span class="count">{{ needs_count }}</span>{% endif %}{% if key == 'inbox' and inbox_count %}<span class="count">{{ inbox_count }}</span>{% endif %}</a></li>{% endfor %}
       <li><a href="/capture"><span class="nv-ic">{{ m.icon("plus") }}</span><span class="nl">Add recording</span></a></li></ul>
     {# Brian, 2026-11-23 (C10): More is a drop-down on the phone too (it was a fixed heading) #}
@@ -105,30 +105,33 @@
 {% block body %}{% endblock %}
 </main>
 
+{# A11y (2026-12-08, SB-02/SB-19): screen readers hear the Undo bar, filter counts and copy notes from this one empty
+   region (app.js sbSay). A region that arrives with its text already in it is not read, so the bar itself isn't one. #}
+<div id="sr-status" class="sr-only" role="status" aria-live="polite"></div>
 {# Undo bar: shown just after an undoable action. Undo is a plain form post that reloads the page. #}
-<div id="undo-bar" class="undo-bar" role="status" aria-live="polite"{% if not undo and not toast %} hidden{% endif %}>
+<div id="undo-bar" class="undo-bar"{% if not undo and not toast %} hidden{% endif %}>
   {% if not undo and toast %}{# progress note after something that runs in the background (Summarize, Transcribe) #}<span class="undo-label">{{ toast }}</span>
   <button type="button" class="icon-btn" data-dismiss-undo aria-label="Dismiss" title="Hide this bar">{{ m.icon("x") }}</button>{% endif %}
-  {% if undo %}{% if undo.label.endswith("to Trash") %}{# Brian, 2026-11-22: tap the note to open Trash #}<a class="undo-label undo-go" href="/conversations?trash=1">{{ undo.label }} ›</a>
+  {% if undo %}{% if undo.label.endswith("to Trash") %}{# Brian, 2026-11-22: tap the note to open Trash #}<a class="undo-label undo-go" href="/conversations?trash=1">{{ undo.label }} {{ m.icon_go() }}</a>
   {% else %}<span class="undo-label">{{ undo.label }}</span>{% endif %}
   <form method="post" action="/undo/{{ undo.id }}"><button class="btn btn-ghost undo-btn">Undo</button></form>
   <button type="button" class="icon-btn" data-dismiss-undo aria-label="Dismiss" title="Hide this bar">{{ m.icon("x") }}</button>{% endif %}
 </div>
 
-{# 5-step tour (app.js): a card pinned at the bottom; each step opens a page and outlines one spot on it. #}
-<div id="tour" class="tour" role="dialog" aria-labelledby="tour-title" aria-live="polite" hidden>
+{# 6-step tour (app.js, N6 look T-A): the page dims around one spot; a card at the bottom with step dots. #}
+<div id="tour-hole" class="tour-hole" hidden aria-hidden="true"></div>
+<div id="tour" class="tour" data-ask="{{ 1 if ask_first else 0 }}" role="dialog" aria-labelledby="tour-title" aria-live="polite" tabindex="-1" hidden>
   <button type="button" class="icon-btn tour-x" data-tour="skip" aria-label="End the tour" title="End the tour">{{ m.icon("x") }}</button>
   <div class="tour-step meta" id="tour-count"></div>
   <h2 id="tour-title"></h2>
   <p id="tour-text"></p>
-  <div class="row"><button type="button" class="btn btn-ghost" data-tour="skip">Skip tour</button>
-    <span class="grow"></span>
+  <div class="row"><span class="tour-dots" id="tour-dots" aria-hidden="true"></span>
     <button type="button" class="btn" data-tour="back">Back</button>
     <button type="button" class="btn btn-primary" data-tour="next">Next</button></div>
 </div>
 
 {% if public_demo %}{# D-12 (Brian, 2026-11-25): first visit to the public demo. Shown once per browser (app.js), dismissed for good. #}
-<div id="demo-welcome" class="tour demo-welcome" role="dialog" aria-labelledby="demo-welcome-title" hidden>
+<div id="demo-welcome" class="tour demo-welcome" role="dialog" aria-labelledby="demo-welcome-title" tabindex="-1" hidden>
   <button type="button" class="icon-btn tour-x" data-demo-welcome aria-label="Close" title="Close">{{ m.icon("x") }}</button>
   <h2 id="demo-welcome-title">Welcome to the Scribe Bot demo</h2>
   <p>Click around on your phone or computer to see how it looks and works. The meetings are made up.</p>
@@ -162,7 +165,7 @@
 {% if not in_pane and request.url.path in ('/conversations', '/people') and not request.query_params.get('trash') %}
 {# Desktop reading pane (Brian picked A1, 2026-11-23): a talk or person opens beside the list; drag the line to resize #}
 <aside class="rpane" id="rpane" aria-label="Preview" hidden>
-  <div class="rpane-drag" data-rpane-drag title="Drag to resize" role="separator" aria-orientation="vertical"></div>
+  <div class="rpane-drag" data-rpane-drag title="Drag to resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Preview width: arrow keys make it wider or narrower" aria-controls="rpane"></div>
   <div class="rpane-bar"><a class="btn btn-ghost btn-sm" data-rpane-full href="#">Open full page {{ m.icon("chev") }}</a>{# F50: same tab, so › like every same-tab Open (↗ is for new tab) #}<span class="grow"></span>
     <button type="button" class="icon-btn" data-rpane-close aria-label="Close the preview" title="Close the preview">{{ m.icon("x") }}</button></div>
   <iframe name="rpane" title="Preview" data-rpane-frame></iframe>

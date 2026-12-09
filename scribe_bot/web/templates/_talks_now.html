@@ -1,21 +1,21 @@
+{% import "macros.html" as m %}
 {# Brian (2026-11-21): talks still processing sit at the top of Talks, on their own. When one finishes, the page
-   reloads (the fragment answers HX-Refresh) and it folds into This week / Last week like the rest. Polls every 15 s. #}
-<div id="talks-now"{% if jobs %} hx-get="/progress/talks?n={{ jobs|length }}" hx-trigger="every 15s" hx-swap="outerHTML"{% endif %}>
-{% if jobs %}
-<div class="card talks-now">
-  <h3 class="list-head" id="g-processing-now">Processing now</h3>
-  {% for j in jobs %}
-  <div class="item tap-row now-row"><div class="item-main">
-    <a class="item-link" href="{{ '/conversations/' ~ j.conversation_id if j.conversation_id else '/processing#now' }}">{{ j.title|recorder_title }}</a>
-    <div class="item-sub">
-      {% if j.paused %}<span><b>Paused</b>{% if j.resume_label %} · resumes {{ j.resume_label }}{% endif %}</span>
-      {% elif not j.started %}<span>{{ 'Starts ~' ~ j.starts if j.starts else 'Waiting its turn' }}</span>
-      {% else %}<span>{{ j.current.label if j.current else 'Finishing' }}</span>{% endif %}
-      <span>{{ j.minutes|round|int }} min</span>{% if not j.paused %}<span>ready ~{{ j.eta }}</span>{% endif %}
-    </div>
-    <div class="progress-bar"><div class="meter" role="progressbar" aria-label="Processing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.percent }}"><span style="width:{{ j.percent }}%"></span></div><b>{{ j.percent }}%</b></div>
-  </div></div>
-  {% endfor %}
+   reloads (the fragment answers HX-Refresh) and it folds into This week / Last week like the rest. Polls every 5 s (S1, 2026-12-08).
+   T19 P2 (Brian picked 2026-12-08): folded to ONE line: "N processing", the first one's step and %, and when all are done.
+   One talk: its title, tap = that talk. Several: tap = the Processing page, which lists each one. #}
+<div id="talks-now"{% if jobs %} hx-get="/progress/talks?n={{ jobs|length }}" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+{% if jobs %}{% set j = jobs[0] %}{% set last = jobs[-1] %}
+<div class="card talks-now" aria-labelledby="g-processing-now">
+  <a class="row1" id="g-processing-now" href="{{ '/conversations/' ~ j.conversation_id if jobs|length == 1 and j.conversation_id else '/processing#now' }}">
+    <span class="rdot{{ ' paused' if j.paused }}" aria-hidden="true"></span>
+    <span class="r1-t">{% if jobs|length == 1 %}{{ j.title|recorder_title }}{% else %}{{ jobs|length }} processing{% endif %}
+      <small>{% if j.paused %}Paused{% if j.resume_label %} · resumes {{ j.resume_label }}{% endif %}
+        {% elif not j.started %}{{ 'Starts ~' ~ j.starts if j.starts else 'Waiting its turn' }}
+        {% else %}{{ j.current.label if j.current and jobs|length == 1 else '' }}{{ ' · ' if j.current and jobs|length == 1 }}{{ j.percent }}%{{ ' on the first' if jobs|length > 1 }}{% endif %}
+        {%- if not last.paused %} · <span class="nowrap">{{ 'all done' if jobs|length > 1 else 'ready' }} ~{{ last.eta }}</span>{% endif %}</small></span>
+    <span class="go" aria-hidden="true">{{ m.icon_go() }}</span>
+  </a>
+  <div class="now-bar" role="progressbar" aria-label="Processing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ j.percent }}"><span style="width:{{ j.percent }}%"></span></div>
 </div>
 {% endif %}
 </div>

@@ -1,4 +1,5 @@
 """Round 3 tasks (Brian, 2026-11-25): U10 Undo of Not needed, and the gray title that only went away after Done + Undo."""
+import re
 from pathlib import Path
 
 from test_web_pages import env, one  # noqa: F401
@@ -90,7 +91,8 @@ def test_b24_trash_rows_are_short_on_a_phone():
     tpl = (root / "templates/conversations.html").read_text()
     assert "kept until" in tpl and "<span>removed for good" not in tpl
     css = (root / "static/app.css").read_text()
-    assert "#trash-list .tr-row .tr-act { flex-basis: 100%" in css     # Restore on its own line on a phone
+    # P2.2 (Brian, 2026-11-23): Restore no longer sits on its own line on a phone; it's at the row's right
+    assert "#trash-list .tr-row { flex-wrap: nowrap }" in css and "flex-basis: 100%; justify-content: flex-start" not in css
     assert "#trash-list.picking .tr-act { display: none }" in css       # U11P: compact while picking
 
 
@@ -119,7 +121,7 @@ def test_b26_tour_has_a_close_button_and_ends_on_an_outside_tap():
     base = (web / "templates/base.html").read_text()
     assert 'class="icon-btn tour-x" data-tour="skip"' in base
     js = (web / "static/app.js").read_text()
-    assert "!card.contains(e.target)) { setTour(null)" in js and 'e.key === "Escape" && card && !card.hidden' in js
+    assert "!tourState() || card.contains(e.target)) return;" in js and 'e.key === "Escape" && card && !card.hidden' in js
     assert "tour-cta" in (web / "templates/help.html").read_text()
 
 
@@ -178,7 +180,8 @@ def test_b15_learning_talk_without_people_notes_hides_the_section(env):
     assert 'id="sec-facts"' not in html and "People notes" not in html
     conn.execute("UPDATE conversation SET type = 'multi' WHERE id = 1")
     conn.commit()
-    assert 'id="sec-facts"' in client.get("/conversations/1").text     # other talks keep it, even when empty
+    other = client.get("/conversations/1").text     # P2.5: other talks leave the empty box out too, and name it on one line
+    assert 'id="sec-facts"' not in other and re.search(r'class="meta none-line">Nothing found:[^<]*People notes', other)
 
 
 def test_b31_ledger_and_backups_fold_and_filter(env):
@@ -337,8 +340,9 @@ def test_b18_speed_log_times_back(env):
     assert "bfc /conversations total=42" in (cfg.data_dir / "logs" / "speed.log").read_text()
 
 
-def test_b23_forward_link_bottom_right(env):
-    """B23: Your speaking's onward link sits on its own line at the bottom right, named Talks like everywhere else."""
+def test_n7_no_one_off_forward_link_talks_is_in_the_intro_line(env):
+    """N7 (Brian, 2026-11-26): back top-left everywhere, no one-off forward links; Talks is a link in the hint line."""
     client, _, _ = env
     page = client.get("/speaking").text
-    assert '<p class="fwd-link"><a href="/conversations">Talks ›</a></p>' in page and "Conversations →" not in page
+    assert 'class="fwd-link"' not in page and "Conversations →" not in page
+    assert 'on its page in <a href="/conversations">Talks</a>.' in page

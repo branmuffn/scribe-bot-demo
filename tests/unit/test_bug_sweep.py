@@ -45,7 +45,8 @@ def test_summarize_from_the_list_shows_working_and_a_note(env):
     r = client.post("/talks-bulk", data={"ids": "1", "what": "ai", "confirm": "1"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/conversations?note=summarizing"
     page = client.get(r.headers["location"]).text
-    assert "Summarizing." in page and "shows Summarizing until" in page
+    # P3-02 (2026-11-26): no dots on "in progress": a spinning ring (class busy) before the word
+    assert 'busy">Summarizing</span>' in page and "shows Summarizing until" in page
     row = page.split('data-id="1"')[1].split("</div>")[0]
     assert "Summarize" not in row                         # no second swipe to pay twice while it runs
     assert "Each talk shows Working" not in client.get("/conversations?note=<script>").text   # only known notes
@@ -138,7 +139,7 @@ def test_right_click_beyond_list_rows(env):
     """N6 / C4: lines, speakers, tags, pills, editable text, task details, links and ⋯ menus all have a right-click menu."""
     client, _, _ = env
     ui = client.get("/static/ui.js").text
-    for bit in ("function other(e)", "Copy link to this line", "Who said this…", "Fix words", "Talks with ", "Who is it…",
+    for bit in ("function other(e)", "Copy link to this line", "Who said this", "Fix words", "Talks with ", "Who is it",
                 '"Edit " + lab', "Open in new tab", "function mirror(panel)", "window.ScribeToast = note"):
         assert bit in ui, bit
     assert "select.pill-sel" in ui                                        # Area / Type pills list their choices

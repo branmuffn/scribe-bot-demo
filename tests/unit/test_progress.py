@@ -115,14 +115,14 @@ def test_today_shows_live_processing_card(tmp_path):
     conn, client = web(tmp_path)
     job = add_job(conn, add_recording(conn, 600))
     add_run(conn, job, "audio", datetime.now(timezone.utc) - timedelta(seconds=30), datetime.now(timezone.utc))
-    page = client.get("/").text
-    assert "Processing" in page and "Step 2 of 7" in page and "Transcribing" in page and "ready ~" in page
-    assert 'hx-trigger="every 15s"' in page
-    # the full bar: percent, time left and each step (same card on Status)
-    assert 'aria-valuenow="' in page and "%</b>" in page and " left</span>" in page
-    assert "Each step" in page and "✓ Preparing audio" in page and "○ Separating speakers" in page
+    page = client.get("/").text                    # Today (C2a, kept 2026-12-08): one line, live refresh every 5 s (S1)
+    assert 'class="card prog-one"' in page and "Transcribing" in page and "ready ~" in page and 'hx-trigger="every 5s"' in page
+    assert 'href="/processing"' in page and 'aria-valuenow="' in page
+    # the full bar: percent, time left and each step (Status and Processing)
     status = client.get("/status").text
     assert "Processing now" in status and "Each step" in status and "Step 2 of 7" in status
+    assert "%</b>" in status and " left</span>" in status
+    assert "Preparing audio</span>" in status and "Separating speakers</span>" in status and 'class="st-mark"' in status
 
 
 def test_progress_fragment_stops_polling_when_idle(tmp_path):

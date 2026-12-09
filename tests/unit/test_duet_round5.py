@@ -200,9 +200,9 @@ def test_r5_17_more_and_settings_have_the_back_link_at_the_top(env):
         main = page[page.index('id="content"'):]
         assert main.split(">", 1)[1].lstrip().startswith('<a class="back-link'), path   # first thing on the page
     page = client.get("/settings/appearance").text
-    assert 'class="back-link settings-back" href="/settings">‹ Settings' in page          # phone: up to the list
-    assert 'class="back-link settings-back-wide" href="/">‹ Today' in page               # computer: groups are on the left
-    assert page.count("‹ Settings") == 1
+    assert 'class="back-link settings-back" href="/settings?list=1"><svg class="icon ic-go ic-back" aria-hidden="true"><use href="#i-chev"/></svg>Settings' in page          # phone: up to the list
+    assert 'class="back-link settings-back-wide" href="/"><svg class="icon ic-go ic-back" aria-hidden="true"><use href="#i-chev"/></svg>Today' in page               # computer: groups are on the left
+    assert page.count("Settings</a>") == 1
     assert ".settings-back { display: none } .settings-back-wide { display: inline-flex }" in CSS
 
 
@@ -210,7 +210,7 @@ def test_r5_18_undo_notes_are_short_with_no_item_names():
     """Brian's rule: status notes stay short ("Moved to Trash", no item names). Task and person notes quoted the whole
     title, which wrapped to two lines on a phone and got cut off."""
     import re
-    src = (Path(__file__).resolve().parents[2] / "scribe_bot" / "web" / "routes.py").read_text()
+    src = "".join(p.read_text() for p in sorted((Path(__file__).resolve().parents[2] / "scribe_bot" / "web" / "routes").glob("*.py")))   # P4: one file per area
     labels = re.findall(r'undo\.save\(conn, (f?"[^"]*")', src)
     assert labels
     for lab in labels:
@@ -314,10 +314,10 @@ def test_r5_25_confirm_page_has_a_back_link_and_whole_tokens(env, tmp_path):
     waiting(conn, folder, rid=20)
     conn.commit()
     page = client.get("/inbox-bulk/ai?ids=20").text
-    assert '<a class="back-link" href="/inbox">‹ Inbox</a>' in page and ".0 tokens" not in page and "tokens" in page
-    assert '<a class="back-link" href="/conversations">‹ Talks</a>' in client.get("/talks-bulk/ai?ids=1").text
+    assert '<a class="back-link" href="/inbox"><svg class="icon ic-go ic-back" aria-hidden="true"><use href="#i-chev"/></svg>Inbox</a>' in page and ".0 tokens" not in page and "tokens" in page
+    assert '<a class="back-link" href="/conversations"><svg class="icon ic-go ic-back" aria-hidden="true"><use href="#i-chev"/></svg>Talks</a>' in client.get("/talks-bulk/ai?ids=1").text
     rid = one(conn, "SELECT id FROM review_item WHERE ref_id = 20")
-    assert '<a class="back-link" href="/review">‹ Review</a>' in client.get(f"/review/{rid}/confirm").text
+    assert '<a class="back-link" href="/review"><svg class="icon ic-go ic-back" aria-hidden="true"><use href="#i-chev"/></svg>Review</a>' in client.get(f"/review/{rid}/confirm").text
     # inline (inside the page it was opened from) it has no back link of its own
     assert "back-link" not in client.get("/inbox-bulk/ai?ids=20", headers={"hx-request": "true"}).text
 
@@ -328,7 +328,7 @@ def test_r5_26_fold_labels_say_hide_never_less():
     import re
     for src in (APP, UI):
         assert not re.search(r"""textContent = [^;]*["'](See |Show )?[Ll]ess["']""", src)
-    assert APP.count('? "Hide" :') >= 3
+    assert APP.count('? "Hide" :') >= 2   # the talk's speakers fold is gone: every speaker now shows (no "+N more")
 
 
 def test_r5_27_drawn_icons_not_emoji_in_icon_slots(env):

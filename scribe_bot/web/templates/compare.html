@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Compare models · Scribe Bot{% endblock %}
-{% block back %}<a class="back-link" href="/conversations/{{ c.id }}">‹ {{ c.title }}</a>{% endblock %}
+{% block back %}<a class="back-link" href="/conversations/{{ c.id }}">{{ m.icon_go(1) }}{{ c.title }}</a>{% endblock %}
 {% block body %}
 {# Brian 2026-11-19: same transcript, two models, side by side; keep one. Keeping the new one replaces the AI notes
    like Re-run AI does (tasks you already finished or rated stay). #}

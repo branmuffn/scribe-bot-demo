@@ -11,7 +11,10 @@ import os
 import time
 from pathlib import Path
 
-os.environ.setdefault("TZ", "America/New_York")   # dates on the pages read like the local app's, not UTC
+# Dates on the pages read like the local app's (US Eastern), not UTC. Set, not setdefault: Vercel's servers come with
+# TZ=":UTC" already set, so setdefault did nothing and every time showed 5 hours ahead (found 2026-12-09). Written as
+# a rule (EST5EDT, US daylight-saving dates) so it works even where the server has no time-zone files.
+os.environ["TZ"] = "EST5EDT,M3.2.0,M11.1.0"
 if hasattr(time, "tzset"):
     time.tzset()
 DATA = Path(os.environ.setdefault("SCRIBE_BOT_DATA", "/tmp/scribe-bot-demo-data"))

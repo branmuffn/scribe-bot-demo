@@ -101,6 +101,7 @@
 
 {# Keyboard shortcuts: one list for the "?" dialog and the Help page. app.js implements them. #}
 {% macro shortcut_list() -%}
+<p class="keys-off-note" role="note">One-letter shortcuts are off on this device (Settings › Appearance). Esc still closes things.</p>
 <dl class="keys">
   <dt><kbd>Space</kbd></dt><dd>Play / pause the recording</dd>
   <dt><kbd>k</kbd> / <kbd>j</kbd></dt><dd>Next / previous transcript line</dd>
@@ -112,6 +113,12 @@
   <dd>Go to Today, Talks, Tasks, People, Review, Settings</dd>
   <dt><kbd>?</kbd></dt><dd>Show this list</dd>
 </dl>
+{%- endmacro %}
+
+{# V6-3 (a11y SB-18, Brian picked A, 2026-12-09): on every part that refreshes on its own. app.js pauses all of them in
+   this tab until Resume (the label and icon flip); screen readers hear "Updates paused" / "Updates on". #}
+{% macro live_pause() -%}
+<button type="button" class="btn btn-ghost btn-sm live-pause" data-live-pause><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><span class="lp-t">Pause updates</span></button>
 {%- endmacro %}
 
 {# Badges #}
@@ -149,8 +156,8 @@
 {# P2.5: the sections that came out empty, named on one line instead of a box each ("Nothing found: Decisions"). #}
 {% macro none_line(parts) %}{% set empty = parts|rejectattr(1)|map(attribute=0)|list %}{% if empty %}<p class="meta none-line">Nothing found: {{ empty|join(" · ") }}</p>{% endif %}{% endmacro %}
 
-{% macro section(title, count=None, id=None, help=None) %}
-<div class="section-head"{% if id %} id="{{ id }}"{% endif %}>{% if title %}<h2>{{ title }}</h2>{% endif %}{% if count is not none %}<span class="count">{{ count }}</span>{% endif %}</div>
+{% macro section(title, count=None, id=None, help=None, live=False) %}
+<div class="section-head"{% if id %} id="{{ id }}"{% endif %}>{% if title %}<h2>{{ title }}</h2>{% endif %}{% if count is not none %}<span class="count">{{ count }}</span>{% endif %}{% if live %}<span class="aside">{{ live_pause() }}</span>{% endif %}</div>
 {% if help %}<p class="section-help">{{ help }}</p>{% endif %}
 {% endmacro %}
 

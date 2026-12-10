@@ -42,6 +42,7 @@
     document.querySelectorAll("[data-density-set]").forEach(function (b) { var on = b.dataset.densitySet === html.dataset.density; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     document.querySelectorAll("[data-pane-set]").forEach(function (b) { var on = b.dataset.paneSet === html.dataset.pane; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     document.querySelectorAll("[data-pnotes-set]").forEach(function (b) { var on = b.dataset.pnotesSet === html.dataset.pnotes; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    document.querySelectorAll("[data-keys-set]").forEach(function (b) { var on = b.dataset.keysSet === html.dataset.keys; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
   }
   document.addEventListener("click", function (e) {
     var d = closest(e.target, "[data-density-set]");
@@ -53,6 +54,10 @@
     if (pn) { html.dataset.pnotes = pn.dataset.pnotesSet; cookie("pnotes", pn.dataset.pnotesSet); paintQs();
       // F68: and so does the people-notes look
       document.querySelectorAll("iframe").forEach(function (f) { try { var fd = f.contentDocument && f.contentDocument.documentElement; if (fd) fd.dataset.pnotes = pn.dataset.pnotesSet; } catch (_) {} });
+      return; }
+    var ks = closest(e.target, "[data-keys-set]");   // V6-2: one-letter shortcuts on/off (app.js checks html[data-keys])
+    if (ks) { html.dataset.keys = ks.dataset.keysSet; cookie("keys", ks.dataset.keysSet); paintQs();
+      document.querySelectorAll("iframe").forEach(function (f) { try { var fd = f.contentDocument && f.contentDocument.documentElement; if (fd) fd.dataset.keys = ks.dataset.keysSet; } catch (_) {} });
       return; }
     var p = closest(e.target, "[data-pane-set]");
     if (p) { html.dataset.pane = p.dataset.paneSet; cookie("pane", p.dataset.paneSet); paintQs(); paneMode(); return; }
@@ -248,7 +253,8 @@
     if (closest(e.target, "[data-drawer-close]") || closest(e.target, ".drawer a")) closeDrawer();
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrawer(); });
-  document.addEventListener("htmx:beforeSwap", function () { var d = drawer(); if (d) { d.hidden = true; setDp(0); html.classList.remove("pop-lock"); } mark(false); });
+  document.addEventListener("htmx:beforeSwap", function (e) { if (window.sbBgSwap && window.sbBgSwap(e)) return;   // V6-3: a self-refresh leaves it open
+    var d = drawer(); if (d) { d.hidden = true; setDp(0); html.classList.remove("pop-lock"); } mark(false); });
   // a window made wide hides the menu (CSS) but leaves it open for when it narrows again: the page is usable meanwhile
   function wideMark() { var d = drawer(); mark(!!(d && !d.hidden && !wide.matches)); }
   wide.addEventListener ? wide.addEventListener("change", wideMark) : wide.addListener(wideMark);
@@ -682,7 +688,7 @@
       bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus(); }
   });
   addEventListener("scroll", close, true); addEventListener("resize", close); addEventListener("blur", close);
-  document.addEventListener("htmx:beforeSwap", close);
+  document.addEventListener("htmx:beforeSwap", function (e) { if (!(window.sbBgSwap && window.sbBgSwap(e))) close(); });   // V6-3: not on a self-refresh
 })();
 
 /* Shift-click ticks a range on the whole row, not only its checkbox (Brian's bug list): on Talks, Inbox and People a
@@ -791,7 +797,7 @@ document.addEventListener("click", function (e) {
     box.querySelectorAll(".sf-row").forEach(function (r) { r.hidden = q && r.querySelector("b").textContent.toLowerCase().indexOf(q) < 0; });
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && box) close(); });
-  document.addEventListener("htmx:beforeSwap", close);
+  document.addEventListener("htmx:beforeSwap", function (e) { if (!(window.sbBgSwap && window.sbBgSwap(e))) close(); });   // V6-3: not on a self-refresh
 })();
 
 /* T7 (Brian, 2026-11-25): "‹ Talks" (and every other back link) sometimes took ~5 s. When the page it points to is the
@@ -1157,7 +1163,7 @@ document.addEventListener("input", function (e) {
   // scroll on their own, and a fixed menu stayed where it was while its drop-down scrolled away)
   addEventListener("scroll", function (e) { if (menu && !(e.target.nodeType === 1 && menu.contains(e.target))) close(); }, { capture: true, passive: true });
   addEventListener("resize", close);
-  document.addEventListener("htmx:beforeSwap", close);
+  document.addEventListener("htmx:beforeSwap", function (e) { if (!(window.sbBgSwap && window.sbBgSwap(e))) close(); });   // V6-3: not on a self-refresh
 })();
 
 /* P5-10 A (Brian picked, 2026-11-26): Talks and People use the Inbox layout on a computer with the pane on the right.

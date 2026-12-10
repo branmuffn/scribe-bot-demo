@@ -189,7 +189,7 @@
 <div class="conv-items">
 {% if processing and not processing.done %}{# still processing: the live card, refreshed every 5 s (S1) #}
 <div id="conv-progress" hx-get="{{ request.url.path }}" hx-trigger="every 5s" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
-  <section class="section"><div class="card">{{ m.progress_item(processing, here=True) }}</div></section></div>
+  <section class="section"><div class="card">{{ m.progress_item(processing, here=True) }}</div><div class="live-row">{{ m.live_pause() }}</div></section></div>
 {% endif %}
 {% if bare %}{# no AI notes: one short card instead of empty headings (Brian, 2026-11-21) #}
 <section class="section" id="sec-plain">

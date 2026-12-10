@@ -321,6 +321,7 @@ window.sbSmooth = (function () {
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement)) return;
+    if (document.documentElement.dataset.keys === "off") return;   // V6-2: turned off in Settings > Appearance
     if (Date.now() - goAt < 1500 && GO[e.key]) { goAt = 0; location.href = GO[e.key]; return; }   // "g" then a letter
     goAt = 0;
     var a = player();
@@ -562,19 +563,81 @@ window.sbSmooth = (function () {
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tidy); else tidy();
   document.addEventListener("htmx:afterSettle", tidy);
 
-  // The Undo bar fades after 6 s (Undo still works from a page reload for 10 min via the server).
-  // SB-02 (a11y, 2026-12-08): it waits while the mouse is over it or the keyboard is in it, and starts its 6 s again
-  // when they leave; screen readers hear what it says (sbSay). Fingers: no change (a touch never counts as hovering).
-  var undoTimer, undoMouse = false;
-  function undoAutoHide() {
+  // V6-3 (a11y SB-18, Brian picked A, 2026-12-09): parts that refresh on their own (Status tiles, processing progress,
+  // a talk still being transcribed, the deleted-elsewhere check) get a "Pause updates" button (macros.live_pause).
+  // It pauses every self-refresh in this tab until Resume (sessionStorage: a new tab or tomorrow starts live again).
+  // And a self-refresh now keeps your place: the keyboard stays on the same thing (below), and menus, the phone
+  // drawer, sheets and a playing voice sample no longer close when one lands (they check sbBgSwap).
+  var LIVE_KEY = "live-paused";
+  function livePaused() { try { return sessionStorage.getItem(LIVE_KEY) === "1"; } catch (_) { return false; } }
+  window.sbLivePaused = livePaused;
+  // true for a swap the page did by itself (hx-trigger "every …" or "load"), not one you asked for
+  window.sbBgSwap = function (e) { var el = e && e.detail && e.detail.elt; return !!(el && el.getAttribute && /\b(every|load)\b/.test(el.getAttribute("hx-trigger") || "")); };
+  function paintLive() {
+    var off = livePaused();
+    document.querySelectorAll("[data-live-pause]").forEach(function (b) {
+      b.classList.toggle("on", off);
+      var t = b.querySelector(".lp-t"); if (t) t.textContent = off ? "Resume updates" : "Pause updates";
+      var u = b.querySelector("use"); if (u) u.setAttribute("href", off ? "#i-play" : "#i-pause");
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-live-pause]");
+    if (!b) return;
+    var off = !livePaused();
+    try { if (off) sessionStorage.setItem(LIVE_KEY, "1"); else sessionStorage.removeItem(LIVE_KEY); } catch (_) {}
+    paintLive();
+    if (window.sbSay) window.sbSay(off ? "Updates paused" : "Updates on");
+  });
+  document.addEventListener("htmx:beforeRequest", function (e) {
+    var el = e.detail && e.detail.elt;
+    if (el && livePaused() && /\bevery\b/.test(el.getAttribute("hx-trigger") || "")) e.preventDefault();   // the timer keeps ticking; nothing loads
+  });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paintLive); else paintLive();
+  document.addEventListener("htmx:afterSettle", paintLive);
+  var FOC = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea, summary, [tabindex]:not([tabindex="-1"])';
+  var keepFocus = null;
+  document.addEventListener("htmx:beforeSwap", function (e) {
+    keepFocus = null;
+    var t = e.detail.target, a = document.activeElement;
+    if (!window.sbBgSwap(e) || !t || !a || a === document.body || !t.contains(a)) return;
+    keepFocus = { id: a.id, tid: t.id, i: [].indexOf.call(t.querySelectorAll(FOC), a) };
+  });
+  document.addEventListener("htmx:afterSettle", function () {
+    var k = keepFocus; keepFocus = null;
+    if (!k || (document.activeElement && document.activeElement !== document.body)) return;
+    var el = k.id ? document.getElementById(k.id) : null, t = k.tid ? document.getElementById(k.tid) : null;
+    if (!el && t && k.i >= 0) el = t.querySelectorAll(FOC)[k.i];
+    if (el && el.focus) el.focus({ preventScroll: true });
+  });
+
+  // The Undo bar fades after a few seconds (Undo still works from a page reload for 10 min via the server).
+  // SB-02 (a11y, 2026-12-08): it waits while the mouse is over it or the keyboard is in it; screen readers hear what it
+  // says (sbSay). V6-1 (Brian picked A with 5 s, 2026-12-09): 5 s, a thin line along its bottom shows the time left,
+  // and a finger held on it counts too. While held, the line stops; letting go starts the full 5 s again.
+  var UNDO_MS = 5000;
+  var undoTimer, undoMouse = false, undoTouch = false;
+  function undoHeld(b) { return (undoMouse && b.matches(":hover")) || b.matches(":focus-within") || undoTouch; }
+  // again = start the 5 s over (after a hold ends). Otherwise a bar already counting down is left alone, so a page
+  // that refreshes itself every few seconds doesn't keep refilling it; a new or rewritten bar starts its own 5 s.
+  function undoAutoHide(again) {
     var b = document.getElementById("undo-bar");
+    if (!b) return;
+    if (b.hidden || b.classList.contains("net-note")) { clearTimeout(undoTimer); b.classList.remove("undo-timing", "undo-held"); b._timed = null; return; }
+    var key = b.textContent.replace(/\s+/g, " ").trim() + b.childElementCount;
+    if (undoHeld(b)) { clearTimeout(undoTimer); b._timed = key; b.classList.add("undo-timing", "undo-held"); undoSay(b); return; }
+    if (again !== true && b._timed === key && b.classList.contains("undo-timing")) return;
+    b._timed = key;
     clearTimeout(undoTimer);
-    if (b && !b.hidden && !b.classList.contains("net-note")) undoTimer = setTimeout(function () {
-      if ((undoMouse && b.matches(":hover")) || b.matches(":focus-within")) return;   // held open; mouse-out or focus-out starts it again
+    b.style.setProperty("--undo-ms", UNDO_MS + "ms");
+    b.classList.remove("undo-timing", "undo-held"); void b.offsetWidth; b.classList.add("undo-timing");   // the line starts full
+    undoTimer = setTimeout(function () {
+      if (undoHeld(b)) { b.classList.add("undo-held"); return; }   // held at the last moment; letting go starts it again
       b.hidden = true;
-    }, 6000);
+    }, UNDO_MS);
     undoSay(b);
   }
+  function undoHold(b) { clearTimeout(undoTimer); b.classList.add("undo-held"); }
   window.sbUndoSay = function () { var b = document.getElementById("undo-bar"); if (b) { b._said = null; undoSay(b); } };   // the quick actions reuse the bar
   // each bar (a new one arrives with every swap, the quick actions rewrite it) is read out once
   function undoSay(b) {
@@ -585,17 +648,31 @@ window.sbSmooth = (function () {
     window.sbSay(text + (b.querySelector(".undo-btn") ? ". Undo is available." : ""));
   }
   document.addEventListener("pointerover", function (e) {
-    if (e.target.closest && e.target.closest("#undo-bar")) undoMouse = e.pointerType === "mouse";
+    var b = e.target.closest && e.target.closest("#undo-bar");
+    if (!b) return;
+    undoMouse = e.pointerType === "mouse";
+    if (undoMouse && !b.hidden && !b.classList.contains("net-note")) undoHold(b);
   });
   document.addEventListener("pointerout", function (e) {
     var b = e.target.closest && e.target.closest("#undo-bar");
     if (!b || !undoMouse || (e.relatedTarget && b.contains(e.relatedTarget))) return;
-    undoMouse = false; undoAutoHide();
+    undoMouse = false; undoAutoHide(true);
+  });
+  document.addEventListener("focusin", function (e) {
+    var b = e.target.closest && e.target.closest("#undo-bar");
+    if (b && !b.hidden && !b.classList.contains("net-note")) undoHold(b);
   });
   document.addEventListener("focusout", function (e) {
     var b = e.target.closest && e.target.closest("#undo-bar");
-    if (b && !(e.relatedTarget && b.contains(e.relatedTarget))) setTimeout(function () { if (!b.matches(":focus-within")) undoAutoHide(); }, 0);
+    if (b && !(e.relatedTarget && b.contains(e.relatedTarget))) setTimeout(function () { if (!b.matches(":focus-within")) undoAutoHide(true); }, 0);
   });
+  // a finger (or pen) on the bar holds it too, until it lifts
+  document.addEventListener("pointerdown", function (e) {
+    var b = e.target.closest && e.target.closest("#undo-bar");
+    if (b && e.pointerType !== "mouse" && !b.hidden && !b.classList.contains("net-note")) { undoTouch = true; undoHold(b); }
+  });
+  function undoLift() { if (!undoTouch) return; undoTouch = false; setTimeout(function () { undoAutoHide(true); }, 0); }
+  document.addEventListener("pointerup", undoLift); document.addEventListener("pointercancel", undoLift);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", undoAutoHide); else undoAutoHide();
   document.addEventListener("htmx:afterSettle", undoAutoHide);
   // Brian, 2026-11-20: it also hides by itself after fixes that refresh without htmx (fix who said what), and a
@@ -618,7 +695,7 @@ window.sbSmooth = (function () {
     if (!swipe) return;
     var b = swipe.b, far = Math.abs(swipe.dx) > 70; swipe = null;
     b.style.transition = ""; b.style.transform = ""; b.style.opacity = "";
-    if (far) { b.hidden = true; clearTimeout(undoTimer); }
+    if (far) { undoTouch = false; b.hidden = true; clearTimeout(undoTimer); }
   }
   document.addEventListener("pointerup", swipeEnd); document.addEventListener("pointercancel", swipeEnd);
 
@@ -2158,6 +2235,7 @@ document.addEventListener("click", function (e) {
   }, true);
   var reopen = null;
   document.addEventListener("htmx:beforeRequest", function (e) {
+    if (window.sbBgSwap(e)) return;   // V6-3: a self-refresh in between must not forget the sheet to reopen
     var el = e.target, keep = el.closest && el.closest("[data-keep-open], form.inline-edit");
     var sh = keep && keep.closest("details.fx-sheet[open]");
     reopen = sh && sh.id ? sh.id : null;
@@ -2455,7 +2533,7 @@ document.addEventListener("click", function (e) {
     var r = e.target.closest && e.target.closest("[data-sw]");   // the lift right after a swipe must not open the row
     if (r && r.dataset.swJust && Date.now() - r.dataset.swJust < 400) { e.preventDefault(); e.stopPropagation(); }
   }, true);
-  document.addEventListener("htmx:beforeRequest", function () { if (open) close(open); });
+  document.addEventListener("htmx:beforeRequest", function (e) { if (open && !window.sbBgSwap(e)) close(open); });   // V6-3: not on a self-refresh
 })();
 
 /* Tap outside to get out (Brian, 2026-11-22): every small pop-up panel (a speaker's "Who is it?", ＋ Tag, a line's
@@ -2674,7 +2752,8 @@ document.addEventListener("click", function (e) {
      so watching both screens it looked broken. Now every 5 s while this page is on screen and was used in the last
      3 minutes (a tiny request), every 25 s when idle; any tap, key or mouse move after idling checks at once. */
   var used = Date.now(), lastPing = 0;
-  function tick() { var idle = Date.now() - used > 180000; if (Date.now() - lastPing >= (idle ? 25000 : 5000) - 300) { lastPing = Date.now(); ping(); } }
+  function tick() { if (window.sbLivePaused && window.sbLivePaused()) return;   // V6-3: paused with "Pause updates"
+    var idle = Date.now() - used > 180000; if (Date.now() - lastPing >= (idle ? 25000 : 5000) - 300) { lastPing = Date.now(); ping(); } }
   setInterval(tick, 5000);
   ["pointerdown", "keydown", "mousemove", "touchstart"].forEach(function (ev) { addEventListener(ev, function () {
     var wasIdle = Date.now() - used > 180000; used = Date.now(); if (wasIdle) { lastPing = Date.now(); ping(); } }, { passive: true, capture: true }); });
@@ -3004,7 +3083,7 @@ document.addEventListener("click", function (e) {
     var p = au.play(); if (p && p.catch) p.catch(function () { stop(); });
   }, true);
   document.addEventListener("play", function (e) { if (e.target && e.target.id === "player") stop(); }, true);
-  document.addEventListener("htmx:beforeSwap", stop);
+  document.addEventListener("htmx:beforeSwap", function (e) { if (!window.sbBgSwap(e)) stop(); });   // V6-3: a self-refresh doesn't stop it
   document.addEventListener("toggle", function (e) { if (btn && e.target.tagName === "DETAILS" && !e.target.open && e.target.contains(btn)) stop(); }, true);
 })();
 

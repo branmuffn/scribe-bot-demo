@@ -25,11 +25,12 @@ def test_one_quiet_status_region_reads_notes_out(env):
     assert 'n.setAttribute("aria-hidden", "true")' in UI and "window.sbSay(t)" in UI   # ScribeToast reads via sbSay
 
 
-def test_undo_bar_waits_for_hover_and_focus_only():
-    # SB-02: held open by a mouse over it or the keyboard in it; a touch never counts; no longer timer
+def test_undo_bar_waits_for_hover_and_focus():
+    # SB-02: held open by a mouse over it or the keyboard in it (V6-1, 2026-12-09: a finger on it too, 5 s; see
+    # test_v6_controls.py)
     assert '(undoMouse && b.matches(":hover")) || b.matches(":focus-within")' in APP
     assert 'undoMouse = e.pointerType === "mouse"' in APP
-    assert "}, 6000);" in APP
+    assert "var UNDO_MS = 5000;" in APP and "}, UNDO_MS);" in APP
     assert APP.count("window.sbUndoSay()") >= 3   # every writer of the bar announces it
 
 

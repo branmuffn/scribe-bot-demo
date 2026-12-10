@@ -33,9 +33,10 @@
   {{ m.section("M14 health") }}
   {% include "_machine.html" %}
   <details class="card pad" id="ranges"><summary><b>What's normal?</b> The ranges behind each color (or hover over a tile)</summary>
-    <table class="ranges"><tr><th>Reading</th><th>Ranges</th><th>Why it matters</th></tr>
-      {% for k, r in ranges_full %}<tr><td>{{ r[0] }}</td><td>{{ ranges[k] }}</td><td>{{ r[5] }}</td></tr>{% endfor %}
-      <tr><td>Disk health (SMART)</td><td>Good = Verified · Problem = anything else</td><td>A failing drive can lose recordings. Back up and replace.</td></tr>
+    {# V6-4: explicit roles, so a narrow phone's block layout (app.css) still reads as a table #}
+    <table class="ranges" role="table"><tr role="row"><th role="columnheader">Reading</th><th role="columnheader">Ranges</th><th role="columnheader">Why it matters</th></tr>
+      {% for k, r in ranges_full %}<tr role="row"><td role="cell">{{ r[0] }}</td><td role="cell">{{ ranges[k] }}</td><td role="cell">{{ r[5] }}</td></tr>{% endfor %}
+      <tr role="row"><td role="cell">Disk health (SMART)</td><td role="cell">Good = Verified · Problem = anything else</td><td role="cell">A failing drive can lose recordings. Back up and replace.</td></tr>
     </table></details>
 </section>
 

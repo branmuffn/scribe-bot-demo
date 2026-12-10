@@ -63,6 +63,13 @@
       <div class="item-actions"><span class="seg" role="group" aria-label="Reading pane">
         {% for k in ("none", "right", "below") %}<button type="button" data-pane-set="{{ k }}" class="{{ 'on' if rpane == k }}"
           aria-pressed="{{ 'true' if rpane == k else 'false' }}">{{ k|capitalize }}</button>{% endfor %}</span></div></div>
+    {# V6-2 (a11y SB-05, Brian picked A, 2026-12-09): voice control and some screen readers send letters by accident #}
+    {% set keys = 'off' if request.cookies.get('keys') == 'off' else 'on' %}
+    <div class="item set-row desk-only"><div class="item-main"><div class="item-title">One-letter shortcuts</div>
+      <div class="item-sub">k / j move through a transcript, e fixes a line, c copies the summary, / searches, g then a letter goes to a page, Space plays, ? lists them. Turn off if you use voice control or a screen reader. Esc still closes things.</div></div>
+      <div class="item-actions"><span class="seg" role="group" aria-label="One-letter shortcuts">
+        {% for k in ("on", "off") %}<button type="button" data-keys-set="{{ k }}" class="{{ 'on' if keys == k }}"
+          aria-pressed="{{ 'true' if keys == k else 'false' }}">{{ k|capitalize }}</button>{% endfor %}</span></div></div>
   </div>
 </section>
 {% endif %}

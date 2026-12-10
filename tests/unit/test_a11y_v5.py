@@ -84,7 +84,16 @@ def test_warning_badge_faded_text_and_dark_counts():
 
 
 def test_dark_mode_speaker_and_chart_colours_stand_out():
-    """SB-25: in dark mode the bar, chips and dots are a lighter tint with dark names; the purple cost bar is lighter."""
+    """SB-25 + K31 (Brian 2026-12-09, "dark mode bar back"): in dark mode the speaker bar, chips and dots keep their full
+    colours with white names (no lighter tint, no dark names); each still stands out on the dark page (3:1). The purple
+    cost bar is lighter."""
+    assert "var(--sc) 62%, #fff" not in CSS and not re.search(r"\.sp-lab[^{]*\{ color: #1c1917", CSS)
+    dark_page = re.search(r'\[data-theme="dark"\][^{]*\{[^}]*?--bg: (#[0-9a-f]{6})', CSS, re.S)[1]
+    speakers = re.findall(r"--sc: (#[0-9a-f]{6}); background: var\(--sc\)", CSS)
+    assert len(speakers) == 8
+    for c in speakers:
+        assert ratio(c, dark_page) >= 3, (c, round(ratio(c, dark_page), 2))
+        assert ratio(c, "#ffffff") >= 4.5, c
     for theme in (':root:not([data-theme="light"])', ':root[data-theme="dark"]'):
-        assert f"{theme} .talk span:nth-child(n)" in CSS and f"{theme} .talk .sp-lab" in CSS and f"{theme} .cg-3" in CSS
-    assert "background-color: color-mix(in srgb, var(--sc) 62%, #fff)" in CSS and ratio("#a78bfa", "#262220") >= 3
+        assert f"{theme} .cg-3" in CSS
+    assert ratio("#a78bfa", "#262220") >= 3

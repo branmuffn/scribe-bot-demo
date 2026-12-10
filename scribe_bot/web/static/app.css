@@ -184,7 +184,6 @@ a.item-link { color: var(--ink); font-weight: 560 }
 .btn-danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)) }
 .btn-danger:hover { background: var(--bad-soft) }
 .btn-icon { width: var(--tap); padding: 0; border-radius: var(--r-pill) }
-.btn-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)) } .btn-ok:hover { background: var(--ok-soft) }
 .btn-no { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--line)) } .btn-no:hover { background: var(--bad-soft) }
 .btn[aria-pressed="true"] { background: var(--acc-soft); color: var(--acc-soft-ink); border-color: var(--acc) }
 .btn .icon { width: 18px; height: 18px }
@@ -464,6 +463,24 @@ details.edit form textarea, details.edit form .field { flex: 1 1 100% }
 .undo-bar .undo-btn { color: var(--acc-soft); font-weight: 700 }
 .undo-bar .icon-btn { color: var(--bg) }
 @keyframes undo-in { from { opacity: 0; transform: translate(-50%, 8px) } }
+/* V6-1 (Brian picked A with 5 s, 2026-12-09): a thin line along the bottom shows the time left; it stops while a
+   finger, the mouse or the keyboard is on the bar (app.js undoAutoHide). Inset from the round corners, so the bar
+   needs no overflow: hidden (that would clip the buttons' focus rings). Reduced motion: it drops in 5 steps. */
+.undo-bar.undo-timing::after { content: ""; position: absolute; left: var(--r); right: var(--r); bottom: 0; height: 3px;
+  border-radius: 3px 3px 0 0; background: var(--acc-soft); transform-origin: left center; pointer-events: none;
+  animation: undo-left var(--undo-ms, 5s) linear forwards }
+.undo-bar.undo-held::after { animation-play-state: paused }
+@keyframes undo-left { from { transform: scaleX(1) } to { transform: scaleX(0) } }
+/* V6-2: the shortcut list says so when one-letter shortcuts are off on this device */
+.keys-off-note { display: none; margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-sm); background: var(--hover); font-size: var(--fs-sm) }
+html[data-keys="off"] .keys-off-note { display: block }
+/* V6-3: "Pause updates" (macros.live_pause) where a part refreshes on its own; paused, it reads "Resume updates" */
+.live-pause { gap: 6px; white-space: nowrap }
+.live-pause.on { color: var(--acc); font-weight: 700 }
+.live-row { display: flex; justify-content: flex-end; margin-top: var(--s1) }
+.overall { flex-wrap: wrap }
+.overall .live-pause { margin-left: auto }
+@media (prefers-reduced-motion: reduce) { .undo-bar.undo-timing::after { animation-timing-function: steps(5, end) } }
 @media (min-width: 960px) { .undo-bar { bottom: var(--s6); --ub-r: 0px } }
 
 /* Confirm before spending */
@@ -561,6 +578,17 @@ details.filters form { margin-top: var(--s2) }
 .overall { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); margin-bottom: var(--s3); font-weight: 600 }
 .overall.lv-warn { border-color: var(--warn) } .overall.lv-bad { border-color: var(--bad) }
 .ranges td, .ranges th { padding: var(--s1) var(--s2); text-align: left; vertical-align: top; font-size: var(--fs-sm) }
+/* V6-4 (a11y SB-32, Brian picked A, 2026-12-09): on narrow phones (and big text) the 3-column table ran into its card's
+   edge; each reading becomes a short block instead: its name, its ranges, then why it matters. The header row hides
+   (the order says it); the cells keep their table roles for screen readers (status.html sets them). */
+@media (max-width: 520px) {
+  .ranges, .ranges tbody, .ranges tr, .ranges td { display: block; width: auto }
+  .ranges tr:first-child { display: none }
+  .ranges tr { padding: var(--s2) 0; border-top: 1px solid var(--line) }
+  .ranges td { padding: 2px 0; border: 0; overflow-wrap: anywhere }
+  .ranges td:first-child { font-weight: 700 }
+  .ranges td:nth-child(3) { color: var(--ink-2) }
+}
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s3); align-items: start }   /* F23: a closed chart no longer stretches to an open one beside it */
 .chart-card { padding: 0 var(--s4); position: relative }
 .chart-head { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap); padding: var(--s2) 0; cursor: pointer; list-style: none }
@@ -1267,7 +1295,7 @@ select:not(.qp-native):not([multiple]) { -webkit-appearance: none; appearance: n
 .pill::after { content: ""; position: absolute; inset: -3px 0 }
 .pill:active { transform: scale(.97) }
 .pill-pri { background: var(--acc); color: var(--acc-ink); border-color: transparent }
-.speed-card { padding: 12px 14px !important } .speed-head { margin-bottom: 8px } .speed-note { margin: 8px 0 0 }
+.speed-card { padding: 12px 14px !important } .speed-head { margin-bottom: 8px }
 .seg-switch { display: flex; width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; margin: 0 }
 .seg-opt { flex: 1; min-width: 0; min-height: 38px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 6px; border: 0;
   border-radius: 9px; background: none; color: var(--muted); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; line-height: 1.15 }
@@ -1283,7 +1311,7 @@ html.pop-lock { overflow: hidden; overscroll-behavior: none }
 .fx-body, .menu-panel, .chip-pop { overscroll-behavior: contain }
 .chip-menu[open] .chip-pop { max-width: calc(100vw - 16px) }
 /* Talks › Processing now (Brian, 2026-11-21): on its own at the top while a talk is processing */
-.talks-now { margin-bottom: var(--s3) } .now-row .progress-bar .meter { height: 6px; margin: 6px 0 2px }
+.talks-now { margin-bottom: var(--s3) }
 /* Status ring (Brian picked B, 2026-11-21) */
 .sb-ring { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
   background: conic-gradient(var(--acc) calc(var(--p) * 1%), var(--line) 0); }
@@ -3051,12 +3079,8 @@ input, select, textarea, .tick, .cl-tick, .sf-tick, .qs-radio { --line-strong: v
    drawn around the pill itself so it follows its round ends exactly (2 px gap all the way round). */
 .dsearch:has(input:focus) { outline: 3px solid var(--focus); outline-offset: 2px }
 /* V5-5 (SB-15, SB-21, SB-25): speaker colours are one shade darker so white names on them read (4.5:1). A colour picked
-   for a speaker comes in as --sc. In dark mode the bar, chips and dots use a lighter tint of the same colour, so they
-   stand out on the dark page (3:1), with dark names on the bar. */
+   for a speaker comes in as --sc. K31 (Brian 2026-12-09, "dark mode bar back"): dark mode keeps the same full colours
+   with white names (no lighter tint); they still stand out on the dark page (3.25:1 or more). */
 i[style*="--sc"] { background-color: var(--sc) }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .talk span:nth-child(n), :root:not([data-theme="light"]) .legend .speaker-chip:nth-child(n) i, :root:not([data-theme="light"]) i[style*="--sc"] { background-color: color-mix(in srgb, var(--sc) 62%, #fff) } }
-:root[data-theme="dark"] .talk span:nth-child(n), :root[data-theme="dark"] .legend .speaker-chip:nth-child(n) i, :root[data-theme="dark"] i[style*="--sc"] { background-color: color-mix(in srgb, var(--sc) 62%, #fff) }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .talk .sp-lab, :root:not([data-theme="light"]) .talk span .sp-lab { color: #1c1917 } }
-:root[data-theme="dark"] .talk .sp-lab, :root[data-theme="dark"] .talk span .sp-lab { color: #1c1917 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cg-3 { fill: #a78bfa; background: #a78bfa } }
 :root[data-theme="dark"] .cg-3 { fill: #a78bfa; background: #a78bfa }

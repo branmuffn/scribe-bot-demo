@@ -3,7 +3,7 @@
 <div id="progress-live"{% if jobs %} hx-get="/progress/active" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
 {% if jobs %}
 <section class="section">
-  {{ m.section("Processing", jobs|length) }}
+  {{ m.section("Processing", jobs|length, live=True) }}
   {% set j = jobs[0] %}
   {# C2a (Brian, 2026-12-08; kept, classic removed 12-08): Today shows Processing as one line (L8): what's running now, how far, when it's
      ready, how many wait behind it. Pause, Cancel and each step are one tap away on the Processing page. #}

@@ -6,7 +6,8 @@
   hx-trigger="{{ "every 10s [document.visibilityState === 'visible']" if mc_live else 'load' }}">
   {% set flagged = tiles|rejectattr("level", "in", ["ok", "unknown"])|list %}
   <div class="overall card lv-{{ m.overall }}">{{ light(m.overall if tiles else 'unknown') }}
-    <span>{% if not tiles %}No readings yet{% elif flagged %}{% for t in flagged %}{{ t.name }}{{ ', ' if not loop.last }}{% endfor %}{% else %}Everything looks normal{% endif %}</span></div>
+    <span>{% if not tiles %}No readings yet{% elif flagged %}{% for t in flagged %}{{ t.name }}{{ ', ' if not loop.last }}{% endfor %}{% else %}Everything looks normal{% endif %}</span>
+    {%- if mc_live %}{{ ui.live_pause() }}{% endif %}</div>
   <div class="tiles">
     {% for t in tiles %}
     {{ ui.stat_tile(t.name, t.value, t.level, t.tip, href="#chart-" ~ t.key if t.key in chart_keys else None) }}

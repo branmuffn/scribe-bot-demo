@@ -160,7 +160,7 @@ def test_pages_say_talk_not_conversation(demo):
         assert not re.search(r"\b[Cc]onversations?\b", text), (path, re.findall(r".{40}\b[Cc]onversations?\b.{20}", text)[:3])
     js = _static("app.js"); tour = " ".join(re.findall(r'(?:title|text): "([^"]*)"', js[js.index("var TOUR = ["):js.index("];", js.index("var TOUR = ["))]))   # the tour's words
     # N6 (2026-11-26): the new 6-step tour still says talk, never conversation
-    assert "The top of a talk shows" in tour and "any word in any talk" in tour and "conversation" not in tour.lower()
+    assert "The top of a talk counts" in tour and "any word in any talk" in tour and "conversation" not in tour.lower()
 
 
 def test_costs_and_ledger_use_plain_words(demo):
@@ -817,9 +817,12 @@ def test_f141_every_swipe_colour_has_a_light_and_two_dark_shades(demo):
                 used |= {a.get("c", "ink") for a in side}
     assert used >= {"red", "green", "ink"}, used
     # T01 (2026-11-28): each colour is defined once as --sw-<name> for light, system dark and picked Dark
-    light = re.search(r":root \{ (--sw-red[^}]*)\}", css).group(1)
-    sysdark = re.search(r':root:not\(\[data-theme="light"\]\) \{ (--sw-red[^}]*)\}', css).group(1)
-    picked = re.search(r':root\[data-theme="dark"\] \{ (--sw-red[^}]*)\}', css).group(1)
+    # (P4b round 2, 2026-12-10: they now sit inside the main :root / dark theme blocks instead of their own rules)
+    light = re.search(r"(?m)^:root \{([^}]*--sw-red[^}]*)\}", css).group(1)
+    sysdark = re.search(r':root:not\(\[data-theme="light"\]\) \{([^}]*--sw-red[^}]*)\}', css).group(1)
+    picked = re.search(r':root\[data-theme="dark"\] \{([^}]*--sw-red[^}]*)\}', css).group(1)
+    for block in (light, sysdark, picked):
+        assert len(re.findall(r"--sw-red:", block)) == 1, block  # once per theme
     for c in used:
         assert f".sw-c-{c}" in css and f"--sw-c: var(--sw-{c})" in css.replace(".sw-c-teal, .sw-c-dark { --sw-c: var(--sw-teal) }", ".sw-c-teal { --sw-c: var(--sw-teal) }"), c
         for block in (light, sysdark, picked):

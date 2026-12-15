@@ -788,7 +788,7 @@ def test_history_is_one_tap_from_today_and_explained_in_help(env):
     client = env[0]
     assert 'href="/review?tab=done"' in client.get("/").text
     help_page = client.get("/help").text
-    assert "Snoozed" in help_page and "Trash (the bin next to Select on Talks)" in help_page and "Restore" in help_page
+    assert "Snoozed" in help_page and "Trash (the bin above the list on Talks)" in help_page and "Restore" in help_page
 
 
 def test_search_history_lives_in_search(env):

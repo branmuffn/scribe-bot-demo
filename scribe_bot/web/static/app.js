@@ -405,18 +405,18 @@ window.sbSmooth = (function () {
   // thing gets a cut-out with a blue ring, the card sits at the bottom with step dots. Never a pop-up on a pop-up: every
   // other sheet, menu or card closes before a step shows.
   var TOUR = [
-    { path: "/inbox", spot: "#inbox-list .in-row|#inbox-list .item|.page-head", title: "Inbox: new recordings land here",
+    { path: "/inbox", spot: "#inbox-list .in-row|#inbox-list .item|.page-head", title: "Inbox: recordings waiting for a choice",
       text: "Each recording from your phone shows up here within seconds. Summarize = AI notes and tasks (the cost shows first). Transcribe = free, done on the M14.",
       // T3 sweep (2026-12-08): with automatic processing (the default) new recordings don't wait here, so say so
       textAuto: "New recordings from your phone are transcribed on their own (free, on the M14), so this list is often empty. Anything that still needs a choice waits here: Summarize = AI notes and tasks (the cost shows first)." },
     { path: "/conversations", spot: "#conv-list .item|.page-head", title: "Talks: everything you recorded",
-      text: "Every talk, newest first. Search, Filter and Sort sit on top. Tap a talk to open it." },
+      text: "Every talk, newest first. Search, Filter and Sort sit on top; Select picks several and the bin is Trash. Tap a talk to open it." },
     { path: "conv", spot: "#check-strip|.conv-head", title: "A talk: what matters first",
-      text: "The top of a talk shows what you owe, what others owe you, and anything worth a second look. Short and Detailed switch the notes." },
+      text: "The top of a talk counts what you owe, what they owe you, notes and anything unsure: tap one to jump there. Short and Detailed switch the summary." },
     { path: "conv", spot: ".conv-head .sp-bar|.sp-todo|.conv-head", title: "Speakers: who said what",
       text: "The color bar shows who talked how much. If it says \u201cto name\u201d, tap it to name the voices; Scribe Bot learns them for next time." },
     { path: "/tasks", spot: "#task-list .task-row|.page-head", title: "Tasks: tap the circle when done",
-      text: "Every task from every talk. Tap the circle to mark it done (it turns green). Tap the task to edit it. Press and hold to pick several." },
+      text: "Every task from every talk. Tap the circle to mark it done (it turns green). Tap a task to change its date, person or reminder. Press and hold to pick several." },
     { path: "/", spot: '.topbar a[href="/search"]|form[action="/search"][role="search"]|.page-head', title: "Today and Search",
       text: "Today shows only what needs you, with your day in time order. Search finds any word in any talk, task or person. That's the tour!" },
   ];

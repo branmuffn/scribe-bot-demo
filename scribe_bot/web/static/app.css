@@ -38,6 +38,14 @@
    every tab, Today, Review, Search, the bell) now gets the same accent tint, wide and rounded like the pressed look.
    8% accent: at least 4 lightness points (CIE L*) from the card's own colour in light and dark, so it shows (5% didn't). */
   --row-hover: color-mix(in srgb, var(--acc) 8%, var(--surface));
+  /* swipe-action colours (.sw-layer, .sw-b); moved up here from the swipe section in P4b round 2 (2026-12-10) */
+  --sw-red: #dc2626;
+  --sw-green: #15803d;
+  --sw-blue: #1a73e8;
+  --sw-amber: #b45309;
+  --sw-ink: #6b7280;
+  --sw-teal: #0f8577;
+  --sw-dark: #0f8577;
 }
 /* Dark theme: when the system is dark (unless Brian picked Light), or when Brian picked Dark (html[data-theme]). */
 @media (prefers-color-scheme: dark) {
@@ -52,6 +60,13 @@
     --focus: #93c5fd;
     --shadow: 0 1px 2px rgb(0 0 0 / .3); --shadow-lg: 0 8px 24px rgb(0 0 0 / .45);
     --mark: #854d0e;
+    --sw-red: #cc3438;
+    --sw-green: #15803d;
+    --sw-blue: #2f6fd6;
+    --sw-amber: #b45309;
+    --sw-ink: #5b5651;
+    --sw-teal: #0d7469;
+    --sw-dark: #0d7469;
   }
 }
 :root[data-theme="light"] { color-scheme: light }
@@ -67,6 +82,13 @@
     --focus: #93c5fd;
     --shadow: 0 1px 2px rgb(0 0 0 / .3); --shadow-lg: 0 8px 24px rgb(0 0 0 / .45);
     --mark: #854d0e;
+    --sw-red: #cc3438;
+    --sw-green: #15803d;
+    --sw-blue: #2f6fd6;
+    --sw-amber: #b45309;
+    --sw-ink: #5b5651;
+    --sw-teal: #0d7469;
+    --sw-dark: #0d7469;
   }
 }
 
@@ -1150,7 +1172,7 @@ form.toolbar:has(#people-q) { gap: 6px } form.toolbar:has(#people-q) .btn { padd
 .ts-row > summary::-webkit-details-marker { display: none }
 .ts-row > summary:active, a.ts-row:active { background: var(--acc-soft) }
 .ts-ic { width: 24px; text-align: center; flex: none; display: grid; place-items: center; color: var(--ink-2) } .ts-ic .icon { width: 20px; height: 20px }   /* R5-27: drawn icons, not emoji */
-.ts-v { color: var(--muted); font-size: .92rem; flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.ts-v { color: var(--muted); font-size: .92rem; flex: none }
 .ts-row[open] .ts-v { color: var(--acc) }
 .ts-in { padding: 4px 0 12px 36px } .ts-in .menu-item { min-height: 40px }
 .ts-btns { display: flex; gap: 8px; align-items: stretch } .ts-btns form { margin: 0 } .ts-btns .btn { min-height: 44px }
@@ -1382,7 +1404,6 @@ summary .count, .section-head .count { white-space: nowrap; overflow: hidden; te
 .sw-fold { transition: height .22s cubic-bezier(.4, 0, .2, 1), opacity .18s; opacity: 0; padding-top: 0 !important; padding-bottom: 0 !important; border-top-color: transparent !important; min-height: 0 !important }
 .sw-layer { position: absolute; z-index: 0; display: flex; overflow: hidden; background: var(--sw-near, var(--sw-c)) }
 .sw-layer.sw-full { background: var(--sw-c) }   /* T01: no thin line of the first action's colour at the row's edge */
-:root { --sw-red: #dc2626; --sw-green: #15803d; --sw-blue: #1a73e8; --sw-amber: #b45309; --sw-ink: #6b7280; --sw-teal: #0f8577; --sw-dark: #0f8577 }
 .sw-layer.sw-l { flex-direction: row-reverse }   /* the first action sits at the outer edge */
 .sw-b { flex: 0 0 calc(var(--p, 0) * 1px / var(--n, 1)); min-width: 0; border: 0; padding: 0; display: flex; align-items: center; justify-content: center;
   overflow: hidden; color: #fff; background: var(--sw-c); cursor: pointer; -webkit-tap-highlight-color: transparent }
@@ -1412,8 +1433,6 @@ summary .count, .section-head .count { white-space: nowrap; overflow: hidden; te
    strip peeked out at the card edges, then both snapped back on release. */
 :root .sw-host.sw-host, :root .sw-host.sw-host:active { background: var(--sw-bg, var(--surface)) !important; box-shadow: var(--sw-sh, none) !important;
   clip-path: none !important; transition: none !important }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --sw-red: #cc3438; --sw-green: #15803d; --sw-blue: #2f6fd6; --sw-amber: #b45309; --sw-ink: #5b5651; --sw-teal: #0d7469; --sw-dark: #0d7469 } }
-:root[data-theme="dark"] { --sw-red: #cc3438; --sw-green: #15803d; --sw-blue: #2f6fd6; --sw-amber: #b45309; --sw-ink: #5b5651; --sw-teal: #0d7469; --sw-dark: #0d7469 }
 
 /* Desktop + every-size audit (Brian, 2026-11-22: "check all the pop-ups on desktop; nothing cut off") */
 @media (min-width: 960px) {
@@ -1614,7 +1633,6 @@ summary, button, .btn, .icon-btn, .chip, .pill, .tick, .seg a, .tabbar a, .fab, 
 @keyframes vt-out { to { opacity: 0 } }
 @keyframes vt-in { from { opacity: 0; transform: translateY(8px) } }
 /* (c) One motion style: every bottom sheet slides up the same way, every small menu fades and grows the same way */
-@media (max-width: 959px) { .fx-sheet[open] > .fx-body, .pp-body { animation: sheet-up .26s cubic-bezier(.2, .9, .25, 1) } .fx-sheet[open] > .fx-back, .pp-back { animation: pp-fade .2s ease } }
 @keyframes sheet-up { from { transform: translateY(48px) } }   /* T04 (2026-11-28): solid while it rises; a half-see-through sheet showed its big title over the list */
 details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-pop { animation: menu-in .16s cubic-bezier(.2, .9, .25, 1); transform-origin: top right }
 @keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-4px) } }
@@ -2221,8 +2239,6 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
    computer (the scrollbar's room is kept), and a phone sheet rises a shorter way, faster, so a tap feels immediate. */
 @media (hover: hover) and (pointer: fine) { html { scrollbar-gutter: stable } }
 @keyframes sheet-up-quick { from { transform: translateY(24px) } }
-@media (max-width: 959px) { .fx-sheet.task-sheet[open] > .fx-body, .fx-sheet[open] > .fx-body.in-sheet { animation: sheet-up-quick .16s cubic-bezier(.2, .9, .25, 1) } }
-@media (prefers-reduced-motion: reduce) { .fx-sheet[open] > .fx-body { animation: none !important } }
 .task-row .item-main { cursor: pointer; -webkit-tap-highlight-color: transparent }
 .ctx-item[aria-checked="true"] { font-weight: 650; color: var(--acc) } .ctx-item[aria-checked="true"] .ctx-ic { color: var(--acc) }
 /* N9 / A3.5 (Brian picked ⭐, 2026-11-25): one row above every list (Talks, Inbox, Tasks, People): a search box, then
@@ -2847,9 +2863,8 @@ select.fx-sort:not(.qp-native):not([multiple]) { background-image: url("data:ima
 @media (pointer: coarse) { .tb-a .tb-select:not([aria-pressed="true"]) { display: inline-flex } }
 @media (max-width: 959px) {
   .lbar.tb-a { gap: 6px !important }
-  .lbar.tb-a .tb-select { order: 9; flex: none; padding: 0 6px !important }
+  .lbar.tb-a .tb-select { order: 9; flex: none; min-height: 38px }
   .lbar.tb-a .tb-sp { display: none }
-  .lbar.tb-a select.fx-sort { width: auto !important; max-width: 7.6em !important; flex: 0 1 auto !important; min-width: 0 !important }
 }
 /* P5-08 (2026-11-26): the shadow line under the list's top bar ran on into the reading pane (Inbox, Tasks, and now
    Talks and People). The bar still runs full width; its line stops where the list stops. */
@@ -2915,7 +2930,7 @@ html.tour-on .sidebar, html.tour-on .dtop { z-index: 43 !important }
   .lbar.tb-a > .lb-q { flex: 1 0 100% }
   .lbar.tb-a select.fx-sort { box-sizing: border-box; flex: 1 1 0 !important; min-width: 6.2rem !important; max-width: 9rem !important; width: auto !important }
   .lbar.tb-a > .fx-sheet > summary.btn { padding: 0 12px }
-  .lbar.tb-a .tb-select { min-height: 38px; height: 38px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px !important }
+  .lbar.tb-a .tb-select { height: 38px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px !important }
 }
 @media (max-width: 399px) {   /* small phones: Filter shows its icon (and count) only, so the row still fits */
   .lbar.tb-a > .fx-sheet > summary.btn .fx-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }

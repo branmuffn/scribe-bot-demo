@@ -2,10 +2,10 @@
 
 Speed setting 'processing_mode':
   auto   (default) full speed (all 4 cores) unless the Mac is busy with OTHER work (Brian, 2026-11-22: judge by real
-         use, not by keyboard / RustDesk / open chats). Every minute: other apps' CPU (Scribe Bot's own work is skipped)
+         use, not by keyboard use, remote sessions or open chats). Every minute: other apps' CPU (Scribe Bot's own work is skipped)
          and free memory. Other apps using more than 2 of the 8 cores, or under 20% memory free: half speed, until it
          has been calm for 3 minutes. More than 6 cores on 2 checks in a row: pause, until under 4 cores for 2 minutes.
-         Overnight backlog (Brian, 2026-11-22): every night 1-7 AM the Inbox is worked through, oldest first, as
+         Overnight backlog (Brian, 2026-11-22): every night the Inbox is worked through, oldest first, as
          Transcript only (no AI, no cost): see control.overnight_next.
   full   always all 4 cores.
   gentle always half the cores (about twice as long, cooler).

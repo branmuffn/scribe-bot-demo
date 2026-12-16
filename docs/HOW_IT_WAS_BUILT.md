@@ -5,8 +5,7 @@ tests before it was committed. These are the decisions that shaped it, drawn fro
 
 ## 1. Measure before choosing
 
-Before writing the app, a first milestone (M0) benchmarked the hard parts on the actual server, a 2014 MacBook Pro
-with an Intel i7 and 16 GB of RAM.
+Before writing the app, a first milestone (M0) benchmarked the hard parts on the actual home server.
 
 - **Speech stays local.** sherpa-onnx with the Parakeet TDT model, voice activity detection, speaker segmentation, and
   speaker embeddings (voiceprints) all run on the server. The audio never leaves home. The engine sits behind an

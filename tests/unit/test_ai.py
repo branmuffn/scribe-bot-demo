@@ -47,7 +47,7 @@ def make_conversation(conn, private=0, area="work"):
     s_alex = conn.execute("INSERT INTO speaker (conversation_id, cluster, person_id) VALUES (?, 0, ?)", (cid, alex)).lastrowid
     s_me = conn.execute("INSERT INTO speaker (conversation_id, cluster, person_id) VALUES (?, 1, 1)", (cid,)).lastrowid
     lines = [(s_alex, "My daughter starts school next month."), (s_me, "Let's do Saturday for the fair."),
-             (s_me, "I'll book the hall next week."), (s_alex, "I'll send the budget by Friday, frontier comments said so.")]
+             (s_me, "I'll book the hall next week."), (s_alex, "I'll send the budget by Friday, zorblat laps said so.")]
     for i, (spk, text) in enumerate(lines):
         conn.execute("INSERT INTO segment (conversation_id, idx, start_s, end_s, speaker_id, text) VALUES (?, ?, ?, ?, ?, ?)",
                      (cid, i, i * 5.0, i * 5.0 + 4, spk, text))
@@ -243,12 +243,12 @@ def test_private_conversation_makes_no_call(conn):
 def test_extract_writes_rows(conn):
     cid, alex = make_conversation(conn)
     conn.execute("INSERT INTO glossary_term (term, variants, approved, created_at) VALUES "
-                 "('Frontier Commons', '[\"frontier comments\"]', 1, ?)", (now(),))
+                 "('Zorblat Labs', '[\"zorblat laps\"]', 1, ?)", (now(),))
     calls = []
     out = extract.extract_conversation(conn, cid, factory=factory([GOOD], calls))
     assert out["status"] == "done" and out["cost_usd"] == pytest.approx(0.004)
-    assert "[0] Alex Rivera: My daughter" in calls[0]["user"] and "Frontier Commons said so" in calls[0]["user"]
-    assert "frontier comments" not in calls[0]["user"]
+    assert "[0] Alex Rivera: My daughter" in calls[0]["user"] and "Zorblat Labs said so" in calls[0]["user"]
+    assert "zorblat laps" not in calls[0]["user"]
 
     conv = conn.execute("SELECT * FROM conversation WHERE id = ?", (cid,)).fetchone()
     assert conv["status"] == "extracted" and conv["processed_by"] == "Brian personal:claude-sonnet-5-5"

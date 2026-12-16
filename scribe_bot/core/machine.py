@@ -29,7 +29,7 @@ KEEP_DAYS = 30
 STALE_AFTER = timedelta(minutes=20)        # needs_attention ignores a sample older than this (worker down)
 
 # Good / Watch / Problem ranges, in one place: the Status page colors, its legend, needs_attention and the alerts all use them.
-# key -> (name, unit, Watch at, Problem at, higher is worse, why it matters). Tuned for the 2014 MacBook Pro.
+# key -> (name, unit, Watch at, Problem at, higher is worse, why it matters). Tuned for the home server.
 RANGES = {
     "cpu_pct": ("CPU use", "%", 70, 90, True, "Busy for a while during transcription is normal; busy all the time is not."),
     "load": ("Load per thread", "", 0.7, 1.0, True, "Work waiting for the 8 threads. Over 1.0 means jobs are queuing up."),

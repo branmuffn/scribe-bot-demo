@@ -1,7 +1,7 @@
 #!/bin/bash
-# Run a command on the M14 inside Brian's logged-in session (where the Keychain is readable),
+# Run a command on the home server inside the logged-in session (where the Keychain is readable),
 # using a one-off launchd job. Waits for it to finish and prints its output.
-# Usage (from the M4):  scripts/m14_gui_run.sh "<command>"
+# Usage (from another computer):  scripts/m14_gui_run.sh "<command>"
 set -euo pipefail
 [ "$#" -eq 1 ] || { echo "usage: $0 \"<command>\"" >&2; exit 2; }
 exec ssh -o BatchMode=yes m14 "bash -s -- $(printf %q "$1")" <<'REMOTE'

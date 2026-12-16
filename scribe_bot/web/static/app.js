@@ -2706,7 +2706,7 @@ document.addEventListener("click", function (e) {
   addEventListener("pagehide", function () { stuck.forEach(clearTimeout); });
 })();
 
-/* Keep-alive (2026-11-22 night): the M14 is on a public Wi-Fi hotspot, which drops quiet connections. Then the first
+/* Keep-alive: on a flaky network, quiet connections get dropped. Then the first
    tap waited 1-2 s to reconnect, or hung on the dead connection. While the app is open, a tiny check every 25 s keeps
    the connection alive, and one goes out the moment the app comes back to the screen. */
 /* B7 (Brian, 2026-11-25: delete on the phone, the computer should update): the same check asks the M14 what was removed

@@ -4,7 +4,7 @@
 {% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
 {% set healthy = h.ok and h.worker.alive %}
-<div class="page-head"><div><h1>Status</h1><div class="meta">M14 · checked {{ now|local_datetime }} · <a href="/status{{ '?range=' ~ range if range != '24h' }}">Refresh</a></div></div>
+<div class="page-head"><div><h1>Status</h1><div class="meta">{{ machine_label("name") }} · checked {{ now|local_datetime }} · <a href="/status{{ '?range=' ~ range if range != '24h' }}">Refresh</a></div></div>
   <span class="badge {{ 'badge-ok' if healthy else 'badge-bad' }}"><i class="bdot" aria-hidden="true"></i>{{ 'Healthy' if healthy else 'Needs attention' }}</span></div>
 <div class="card">
   <div class="item"><div class="item-main"><b>Worker</b></div>
@@ -30,7 +30,7 @@
 </div>
 
 <section class="section">
-  {{ m.section("M14 health") }}
+  {{ m.section(machine_label("name") ~ " health") }}
   {% include "_machine.html" %}
   <details class="card pad" id="ranges"><summary><b>What's normal?</b> The ranges behind each color (or hover over a tile)</summary>
     {# V6-4: explicit roles, so a narrow phone's block layout (app.css) still reads as a table #}
@@ -44,7 +44,7 @@
   <div class="section-head"><h2>History</h2>
     <span class="seg" role="group" aria-label="Time range">{% for k, label in [("24h", "24 hours"), ("7d", "7 days"), ("30d", "30 days")] %}
       <a href="/status?range={{ k }}#history" class="{{ 'on' if range == k }}" {{ 'aria-current=true' if range == k }}>{{ label }}</a>{% endfor %}</span></div>
-  <p class="section-help">Tap a reading to see its chart, or tap an M14 tile above. Point at a chart for the time and value.</p>
+  <p class="section-help phone-help">Tap a reading to see its chart, or tap a tile in {{ machine_label("name") }} health above. Point at a chart for the time and value.</p>
   {% if charts %}<div class="charts">
     {% for c in charts %}
     <details class="card chart-card chart" id="chart-{{ c.key }}" data-points='{{ c.points|tojson }}'>

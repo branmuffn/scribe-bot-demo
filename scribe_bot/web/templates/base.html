@@ -136,8 +136,9 @@
 <div id="demo-welcome" class="tour demo-welcome" role="dialog" aria-labelledby="demo-welcome-title" tabindex="-1" hidden>
   <button type="button" class="icon-btn tour-x" data-demo-welcome aria-label="Close" title="Close">{{ m.icon("x") }}</button>
   <h2 id="demo-welcome-title">Welcome to the Scribe Bot demo</h2>
-  <p>Click around on your phone or computer to see how it looks and works. The meetings are made up.</p>
-  <p class="meta">Summarize, transcribe and uploads are for show here. To use them for real, you run Scribe Bot on your own computer with your own AI account.</p>
+  {# Second look (Brian, 2026-12-16): the first line says what the app does; the 1-minute tour is the one tour button #}
+  <p>Scribe Bot turns recorded conversations into transcripts, tasks, decisions and notes about people.</p>
+  <p class="meta">The meetings are made up, and Summarize, transcribe and uploads are for show here. To use them for real, you run Scribe Bot on your own computer with your own AI account.</p>
   <div class="row"><a class="btn btn-ghost" href="https://github.com/branmuffn/scribe-bot-demo#run-it-yourself" data-demo-welcome>How to run it</a>
     <span class="grow"></span>
     <button type="button" class="btn" data-demo-welcome data-tour-start="{{ demo_tour or '' }}">1-minute tour</button>

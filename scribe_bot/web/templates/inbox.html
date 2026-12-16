@@ -30,8 +30,8 @@
   {% if total > 1 %}<button type="button" class="btn btn-ghost" data-inpick="start">Select</button>{% endif %}
   {% for label, href in chips %}<a class="fx-chip" href="{{ href }}" aria-label="Remove filter: {{ label }}">{{ label }} {{ m.icon_in("x") }}</a>{% endfor %}
 </form>
-<details class="fx-info"><summary>ⓘ Quoted titles</summary>
-<p class="section-help">{% if m14_wait %}M14 busy: starts in ~{{ m14_wait|duration }}.{% endif %}
+<details class="fx-info phone-help"><summary>ⓘ Quoted titles</summary>
+<p class="section-help">{% if m14_wait %}{{ machine_label("The") }} is busy: starts in ~{{ m14_wait|duration }}.{% endif %}
   Quoted titles are quick guesses from the first 2 minutes (no AI), or from a whole transcript if there is one.</p></details>
 {% endif %}
 

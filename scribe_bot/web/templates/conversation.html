@@ -25,8 +25,8 @@
         {# F28: "Processed only on the M14 · AI cost $0.029" contradicted itself on the demo; a local talk with no AI spend shows no cost #}
         {#- F64 (screen pass): a made-up talk with no AI calls said "example AI cost $0.000"; the cost shows only when there is one #}
         {%- if c.processed_by == 'demo' %}Made-up talk{% if ai_cost %} · <a href="/costs">example AI cost ${{ '%.3f'|format(ai_cost) }}</a>{% endif %}
-        {%- elif not c.processed_by or c.processed_by == 'local' %}Processed only on the M14{% if ai_cost %} · <a href="/costs">AI cost ${{ '%.3f'|format(ai_cost) }}</a>{% endif %}
-        {%- else %}Speech on the M14 · AI: {{ c.processed_by|ai_label }} · <a href="/costs">AI cost ${{ '%.3f'|format(ai_cost) }}</a>{% endif %} {{ m.privacy_badge(c) }}</div>
+        {%- elif not c.processed_by or c.processed_by == 'local' %}Processed only on {{ machine_label() }}{% if ai_cost %} · <a href="/costs">AI cost ${{ '%.3f'|format(ai_cost) }}</a>{% endif %}
+        {%- else %}Speech on {{ machine_label() }} · AI: {{ c.processed_by|ai_label }} · <a href="/costs">AI cost ${{ '%.3f'|format(ai_cost) }}</a>{% endif %} {{ m.privacy_badge(c) }}</div>
       {% if c.summary and not c.private %}<button type="button" class="menu-item" data-edit-kp>{{ m.icon("pencil") }} Edit key points</button>{% endif %}
       {% if c.summary %}<button type="button" class="menu-item" data-copy="#recap" title="Summary, tasks and decisions as plain text (or press and hold the summary)">{{ m.icon("copy") }} Copy summary</button>{% endif %}
       {{ m.download("/conversations/" ~ c.id ~ "/export.md", "Export as text file (.md)", "Notes and the transcript as one text file (good for pasting into a chatbot)", "menu-item") }}
@@ -287,7 +287,7 @@ Decisions:
 {% if speaking %}
 <details class="section transcript" id="sec-speaking" data-remember="conv-speaking">
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>Your speaking</h2></summary>
-  <p class="section-help">Counted on the M14 from your lines; no AI. Filler counts are a minimum: the speech engine drops some “um”s.</p>
+  <p class="section-help">Counted on {{ machine_label() }} from your lines; no AI. Filler counts are a minimum: the speech engine drops some “um”s.</p>
   {{ m.speak_tiles(speaking, others_pace) }}
   {% if speaking_tips %}<div class="card pad" style="margin-top:var(--s2)"><ul class="tips">{% for t in speaking_tips %}<li>{{ t }}</li>{% endfor %}</ul></div>{% endif %}
 </details>

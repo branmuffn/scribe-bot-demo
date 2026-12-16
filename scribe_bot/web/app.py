@@ -21,6 +21,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
 from scribe_bot.core import db, health, machine, progress, settings
@@ -38,11 +39,42 @@ def public_demo() -> bool:
     """The public demo on the web (scribe-bot-demo's index.py sets SCRIBE_BOT_PUBLIC_DEMO=1). Nothing there is
     transcribed, sent to an AI, uploaded or sent out (D-11, Brian 2026-11-25: "what happens if someone tries to?");
     each such button ends in a short note instead. Never set on the M14."""
-    return os.environ.get("SCRIBE_BOT_PUBLIC_DEMO") == "1"
+    return settings.public_demo()
 
 
 # The public demo: a slim line on every page says the meetings are made up and changes reset
 templates.env.globals["public_demo"] = public_demo()
+
+
+def _demo_now() -> bool:
+    """The public demo flag as the templates see it (tests switch it there)."""
+    return bool(templates.env.globals.get("public_demo"))
+
+
+# Second look (Brian, 2026-12-16): one machine label: "the M14" here, "the home server" on the public demo.
+# In a template: {{ machine_label() }}, {{ machine_label("The") }} at the start of a sentence, {{ machine_label("name") }}.
+templates.env.globals["machine_label"] = lambda form="the": settings.machine_label(form, _demo_now())
+
+
+def _finalize(value):
+    """Every {{ value }} on a page passes here. On the public demo, plain text loses "DEMO: " and " (demo)" (talk and
+    recording titles, people), so rows read like the real app; the data keeps them. Markup (a macro's finished HTML,
+    tojson, |keep) is left alone, so nothing is changed twice and form values stay as saved. The real app: unchanged."""
+    if type(value) is str and _demo_now():
+        return settings.demo_display(value, True)
+    return value
+
+
+templates.env.finalize = _finalize   # set before any template is compiled (Jinja builds it into the compiled page)
+
+
+def _keep(value) -> Markup:
+    """A form value that must go back exactly as saved (a name to edit, a hidden match key): never shortened."""
+    return Markup(escape(value))
+
+
+templates.env.filters["keep"] = _keep
+templates.env.filters["demo_names"] = lambda v: settings.demo_display(v, _demo_now())   # for JSON the page script reads
 # Fingerprint of the page code: base.html adds ?v=<this> to the CSS/JS links, so phones fetch the new files right after a
 # deploy instead of reusing a cached copy (the installed app kept running old code otherwise).
 # Every static file counts (2026-11-25: only the CSS/JS did, so a new logo alone would have kept the old cached one).

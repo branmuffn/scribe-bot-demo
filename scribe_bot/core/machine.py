@@ -19,7 +19,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from scribe_bot.core import health
+from scribe_bot.core import health, settings
 from scribe_bot.core.health import Runner
 
 TEMP_TOOL = "/usr/local/bin/osx-cpu-temp"
@@ -460,7 +460,7 @@ def tiles(d: dict) -> list[dict]:
     add("battery_pct", "Battery", b.get("health_pct") is not None and f"{b['health_pct']}% health" or None, L["battery_pct"],
         "How much charge the battery holds compared with new." + (f" {b['cycles']} charge cycles." if b.get("cycles") else ""))
     add("disk_used_pct", "Disk space", d["disk_used_pct"] is not None and f"{d['disk_used_pct']:.0f}% full" or None,
-        L["disk_used_pct"], "How full the M14's drive is.")
+        L["disk_used_pct"], f"How full {settings.machine_label()}'s drive is.")
     add("smart", "Disk health", d["smart"] or None, L["smart"], "The drive's own self-check. Good = Verified, Problem = anything else.")
     add("wifi_dbm", "Wi-Fi", d["wifi_dbm"] is not None and f"{d['wifi_dbm']:.0f} dBm" or None, L["wifi_dbm"],
         "Signal strength, checked every 5 minutes.")

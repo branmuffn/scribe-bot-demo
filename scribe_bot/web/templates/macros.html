@@ -66,14 +66,14 @@
 
 {# Header ⋯ menu: every place under More but Settings (the gear is beside it). A red dot when the M14 needs attention. #}
 {% macro more_menu(alert=False) -%}
-<details class="row-menu head-menu"><summary class="icon-btn" aria-label="More: Trash, Your speaking, Costs, Status, Processing history, Help{{ ' (the M14 needs attention)' if alert }}" title="More">{{ icon("dots") }}{% if alert %}<span class="alert-dot" aria-hidden="true"></span>{% endif %}</summary>
+<details class="row-menu head-menu"><summary class="icon-btn" aria-label="More: Trash, Your speaking, Costs, Status, Processing history, Help{{ ' (' ~ machine_label() ~ ' needs attention)' if alert }}" title="More">{{ icon("dots") }}{% if alert %}<span class="alert-dot" aria-hidden="true"></span>{% endif %}</summary>
   <div class="menu-panel">{{ more_links(alert) }}</div></details>
 {%- endmacro %}
 
 {# Status ring (Brian picked B, 2026-11-21): replaces ⋯. A normal bottom sheet like every other pop-up; its rows load
    when it opens, so every page stays fast. #}
 {% macro status_ring(ring) -%}
-<details class="fx-sheet st-sheet"><summary class="icon-btn" aria-label="Status: {{ 'paused' if ring.paused else (ring.pct ~ '% processed' if ring.active else 'idle') }}{{ ', the M14 needs attention' if ring.alert }}" title="Status">{% include "_ring.html" %}</summary>
+<details class="fx-sheet st-sheet"><summary class="icon-btn" aria-label="Status: {{ 'paused' if ring.paused else (ring.pct ~ '% processed' if ring.active else 'idle') }}{{ ', ' ~ machine_label() ~ ' needs attention' if ring.alert }}" title="Status">{% include "_ring.html" %}</summary>
   <div class="fx-back" data-fx-close aria-hidden="true"></div>
   <div class="fx-body" role="group" aria-label="Status"><div class="fx-grab" aria-hidden="true"></div>
     <div class="fx-head"><b>Scribe Bot status</b></div>
@@ -131,7 +131,7 @@
 {% macro privacy_badge(c) -%}
   {%- if c.processed_by == 'demo' %}<span class="badge badge-outline" title="Made-up demo data: nothing was sent anywhere">Demo · nothing sent</span>
   {%- elif c.processed_by and c.processed_by != 'local' %}{% set ai = c.processed_by|ai_label %}<span class="badge badge-cloud" title="The transcript text (never the audio) was sent to {{ ai }}">{{ icon("cloud") }}Sent to {{ ai.split(' ')[0] }}</span>
-  {%- else %}<span class="badge badge-local" title="Processed only on the M14">{{ icon("home") }}Local</span>{% endif -%}
+  {%- else %}<span class="badge badge-local" title="Processed only on {{ machine_label() }}">{{ icon("home") }}Local</span>{% endif -%}
 {%- endmacro %}
 
 {% macro status_badge(s) -%}
@@ -256,7 +256,7 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
         {# Brian, 2026-11-21: "too many clicks". Tapping Due opens the calendar at once and the date saves when you pick it;
            tapping Who opens the list of people at once and saves on pick (＋ Someone new asks for the name right there). #}
         {% if people %}<form {{ hx("/tasks/" ~ t.id ~ "/edit", tgt, oob) }} class="ts-row ts-pick" data-quick-pick data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("calendar") }}</span><span class="grow">Due</span><span class="ts-v">{{ t.due|short_due|replace('due ', '') if t.due else 'None' }} {{ icon_go() }}</span>
-          <input type="hidden" name="title" value="{{ t.title }}"><input type="hidden" name="owner" value="{{ t.owner_person_id }}">
+          <input type="hidden" name="title" value="{{ t.title|keep }}"><input type="hidden" name="owner" value="{{ t.owner_person_id }}">
           <input type="date" name="due" value="{{ t.due if t.due and t.due[:4]|int > 2000 and t.due[4:5] == '-' else '' }}" aria-label="Due date" class="qp-native" data-autosave></form>
         <form {{ hx("/tasks/" ~ t.id ~ "/owner", tgt, oob) }} class="ts-row ts-pick" data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("users") }}</span><span class="grow">Who</span><span class="ts-v">{{ 'You' if t.owner_person_id == 1 else (t.owner_name|who or 'Someone') }} {{ icon_go() }}</span>
           <select name="person_id" data-people data-selected="{{ t.owner_person_id or '' }}" aria-label="Who" class="qp-native qp-select" data-autosave><option value="">Who?</option></select>
@@ -411,8 +411,8 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
 {# Your speaking over the last 7 and 30 days (the Speaking page and Brian's own person page). #}
 {% macro my_speaking(speaking, head=True) %}
 {# B17: on the Your speaking page the page title already says it, so no second "Your speaking" heading there #}
-{% if head %}{{ section("Your speaking", help="Your lines across talks; counted on the M14, no AI. Filler counts are a minimum.") }}
-{% else %}<p class="section-help">Your lines across talks; counted on the M14, no AI. Filler counts are a minimum.</p>{% endif %}
+{% if head %}{{ section("Your speaking", help="Your lines across talks; counted on " ~ machine_label() ~ ", no AI. Filler counts are a minimum.") }}
+{% else %}<p class="section-help">Your lines across talks; counted on {{ machine_label() }}, no AI. Filler counts are a minimum.</p>{% endif %}
 {% for d in (7, 30) %}{% set s = speaking[d] %}{% if s %}
   {% set hl = 'h3' if head else 'h2' %}<{{ hl }} class="group-label">Last {{ d }} days · {{ s.conversations }} talk{{ 's' if s.conversations != 1 }} · you spoke {{ s.seconds|mins }}{% if s.conversations < 3 %} · <span class="meta">Early numbers</span>{% endif %}</{{ hl }}>
   {{ speak_tiles(s) }}{% endif %}{% else %}{% endfor %}

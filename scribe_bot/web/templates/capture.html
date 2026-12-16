@@ -5,7 +5,7 @@
 {% block body %}
 <div class="page-head"><h1>Add recording</h1></div>
 {% if saved %}<div class="notice ok" role="status">{{ m.icon("check-circle") }}<div>{{ {'note': 'Note saved.', 'audio': "Recording received. It shows up in the Inbox in a minute, waiting for your OK, like a synced recording.",
-  'older': "You already had this recording on the M14 (it synced earlier but was never processed). It's now in the Inbox, waiting for your OK.",
+  'older': "You already had this recording on " ~ machine_label() ~ " (it synced earlier but was never processed). It's now in the Inbox, waiting for your OK.",
   'known': "Scribe Bot already has this recording, so nothing new was added. Find it in Talks.",
   'transcript': "Transcript saved. It shows on its recording in the Inbox (the names must match).", 'none': 'Nothing was picked.', 'share': 'Saved to Capture.'}.get(saved, 'Saved.') }}</div></div>{% endif %}
 

@@ -154,7 +154,8 @@ def test_pages_say_talk_not_conversation(demo):
              "/search?q=budget", "/help", "/costs", "/status", "/processing", "/cleanup", "/more", "/settings",
              "/people/1", "/conversations?trash=1", "/notifications", "/decisions", "/search/history", "/capture"]
     for path in pages + [f"/settings/{g}" for g in ("appearance", "ai", "keys", "privacy", "glossary", "backups")]:
-        page = demo.get(path).text
+        # Second look (Brian, 2026-12-16): the demo's welcome card uses his own words, "recorded conversations"
+        page = re.sub(r'<div id="demo-welcome".*?</div>\s*</div>', "", demo.get(path).text, count=1, flags=re.S)
         said = " ".join(re.findall(r'(?:aria-label|title|placeholder|alt)="([^"]*)"', page))   # what screen readers and tooltips say
         text = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", page, flags=re.S) + " " + said
         assert not re.search(r"\b[Cc]onversations?\b", text), (path, re.findall(r".{40}\b[Cc]onversations?\b.{20}", text)[:3])
@@ -182,7 +183,7 @@ def test_help_points_to_more_and_uses_the_button_names(demo):
     assert "⋯ at the top" not in html and "More (⋯)" not in html
     assert "More › Processing history (☰ on a phone, the side bar on a computer)" in html
     assert "AI notes, Transcript only" not in html and "Summarize, Transcribe or Delete" in html
-    assert "Transcript only is free" not in _static("app.js") and "Transcribe = free, done on the M14" in _static("app.js")
+    assert "Transcript only is free" not in _static("app.js") and "Transcribe = free, done on \" + sbMachine()" in _static("app.js")
 
 
 def test_ai_settings_list_note_fits_a_model_with_no_key(demo):
@@ -262,7 +263,7 @@ def test_merging_shows_what_each_person_brings(demo):
     """F98 (500 pass): Merge 2 people showed counts only on the second name ("4 talks, 0 tasks, 1 note", though the
     People list said "you owe 2"), so the first name had none and ticking another left them on the wrong row. Every
     row now has its own counts, in the People list's words, and the single merge says whose tasks move."""
-    page = demo.get("/people/merge-many?ids=2,3").text
+    page = demo.get("/people/merge-many?ids=2,3").text.split('<div id="demo-welcome"')[0]   # the page, not the demo's welcome card
     assert page.count('class="meta pick-sub"') == 2
     assert "tasks," not in page and " 0 " not in re.sub(r"<[^>]+>", " ", page.split("<form", 1)[1].split("</form>", 1)[0])
     assert re.search(r'pick-sub">\d+ talks?', page)

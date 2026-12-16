@@ -68,7 +68,7 @@ def settings_home(request: Request, conn: sqlite3.Connection, ctx: dict) -> list
     subs = {"appearance": f"Theme: {theme.capitalize()} · Density: {density.capitalize()}",
             "ai": f"{'Paused' if ctx['paused'] else 'Running'} · AI spend ${ctx['month']:.2f} of ${ctx['cap']:.0f} this month",
             "keys": f"{n_accounts} account{'s' if n_accounts != 1 else ''}",
-            "privacy": f"{ctx['left_today']} call{'s' if ctx['left_today'] != 1 else ''} left the M14 today",
+            "privacy": f"{ctx['left_today']} call{'s' if ctx['left_today'] != 1 else ''} left {machine_label()} today",
             "glossary": f"{len(ctx['glossary'])} term{'s' if len(ctx['glossary']) != 1 else ''}",
             "templates": "What the AI is told for each meeting type",
             "backups": ("No backup yet" if not last else
@@ -207,7 +207,7 @@ def add_account(request: Request, provider: str = Form(...), nickname: str = For
         name = nickname.strip() or provider
         accounts.add_account(conn, provider, name, owner.strip() or "Brian", type, cap)
         msg, ok = (f"Added {name}. If its key isn't stored yet, run bash ~/scribe-bot/scripts/setup/set_api_key.sh "
-                   f"{provider} in Terminal on the M14."), 1
+                   f"{provider} in Terminal on {machine_label()}."), 1
     except ValueError as e:
         msg, ok = f"Couldn't add that account: {e}", 0
     return RedirectResponse("/settings/keys?" + urlencode({"added": 1, "ok": ok, "msg": msg[:300]}), status_code=303)

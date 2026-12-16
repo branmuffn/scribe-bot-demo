@@ -1,3 +1,9 @@
+/* Second look (Brian, 2026-12-16): one machine label, the same as the pages' machine_label(): "the M14" in the private
+   app, "the home server" on the public demo (base.html marks the demo with data-demo). sbMachine(true) starts a sentence. */
+window.sbMachine = function (cap) {
+  return (cap ? "The " : "the ") + (document.documentElement.hasAttribute("data-demo") ? "home server" : "M14");
+};
+
 /* P4 (2026-11-26): one copy-to-clipboard for the whole app (there were three, each with its own fallback).
    sbCopy(text) -> Promise<boolean>. The clipboard API where the page is secure, else the textarea way (plain http). */
 window.sbCopy = function (text) {
@@ -406,9 +412,9 @@ window.sbSmooth = (function () {
   // other sheet, menu or card closes before a step shows.
   var TOUR = [
     { path: "/inbox", spot: "#inbox-list .in-row|#inbox-list .item|.page-head", title: "Inbox: recordings waiting for a choice",
-      text: "Each recording from your phone shows up here within seconds. Summarize = AI notes and tasks (the cost shows first). Transcribe = free, done on the M14.",
+      text: "Each recording from your phone shows up here within seconds. Summarize = AI notes and tasks (the cost shows first). Transcribe = free, done on " + sbMachine() + ".",
       // T3 sweep (2026-12-08): with automatic processing (the default) new recordings don't wait here, so say so
-      textAuto: "New recordings from your phone are transcribed on their own (free, on the M14), so this list is often empty. Anything that still needs a choice waits here: Summarize = AI notes and tasks (the cost shows first)." },
+      textAuto: "New recordings from your phone are transcribed on their own (free, on " + sbMachine() + "), so this list is often empty. Anything that still needs a choice waits here: Summarize = AI notes and tasks (the cost shows first)." },
     { path: "/conversations", spot: "#conv-list .item|.page-head", title: "Talks: everything you recorded",
       text: "Every talk, newest first. Search, Filter and Sort sit on top; Select picks several and the bin is Trash. Tap a talk to open it." },
     { path: "conv", spot: "#check-strip|.conv-head", title: "A talk: what matters first",
@@ -898,8 +904,8 @@ window.sbSmooth = (function () {
   window.sbFail = function (status) {
     if (document.documentElement.hasAttribute("data-demo"))   // the public demo has no M14 or Tailscale to point to
       return status === 0 ? "Can't reach the demo. Check your connection and try again." : "That didn't work in the demo. Reload the page and try again.";
-    return status >= 500 ? "Something went wrong on the M14. Try again; if it keeps happening, open Status."
-      : status === 0 ? "Can't reach the M14. Check Tailscale is on, then try again."
+    return status >= 500 ? "Something went wrong on " + sbMachine() + ". Try again; if it keeps happening, open Status."
+      : status === 0 ? "Can't reach " + sbMachine() + ". Check Tailscale is on, then try again."
       : status === 413 ? "That file is too big to send."
       : "That didn't work. Reload the page and try again.";
   };
@@ -909,8 +915,10 @@ window.sbSmooth = (function () {
     if (d.xhr.status === 422 && typeof msg !== "string") msg = "Something in that form was missing. Check it and try again.";
     netNote(typeof msg === "string" && msg ? msg : window.sbFail(d.xhr.status));
   });
-  document.addEventListener("htmx:sendError", function () { netNote("Can't reach the M14. Check Tailscale is on, then try again."); });
-  document.addEventListener("htmx:timeout", function () { netNote("The M14 is slow to answer. Try again in a moment."); });
+  document.addEventListener("htmx:sendError", function () { netNote(window.sbFail(0)); });   // the demo has its own words
+  document.addEventListener("htmx:timeout", function () {
+    netNote((document.documentElement.hasAttribute("data-demo") ? "The demo" : sbMachine(true)) + " is slow to answer. Try again in a moment.");
+  });
   if (window.htmx) htmx.config.timeout = 30000;
 
   function onPage() {
@@ -1488,7 +1496,7 @@ window.ScribeUpload = (function () {
       li.className = "up-row up-now-row"; li.querySelector(".up-st").textContent = "Uploading";
       li.scrollIntoView({ block: "nearest" });
       send(f, function (done, size) {
-        if (done < 0) { now.innerHTML = esc(f.name) + ' · <span class="busy">Checking and saving on the M14</span>'; li.querySelector(".up-st").textContent = "Checking"; return; }
+        if (done < 0) { now.innerHTML = esc(f.name) + ' · <span class="busy">Checking and saving on ' + sbMachine() + '</span>'; li.querySelector(".up-st").textContent = "Checking"; return; }
         now.textContent = f.name + " · " + mb(done) + " of " + mb(size) + " (" + Math.round(done / size * 100) + "%)";
         bar.style.width = Math.min(100, (before + done) / total * 100) + "%";
       }).then(function (res) {

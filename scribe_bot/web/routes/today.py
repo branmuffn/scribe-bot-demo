@@ -146,7 +146,7 @@ def today_page(request: Request, conn: sqlite3.Connection = Conn):
                   jobs=progress.active_jobs(conn), month_spend=month, cap=cap,
                   spend_alert=cap and month / cap >= 0.8, worker=worker_status(request.app.state.cfg),
                   demo_mode=request.app.state.cfg.demo,
-                  paused=setting(conn, "pipeline_paused", "0") == "1", show_help=setting(conn, "help_dismissed") != "1",
+                  paused=setting(conn, "pipeline_paused", "0") == "1", show_help=show_help(request, conn),
                   tour_conv=tour_conversation(conn))
 
 
@@ -170,8 +170,22 @@ def task_remind_now_or_clear(request: Request, tid: int, what: str, conn: sqlite
     return back(request, "/")
 
 
+def show_help(request: Request, conn: sqlite3.Connection) -> bool:
+    """Today's "How to use Scribe Bot" card. Second look (Brian, 2026-12-16): never on the public demo (the welcome card
+    says what the app does there); in the private app until "Got it, hide this"."""
+    if templates.env.globals.get("public_demo"):
+        return False
+    return setting(conn, "help_dismissed") != "1"
+
+
 @router.post("/help/dismiss")
 def dismiss_help(request: Request, conn: sqlite3.Connection = Conn):
+    if templates.env.globals.get("public_demo"):
+        # Second look (2026-12-16): the demo is shared by every visitor, so "hide this" is kept in this browser only
+        # (a cookie), never in the server's settings, where one visitor's tap would hide it for the others.
+        r = back(request, "/")
+        r.set_cookie("help_dismissed", "1", max_age=365 * 24 * 3600, samesite="lax")
+        return r
     set_setting(conn, "help_dismissed", "1")
     return back(request, "/")
 

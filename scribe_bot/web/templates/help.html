@@ -12,8 +12,8 @@
   <div class="card pad help-dl">
     <h3>Inbox (a recording waiting for a choice)</h3>
     <dl>
-      <dt>▶ Summarize</dt><dd>Transcribe it on the M14, then the AI writes the summary, tasks and decisions. Shows the time and cost first.</dd>
-      <dt>Transcribe</dt><dd>Transcript only: made on the M14, free. Tap Summarize on the talk later if you want AI notes.</dd>
+      <dt>▶ Summarize</dt><dd>Transcribe it on {{ machine_label() }}, then the AI writes the summary, tasks and decisions. Shows the time and cost first.</dd>
+      <dt>Transcribe</dt><dd>Transcript only: made on {{ machine_label() }}, free. Tap Summarize on the talk later if you want AI notes.</dd>
       {# F57 (screen pass): help names the actions the way the buttons do (Summarize, Transcribe), and the times say AM like the app #}
       <dt>{{ m.icon("calendar") }} Process at</dt><dd>Pick a time (or <b>Tonight, 1 AM</b>) and Summarize or Transcribe: it waits, then starts by itself. The row shows {{ m.icon("calendar") }} and the time; <i>Cancel that</i> in its sheet undoes it.</dd>
       <dt>Remind me</dt><dd>A reminder only: it hides the recording from Needs you until the time you pick. Nothing is processed; you still decide.</dd>
@@ -28,11 +28,12 @@
       <dt>▶ Resume now · ☾ Resume at 1 AM</dt><dd>Carries on from where it stopped, now or tonight.</dd>
       <dt>✕ Cancel</dt><dd>Only while paused: back to the Inbox as it was; the half-done files are deleted.</dd>
       <dt>Processing history</dt><dd>More › Processing history (☰ on a phone, the side bar on a computer): Pause / Resume at the top, then everything you sent, when, how long it took, AI or not.</dd>
-      <dt>Speed (Processing history)</dt><dd>How fast Scribe Bot itself works: <b>full speed</b> = all 4 cores, <b>half speed</b> = 2 cores (about twice as long, cooler). <b>Auto</b> (normal): full speed unless other apps keep the Mac busy: more than 2 of its 8 cores or under 20% memory free means half speed (back to full after 3 calm minutes); more than 6 cores means pause (resumes once they drop under 4). <b>Heat</b>: at 90 °C it drops to half the cores until the Mac cools under 80 °C; at 95 °C it pauses. <b>Overnight</b>: the Inbox is worked through oldest first, transcript only (no AI, no cost), one after another; recordings with a Process at time wait for it. Summarize any of them later. <b>Full</b>: always all 4 cores. <b>Gentle</b>: always half, about twice as long, cooler. <b>Night</b>: new recordings wait until 1 AM; nothing new starts after 7 AM.</dd>
-      <dt>🌡️ Hot Mac</dt><dd>At 95 °C for 5 minutes processing pauses by itself (Discord says so) and carries on once the Mac has been under 80 °C for 5 minutes. After 2 hours it carries on with half the cores.</dd>
+      {# Second look (Brian, 2026-12-16): the public demo leaves out Speed, Hot Mac and Discord (Brian's own setup) #}
+      {% if not public_demo %}<dt>Speed (Processing history)</dt><dd>How fast Scribe Bot itself works: <b>full speed</b> = all 4 cores, <b>half speed</b> = 2 cores (about twice as long, cooler). <b>Auto</b> (normal): full speed unless other apps keep the Mac busy: more than 2 of its 8 cores or under 20% memory free means half speed (back to full after 3 calm minutes); more than 6 cores means pause (resumes once they drop under 4). <b>Heat</b>: at 90 °C it drops to half the cores until the Mac cools under 80 °C; at 95 °C it pauses. <b>Overnight</b>: the Inbox is worked through oldest first, transcript only (no AI, no cost), one after another; recordings with a Process at time wait for it. Summarize any of them later. <b>Full</b>: always all 4 cores. <b>Gentle</b>: always half, about twice as long, cooler. <b>Night</b>: new recordings wait until 1 AM; nothing new starts after 7 AM.</dd>
+      <dt>🌡️ Hot Mac</dt><dd>At 95 °C for 5 minutes processing pauses by itself (Discord says so) and carries on once the Mac has been under 80 °C for 5 minutes. After 2 hours it carries on with half the cores.</dd>{% endif %}
       {# K14-7 (2026-12-10): V6-3 added Pause updates to every part that refreshes on its own #}
       <dt>Pause updates</dt><dd>On Today, Talks, Status and a talk still being transcribed, some parts refresh on their own every few seconds. <b>Pause updates</b> stops that in this tab until you tap <b>Resume updates</b>. Processing itself carries on.</dd>
-      <dt>From Discord</dt><dd>The pinned M14 board in #m14-health has ❚❚ Pause processing and ▶ Resume buttons.</dd>
+      {% if not public_demo %}<dt>From Discord</dt><dd>The pinned M14 board in #m14-health has ❚❚ Pause processing and ▶ Resume buttons.</dd>{% endif %}
     </dl>
     <h3>A talk</h3>
     <dl>
@@ -59,14 +60,14 @@
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>Screens</h2></summary>
   <div class="card help-screens">
     {% for ic, title, href, text in [
-      ("sun", "Today", "/", "Only what needs you. The chips on top count what's waiting (to process, due, waiting, unsure); tap one to open that list. Your day shows what's late, then today's recordings and tasks in time order around a Now line. Below, one-line folds open in place: Needs you, Late promises to you, Recent talks, Your week. The clock on a Needs you item reminds you later; until then it waits under Snoozed. History keeps what you handled, with Restore."),
-      ("inbox", "Inbox", "/inbox", ("Recordings waiting for your OK; nothing is transcribed until you give it." if ask_first else "New recordings are transcribed on their own (free, on the M14), so this list is often empty. What still needs a choice waits here.") ~ " Quick titles come from the first 2 minutes or a synced transcript (no AI). Older recordings (on the phone before Scribe Bot was set up) work the same: Summarize, Transcribe or Delete, one at a time or several with Select."),
+      ("sun", "Today", "/", "Only what needs you. The chips on top count what needs you (to process, due, owed to you, unsure tasks); tap one to open that list. Your day shows what's late, then today's recordings and tasks in time order around a Now line. Below, one-line folds open in place: Needs you, Late promises to you, Recent talks, Your week. The clock on a Needs you item reminds you later; until then it waits under Snoozed. History keeps what you handled, with Restore."),
+      ("inbox", "Inbox", "/inbox", ("Recordings waiting for your OK; nothing is transcribed until you give it." if ask_first else "New recordings are transcribed on their own (free, on " ~ machine_label() ~ "), so this list is often empty. What still needs a choice waits here.") ~ " Quick titles come from the first 2 minutes or a synced transcript (no AI). Older recordings (on the phone before Scribe Bot was set up) work the same: Summarize, Transcribe or Delete, one at a time or several with Select."),
       ("chat", "Talks", "/conversations", "Lists show a short name; the talk page has the full one. "~"Every talk with its summary, tasks, decisions, notes and transcript. Trash (the bin above the list on Talks) keeps removed talks and deleted Inbox recordings 30 days, then deletes them with their audio."),
       ("users", "People", "/people", "Everyone you've talked to, A to Z. Names mentioned but not added, and voices not named yet, each wait in one row at the top."),
-      ("check", "Tasks", "/tasks", "Open or Closed (done and not needed) at the top, then Mine, Waiting (others owe you), Unsure (the AI wasn't sure) and Decisions."),
+      ("check", "Tasks", "/tasks", "Open or Closed (done and not needed) at the top, then Mine, Owed to you (what others promised you), Unsure (the AI wasn't sure) and Decisions."),
       ("search", "Search (🔍)", "/search", "Any word across transcripts, summaries, tasks, people and notes."),
-      ("bell", "Notifications (🔔)", "/notifications", "Pings and alerts; the important ones also go to Discord."),
-      ("dots", "More", "/more", "In ☰ on a phone, the side bar on a computer: Trash, Your speaking, Costs, Status (the M14's health), Processing history, Help and Settings."),
+      ("bell", "Notifications (🔔)", "/notifications", "Pings and alerts." if public_demo else "Pings and alerts; the important ones also go to Discord."),
+      ("dots", "More", "/more", "In ☰ on a phone, the side bar on a computer: Trash, Your speaking, Costs, Status (" ~ machine_label() ~ "'s health), Processing history, Help and Settings."),
       ("gear", "Settings (⚙)", "/settings", "Appearance (theme, density, one-letter shortcuts), AI & processing, accounts, privacy, glossary, templates, backups."),
       ] %}
     <div class="item tap-row"><div class="item-main"><a class="item-link" href="{{ href }}">{{ m.icon(ic) }} {{ title }}</a><div class="item-sub">{{ text }}</div></div></div>
@@ -86,7 +87,7 @@
 <details class="section help-sec">
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>Privacy, money and the computer</h2></summary>
   <div class="card pad stack">
-    <p>Audio never leaves the M14. Only transcript text goes to the AI, and only when you approve. Anything that costs money shows the price first; there's a monthly cap (Settings › AI &amp; processing).</p>
+    <p>Audio never leaves {{ machine_label() }}. Only transcript text goes to the AI, and only when you approve.{% if not public_demo %} Anything that costs money shows the price first; there's a monthly cap (Settings › AI &amp; processing).{% endif %}</p>
     <p>Processing runs at low priority, so the app stays quick; ❚❚ Pause frees the computer completely.</p>
   </div>
 </details>
@@ -103,6 +104,7 @@
       {% else %}<form method="post" action="/demo/load"><button class="btn btn-primary">Load demo data</button></form>{% endif %}
     </div>
     <p class="meta">To try a real one: Inbox › an <i>older</i> recording › Transcribe.</p>
+    {% if not public_demo %}{# Second look: test recordings (and their cost line) are for the private app #}
     <h3 id="test-recordings">Test recordings for the Inbox</h3>
     <p>Three made-up recordings titled <b>TEST 1–3</b>: one waiting with a phone transcript, one waiting without (its quick
       title appears on its own within a few minutes), and one older. Search them for “pineapple”, “volcano” or “tomato”.
@@ -112,7 +114,7 @@
         {% if test_recs < 33 %}<form method="post" action="/test-inbox/add"><input type="hidden" name="more" value="1"><button class="btn btn-ghost" title="30 short made-up recordings (a tone, no words), so the Inbox has enough to scroll">Add 30 more for scrolling</button></form>{% endif %}
         <form method="post" action="/test-inbox/remove"><button class="btn btn-ghost">Remove test recordings ({{ test_recs }})</button></form>
       {% else %}<form method="post" action="/test-inbox/add"><button class="btn btn-primary">Add 3 test recordings</button></form>{% endif %}
-    </div>
+    </div>{% endif %}
   </div>
 </details>
 

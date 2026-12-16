@@ -79,10 +79,10 @@
   {{ m.section("", id="ai") }}
   <div class="card">
     <div class="item"><div class="item-main"><div class="item-title">Meetings</div>
-      <div class="item-sub">Speech and speakers on the M14 · summary, tasks and people notes by the model you pick below</div></div>
+      <div class="item-sub">Speech and speakers on {{ machine_label() }} · summary, tasks and people notes by the model you pick below</div></div>
       <span class="badge badge-cloud">{{ m.icon("cloud") }}Cloud default</span></div>
     <div class="item"><div class="item-main"><div class="item-title">Transcript only</div>
-      <div class="item-sub">Never leaves the M14. Summarize the talk any time later.</div></div>
+      <div class="item-sub">Never leaves {{ machine_label() }}. Summarize the talk any time later.</div></div>
       <span class="badge badge-outline">Local</span></div>
   </div>
   <h2 class="sub-head">Who writes your meeting notes</h2>
@@ -111,13 +111,13 @@
       <div class="item-sub">No AI runs until it's turned off in <a href="#privacy">Privacy</a></div></div>
       <span class="badge badge-warn">On · AI blocked</span></div>{% endif %}
     <div class="item"><div class="item-main"><div class="item-title">Processing</div>
-      <div class="item-sub">{{ 'Paused: new recordings wait on the M14' if paused else 'New recordings are picked up automatically' }}</div></div>
+      <div class="item-sub">{{ 'Paused: new recordings wait on ' ~ machine_label() if paused else 'New recordings are picked up automatically' }}</div></div>
       <div class="item-actions">
         {% if paused %}<span class="badge badge-warn">Paused</span>{% else %}<span class="badge badge-ok">Running</span>{% endif %}
         <form method="post" action="/settings/pause"><input type="hidden" name="on" value="{{ 0 if paused else 1 }}">
           <button class="btn {{ 'btn-primary' if paused else '' }}">{{ 'Resume' if paused else 'Pause' }}</button></form></div></div>
     <div class="item" id="quick-titles"><div class="item-main"><div class="item-title">Quick titles in the Inbox</div>
-      <div class="item-sub">{{ 'On: each new recording gets a title from its first 2 minutes (about 20 s of M14 work, only when idle). Recordings that come with a transcript need no work.' if quick_titles else 'Off: new recordings show their file name until processed (a transcript that comes with them still shows)' }}</div></div>
+      <div class="item-sub">{{ 'On: each new recording gets a title from its first 2 minutes (about 20 s of work on ' ~ machine_label() ~ ', only when idle). Recordings that come with a transcript need no work.' if quick_titles else 'Off: new recordings show their file name until processed (a transcript that comes with them still shows)' }}</div></div>
       <div class="item-actions">
         {% if quick_titles %}<span class="badge badge-ok">On</span>{% else %}<span class="badge">Off</span>{% endif %}
         <form method="post" action="/settings/quick-titles"><input type="hidden" name="on" value="{{ 0 if quick_titles else 1 }}">
@@ -167,7 +167,7 @@
     <button class="btn btn-primary" style="align-self:end">{{ m.icon("plus") }} Add account</button>
   </form>
   <p class="meta">Adding an account never asks for its key. A Google “free” account may train on data, so it is blocked for real meetings.</p>
-  <div class="notice info">{{ m.icon("shield") }}<div>Keys are never typed into this app. To add or replace one, open Terminal <b>on the M14</b> and run
+  <div class="notice info">{{ m.icon("shield") }}<div>Keys are never typed into this app. To add or replace one, open Terminal <b>on {{ machine_label() }}</b> and run
     <code>bash ~/scribe-bot/scripts/setup/set_api_key.sh anthropic</code> (or <code>google</code>, <code>openai</code>). It saves the key in the Keychain through a hidden prompt.</div></div>
 </section>
 {% endif %}
@@ -180,7 +180,7 @@
       <div class="item-actions">{% if offline %}<span class="badge badge-warn">On · AI blocked</span>{% else %}<span class="badge badge-ok">Off</span>{% endif %}
         <form method="post" action="/settings/offline"><input type="hidden" name="on" value="{{ 0 if offline else 1 }}">
         <button class="btn {{ 'btn-danger' if not offline else 'btn-primary' }}">{{ 'Turn offline on' if not offline else 'Turn offline off' }}</button></form></div></div>
-    <div class="item"><div class="item-main"><div class="item-title">Left the M14 today</div></div><b>{{ left_today }} AI call{{ 's' if left_today != 1 }}</b></div>
+    <div class="item"><div class="item-main"><div class="item-title">Left {{ machine_label() }} today</div></div><b>{{ left_today }} AI call{{ 's' if left_today != 1 }}</b></div>
   </div>
   {# B31 (Brian, 2026-11-25): the ledger folds away and has a filter box (what, where, talk, model) #}
   <details class="fold-sec" id="ledger" open><summary class="section-head" style="margin-top:var(--s4)"><span class="chev">{{ m.icon("chev") }}</span><h2>Data Ledger</h2><span class="count">last {{ ledger|length }}</span></summary>
@@ -197,7 +197,7 @@
         <td data-label="Cost" class="num">{{ l.cost_usd|usd(4) }}</td></tr>
       {% endfor %}</tbody></table></div>
     <p class="meta rows-none" hidden>Nothing matches.</p>
-    {% else %}{{ m.empty("shield", "Nothing has left the M14 yet") }}{% endif %}
+    {% else %}{{ m.empty("shield", "Nothing has left " ~ machine_label() ~ " yet") }}{% endif %}
   </div></details>
 </section>
 {% endif %}
@@ -262,7 +262,7 @@
       {% else %}<span class="badge badge-bad" title="{{ s.status }}">Failed</span>{% endif %}</div>
     {% else %}{{ m.empty("clock", "No schedules yet") }}{% endfor %}
   </div>
-  <p class="meta" style="margin-top:var(--s2)">Quiet hours 11 PM–7 AM. Anything missed while the M14 was off runs once when it's back.</p>
+  <p class="meta" style="margin-top:var(--s2)">Quiet hours 11 PM–7 AM. Anything missed while {{ machine_label() }} was off runs once when it's back.</p>
 </section>
 {% endif %}
 

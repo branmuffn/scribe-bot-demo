@@ -17,7 +17,7 @@ from datetime import datetime
 
 from scribe_bot.core.names import first_name, short_names
 from scribe_bot.ai import costs, prompts, router
-from scribe_bot.core import people
+from scribe_bot.core import people, settings
 from scribe_bot.core.db import now, transaction
 
 ME = 1                      # person id of Brian
@@ -70,7 +70,7 @@ def estimate_cost(conn: sqlite3.Connection, conversation_id: int, ending_private
     accounts = [a for a in router.accounts_for(conn, provider) if not a["may_train"]]
     blocked = None
     if conv["private"] and not ending_private:
-        blocked = "private: stays on the M14"
+        blocked = f"private: stays on {settings.machine_label()}"
     elif router.offline(conn):
         blocked = "offline switch is on"
     elif not accounts:

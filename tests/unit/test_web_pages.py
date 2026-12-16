@@ -544,9 +544,9 @@ def test_summary_templates_per_meeting_type(env):
 def test_area_toggle_applies_to_counts_everywhere(env):
     client, conn, _ = env
     work = client.get("/tasks?area=work").text
-    assert 'Waiting <span class="n">1</span>' in work and 'Unsure <span class="n">1</span>' in work
+    assert 'Owed to you <span class="n">1</span>' in work and 'Unsure <span class="n">1</span>' in work
     home = client.get("/tasks?area=personal").text
-    assert 'Waiting <span class="n">0</span>' in home and 'Mine <span class="n">0</span>' in home
+    assert 'Owed to you <span class="n">0</span>' in home and 'Mine <span class="n">0</span>' in home
     assert 'Unsure <span class="n">1</span>' in home                              # not filed yet: shows under both
     assert "Send the budget" not in client.get("/people/2?area=personal").text
     assert "owes you" not in client.get("/people?area=personal").text

@@ -182,3 +182,12 @@ def test_overnight_card_with_only_a_failure(real):
     card = client.get("/").text.split('id="overnight"')[1].split("</form>")[0]
     assert "Overnight: 1 recording failed, none transcribed" in card
     assert "0 recordings transcribed" not in card and "1 failed</span>" not in card
+
+
+# ---------- the Tasks tab matches the Today chip (Brian, 2026-12-16) ----------
+
+def test_tasks_tab_says_owed_to_you(real):
+    client, _ = real
+    page = client.get("/tasks").text
+    assert ">Owed to you" in page
+    assert '"Waiting"' not in page

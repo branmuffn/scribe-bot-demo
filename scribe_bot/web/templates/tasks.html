@@ -25,7 +25,7 @@
       <div class="fx-foot"><button type="button" class="btn btn-ghost" data-fx-close>Cancel</button><button class="btn btn-primary">Add</button></div>
     </form></details>{% endif %}</div>
 <nav class="seg seg-wide" aria-label="Task lists">
-  {% for key, label in [("mine", "Mine"), ("waiting", "Waiting"), ("inbox", "Unsure"), ("decisions", "Decisions")] %}
+  {% for key, label in [("mine", "Mine"), ("waiting", "Owed to you"), ("inbox", "Unsure"), ("decisions", "Decisions")] %}
   {% set on = tab == key and show != 'old' %}
   <a href="/tasks?tab={{ key }}" class="{{ 'on' if on }}" {{ 'aria-current=page' if on }}>{{ label }}{% if key in counts %} <span class="n">{{ counts[key] }}</span>{% endif %}</a>
   {% endfor %}

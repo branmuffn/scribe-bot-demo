@@ -2,7 +2,7 @@
    recordings and old tasks, shown as Review › Open (old Discord links open /review); Review ›
    Snoozed shows the snoozed review items the same way, ready to act on. #}
 {% import "macros.html" as m with context %}
-{% if m14 %}<section class="section"><div class="card"><div class="item tap-row"><div class="item-main"><a class="item-link" href="/status"><span class="status-dot bad"></span>The M14 needs attention</a>
+{% if m14 %}<section class="section"><div class="card"><div class="item tap-row"><div class="item-main"><a class="item-link" href="/status"><span class="status-dot bad"></span>{{ machine_label("The") }} needs attention</a>
   <div class="item-sub">{{ m14|join(' · ')|capitalize }}</div></div>
   <div class="item-actions">{{ m.snooze_menu("/needs/m14/later", quick="fold") }}</div></div></div></section>{% endif %}
 {% if not (speakers or inbox or approvals or glossary or m14 or stale or reminders) %}{% if tab == 'open' %}

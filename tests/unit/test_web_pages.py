@@ -1233,9 +1233,9 @@ def test_inbox_quick_title_preview_and_full_transcript(env, tmp_path):
 def test_today_next_up_and_short_sections(env):
     client, conn, _ = env
     page = client.get("/").text
-    # C2a (Brian kept it 2026-12-08): All + four count chips on top, your day, then one folded line per section
+    # C2a (Brian kept it 2026-12-08): four count chips on top (no "All" since 2026-12-16), your day, then one folded line per section
     chips = page.split('class="dash-chips"')[1].split("</nav>")[0]
-    assert chips.count('class="s-pill') == 5 and 'href="/tasks?tab=waiting"' in chips
+    assert chips.count('class="s-pill') == 4 and 'href="/tasks?tab=waiting"' in chips
     due = page.split('id="sec-due"')[1].split("</section>")[0]
     assert "Review the launch deck" in due and 'action="/tasks/1/done"' in due             # oldest late task first
     assert 'id="recent"' in page and "Weekly sync with Alex" in page.split('id="recent"')[1]

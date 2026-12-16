@@ -912,6 +912,9 @@ h1 { font-size: 1.5rem }
 .list-head { padding: 12px 2px 4px; border-bottom: 0; font-size: .7rem }
 .list-head + .item, .group-label + .item { border-top: 0 }   /* B34 (2026-11-25): no line under a card heading (only cards with items had one) */
 @media (max-width: 959px) { .section-help, .fx-info { display: none } }
+/* Second look (Brian, 2026-12-16): phones get no hover tips, so the one-line help of Inbox, Tasks › Unsure, Decisions and
+   Status shows on phones too (it wraps; nothing else on those pages moves). */
+@media (max-width: 959px) { :is(.section-help, .fx-info).phone-help { display: block } }
 
 /* one-line link rows (Today, person page) */
 .row1 { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 7px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none }
@@ -3031,7 +3034,7 @@ html.tour-on { overflow: hidden; overscroll-behavior: none }
 .dash-chips .s-pill b { font-weight: 750; font-variant-numeric: tabular-nums }
 .dash-chips .s-pill.hot { border-color: color-mix(in srgb, var(--warn) 70%, transparent) }
 /* small phones: All goes (it's the page you're on) so the four counts fit on one line; a long count wraps, never cuts */
-@media (max-width: 380px) { .dash-chips { gap: 4px } .dash-chips .s-pill { padding: 0 5px; font-size: .78rem } .dash-chips .s-pill[aria-current] { display: none } }
+@media (max-width: 380px) { .dash-chips { gap: 4px } .dash-chips .s-pill { padding: 0 5px; font-size: .78rem } }
 html:not([data-density="comfortable"]) .tday :is(.item, .task-row) { padding-top: 5px; padding-bottom: 5px }
 .tl > .item, .tl > .row1 { min-height: 46px; gap: 8px }
 .tl > .row1 { padding: 5px 0 }

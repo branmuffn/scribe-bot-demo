@@ -320,7 +320,7 @@ def detail_confirm(request: Request, cid: int, conn: sqlite3.Connection = Conn):
     est = extract.detail_estimate(conn, cid)
     return confirm_page(request, conn, "conversations", heading="Make detailed notes?", cost=est["cost_usd"],
                         model=est["model"], tokens=est["tokens_in"],
-                        blocked="private: stays on the M14" if c["private"] else None,
+                        blocked=f"private: stays on {machine_label()}" if c["private"] else None,
                         detail="A longer version by topic: what was said, reasons, numbers, open questions. Sends the "
                                "transcript text (never the audio). The short notes stay as they are.",
                         action=f"/conversations/{cid}/detail", cancel=f"/conversations/{cid}")
@@ -334,7 +334,7 @@ def detail_make(request: Request, cid: int, confirm: str = Form(""), conn: sqlit
     if stop := demo_stop(request, "ai", f"/conversations/{cid}"):
         return stop
     if c["private"]:
-        raise HTTPException(400, "Private talks stay on the M14")
+        raise HTTPException(400, f"Private talks stay on {machine_label()}")
     ai_jobs.queue_detail(conn, cid)
     return RedirectResponse(f"/conversations/{cid}?notes=detailed", status_code=303)
 
@@ -347,7 +347,7 @@ def compare_confirm(request: Request, cid: int, conn: sqlite3.Connection = Conn)
     est = extract.compare_estimate(conn, cid)
     return confirm_page(request, conn, "conversations", heading=f"Compare with {model_label(est['model'])}?",
                         cost=est["cost_usd"], model=est["model"], tokens=est["tokens_in"],
-                        blocked="private: stays on the M14" if c["private"] else None,
+                        blocked=f"private: stays on {machine_label()}" if c["private"] else None,
                         detail="Runs only the AI step again on this transcript (no audio work). Your current notes stay "
                                "until you pick which version to keep.",
                         action=f"/conversations/{cid}/compare", cancel=f"/conversations/{cid}")
@@ -774,7 +774,7 @@ def _fix_reply(conn: sqlite3.Connection, cid: int, before: set[int], lo: float, 
         undo.drop_noops(conn, [uid])
     u = conn.execute("SELECT id, label FROM undo_action WHERE id = ?", (uid,)).fetchone() if uid else None
     return JSONResponse({"lines": [dict(r) for r in rows], "removed": sorted(before - {r["id"] for r in rows}),
-                         "speakers": [[x["id"], x["name"], x["color"]] for x in speakers_of(conn, cid)],
+                         "speakers": [[x["id"], demo_names(x["name"]), x["color"]] for x in speakers_of(conn, cid)],
                          "undo": {"id": u["id"], "label": u["label"]} if u else None})
 
 

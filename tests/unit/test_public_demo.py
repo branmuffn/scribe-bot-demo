@@ -200,7 +200,7 @@ def test_demo_has_one_claude_account(demo):
     """F16 (live pass): Accounts & keys listed the install's "Brian personal" and the seed's own Claude account side by side."""
     with demo.db() as conn:
         assert conn.execute("SELECT count(*) FROM account WHERE provider = 'anthropic'").fetchone()[0] == 1
-    assert "Personal API (demo)" in demo.get("/settings/keys").text
+    assert "Personal API" in demo.get("/settings/keys").text   # shown without " (demo)" since 2026-12-16 (Second look)
 
 
 def test_demo_glossary_has_terms_and_a_suggestion(demo):
@@ -224,7 +224,7 @@ def test_demo_backups_and_schedules_have_rows(demo):
     """F19 (live pass): Settings › Backups & schedules said "No backups yet" and "No schedules yet" on the demo."""
     page = demo.get("/settings/backups").text
     assert "No backups yet" not in page and "No schedules yet" not in page
-    assert "Drive A (demo)" in page and "Encrypted backup" in page
+    assert "Drive A" in page and "Drive A (demo)" not in page and "Encrypted backup" in page   # Second look: no " (demo)" on screen
 
 
 def test_costs_folds_look_like_the_other_sections(demo):

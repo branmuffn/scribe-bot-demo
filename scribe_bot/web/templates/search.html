@@ -8,7 +8,7 @@
 {% elif h.cid %}{% set href = "/conversations/" ~ h.cid ~ ('?tx=1#L' ~ h.line if h.line is defined and h.line is number else '#sec-summary' if h.kind == 'summary' else '') %}
 {% else %}{% set href = "/tasks" %}{% endif %}
 <div class="item tap-row hit"><div class="item-main">
-  <a class="item-link snip" href="{{ href }}">{{ h.snip|e|replace('[[', '<mark>'|safe)|replace(']]', '</mark>'|safe) }}</a>
+  <a class="item-link snip" href="{{ href }}">{{ h.snip|demo_names|e|replace('[[', '<mark>'|safe)|replace(']]', '</mark>'|safe) }}</a>
   <div class="item-sub"><span class="badge badge-outline">{{ kinds.get(h.kind, h.kind|capitalize) }}</span>
     {% if title %}<span>{{ title }}</span>{% endif %}{% if h.said_by %}<span>{{ h.said_by }}</span>{% endif %}
     {% if h.line is defined and h.line is number %}<span>line {{ h.line + 1 }}</span>{% endif %}</div>
@@ -49,7 +49,7 @@
 {% set others = ppl|rejectattr("v", "equalto", "1")|list %}
 {% set sorts = [{"v": "best", "label": "Best match"}, {"v": "new", "label": "Newest first"}, {"v": "old", "label": "Oldest first"}] %}
 {% macro pill(key, title, opts, cur, shown, people_list=False, dates=False) %}
-<button type="button" class="s-pill{{ ' on' if cur }}" data-spill='{{ {"key": key, "title": title, "opts": opts, "cur": cur|string if cur else "", "people": people_list, "dates": dates}|tojson }}'>
+<button type="button" class="s-pill{{ ' on' if cur }}" data-spill='{{ {"key": key, "title": title, "opts": opts, "cur": cur|string if cur else "", "people": people_list, "dates": dates}|tojson|demo_names }}'>
   <span>{{ shown if cur else title }}</span>{% if cur %}<span class="s-pill-x" data-spill-clear="{{ key }}" role="button" aria-label="Clear {{ title }}"></span>{% else %}<span class="s-pill-chev" aria-hidden="true"></span>{% endif %}</button>
 {% endmacro %}
 <div class="s-pills" aria-label="Filters">
@@ -101,9 +101,9 @@
   <form method="post" action="/search/history/clear"><button class="btn btn-ghost">Clear all</button></form>
   <form method="post" action="/search/history/keep" hx-confirm="Stop remembering searches? This also clears the list.">
     <input type="hidden" name="on" value="off"><button class="btn btn-ghost">Turn off history</button></form>
-  <span class="meta">Kept on the M14 only.</span></div>
+  <span class="meta">Kept on {{ machine_label() }} only.</span></div>
 {% else %}
-<div class="card">{{ m.empty("search", "Search everything", "Every transcript, summary, task, decision, person and note, all on the M14.") }}</div>
+<div class="card">{{ m.empty("search", "Search everything", "Every transcript, summary, task, decision, person and note, all on " ~ machine_label() ~ ".") }}</div>
 <div class="row history-foot"><span class="meta">Search history is {{ 'on: your searches will show here' if history_on else 'off' }}.</span>
   <form method="post" action="/search/history/keep"><input type="hidden" name="on" value="{{ 'off' if history_on else 'on' }}">
     <button class="btn btn-ghost">{{ 'Turn off history' if history_on else 'Turn on history' }}</button></form></div>

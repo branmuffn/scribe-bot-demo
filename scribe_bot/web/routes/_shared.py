@@ -23,6 +23,10 @@ from scribe_bot.pipeline import control, identify, ingest, merge as merge_svc, p
 from scribe_bot.web import export, inbox as inbox_svc, undo
 from scribe_bot.web.app import area_of, local_date, local_datetime, me_label, public_demo, templates, worker_status
 
+# Second look (2026-12-16): the machine's name and the demo's shorter names, the same as the pages use (see app.py)
+machine_label = templates.env.globals["machine_label"]
+demo_names = templates.env.filters["demo_names"]
+
 
 def _id_or_none(v):
     """A picker's "＋ Someone new" / "Who is it?" choice isn't a number: treat it as no pick, so a typed name decides
@@ -432,7 +436,7 @@ def people_pick(request: Request, sid: int = 0, cid: int = 0, conn: sqlite3.Conn
         "WHERE p.stands_for_speaker IS NULL GROUP BY p.id ORDER BY p.name COLLATE NOCASE").fetchall()
     def sub(r):
         return (f"In {r['n']} talk{'s' if r['n'] != 1 else ''}" + (f" · last {local_date(r['last'])}" if r["last"] else "")) if r["n"] else "Not in a talk yet"
-    everyone = [{"id": r["id"], "name": me_label(r["name"]) if r["id"] == ME else r["name"], "sub": sub(r)} for r in rows]
+    everyone = [{"id": r["id"], "name": me_label(r["name"]) if r["id"] == ME else demo_names(r["name"]), "sub": sub(r)} for r in rows]
     by_id = {p["id"]: p for p in everyone}
     sug: list[dict] = []
     def add(pid, why):
@@ -454,7 +458,7 @@ def people_pick(request: Request, sid: int = 0, cid: int = 0, conn: sqlite3.Conn
                 "JOIN conversation me ON me.id = ? WHERE c.id != me.id AND c.deleted_at IS NULL AND s.person_id IS NOT NULL AND s.person_id != 1 "
                 "AND abs(julianday(coalesce(c.started_at, c.created_at)) - julianday(coalesce(me.started_at, me.created_at))) <= 7 "
                 "GROUP BY s.person_id ORDER BY k DESC LIMIT 3", (cid,)):
-            add(r["person_id"], f"Same week: {r['t']}")
+            add(r["person_id"], f"Same week: {demo_names(r['t'])}")
     for r in sorted((x for x in rows if x["id"] != ME), key=lambda x: -x["n"])[:5]:
         add(r["id"], sub(r))
     return JSONResponse({"suggested": sug, "all": everyone})
@@ -531,8 +535,19 @@ def overnight_card(conn: sqlite3.Connection, now: datetime | None = None) -> dic
                      f"WHERE {NIGHT_JOB}", (s_utc, e_utc)).fetchone()   # ok = talks still in Talks, so it matches the list
     if not r["n"]:
         return None
-    return {"n": r["n"], "ok": r["ok"] or 0, "bad": r["bad"] or 0, "hours": round(r["secs"] / 3600, 1),
+    ok, bad = r["ok"] or 0, r["bad"] or 0
+    return {"n": r["n"], "ok": ok, "bad": bad, "headline": overnight_headline(ok, bad), "hours": round(r["secs"] / 3600, 1),
             "last": local_datetime(r["last"]).split(", ")[-1] if r["last"] else ""}
+
+
+def overnight_headline(ok: int, bad: int) -> str:
+    """Second look (2026-12-16): "0 recordings transcribed" beside "1 failed" read as a contradiction. With some
+    transcribed it says how many (the failed count follows on the card); with none, it leads with what failed."""
+    if ok:
+        return f"{ok} recording{'s' if ok != 1 else ''} transcribed"
+    if bad:
+        return f"{bad} recording{'s' if bad != 1 else ''} failed, none transcribed"
+    return "no recordings transcribed"
 
 
 def overnight_seen(conn: sqlite3.Connection) -> None:
@@ -541,8 +556,8 @@ def overnight_seen(conn: sqlite3.Connection) -> None:
     card = overnight_card(conn)
     set_setting(conn, "overnight_seen", date.today().isoformat())
     if card:
-        nid = notify.enqueue(conn, "bot", f"Overnight: {card['ok']} recording{'s' if card['ok'] != 1 else ''} transcribed "
-                             f"({card['hours']} h of audio)" + (f", {card['bad']} failed" if card["bad"] else ""),
+        nid = notify.enqueue(conn, "bot", f"Overnight: {card['headline']} ({card['hours']} h of audio)"
+                             + (f", {card['bad']} failed" if card["bad"] and card["ok"] else ""),
                              f"/conversations?night={date.today().isoformat()}", discord=False)
         conn.execute("UPDATE notification SET dismissed_at = ? WHERE id = ?", (db.now(), nid))
 
@@ -554,7 +569,7 @@ def needs_you(conn: sqlite3.Connection, area: str) -> dict:
     snoozed = snoozed_rows(conn, area)
     if put_off(conn, "m14"):
         if m14:
-            snoozed.append({"what": "M14 health", "title": "The M14 needs attention", "until": setting(conn, "later:m14"),
+            snoozed.append({"what": f"{machine_label('name')} health", "title": f"{machine_label('The')} needs attention", "until": setting(conn, "later:m14"),
                             "now": "/needs/m14/now"})
         m14 = []
     a, args = area_clause(area, "t.area")

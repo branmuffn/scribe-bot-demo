@@ -33,5 +33,5 @@
   <form method="post" action="/review/{{ x.r.id }}/dismiss"><button class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg> Delete</button></form>
 </div>{{ m.confirm_slot("rc-" ~ x.r.id) }}
 {% endif %}
-<p class="meta">Speaker labels are Recorder's. After processing, Scribe Bot makes its own transcript on the M14 and names the people it knows.</p>
+<p class="meta">Speaker labels are Recorder's. After processing, Scribe Bot makes its own transcript on {{ machine_label() }} and names the people it knows.</p>
 {% endblock %}

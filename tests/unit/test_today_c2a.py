@@ -33,7 +33,11 @@ def test_today_layout(env):
     client, conn, _ = env
     page = client.get("/").text
     assert 'class="dash-chips"' in page and 'class="dash-tile' not in page            # L1: chips, not the 4 boxes
-    assert 'aria-current="page">All</a>' in page
+    chips = page.split('class="dash-chips"')[1].split("</nav>")[0]   # Second look (2026-12-16): no "All", plain names
+    assert ">All</a>" not in chips and "aria-current" not in chips
+    for label in ("to process", "due", "owed to you", "unsure tasks"):
+        assert f"</b> {label}</a>" in chips, label
+    assert "</b> waiting</a>" not in chips and "</b> unsure</a>" not in chips   # "waiting" is for recordings only
     for href in ("/inbox", "#sec-due", "/tasks?tab=waiting", "/tasks?tab=inbox"):
         assert f'href="{href}"><b>' in page, href                                  # each chip still opens its page
     assert "<h2>Your day</h2>" in page and 'class="card tl"' in page                 # L7

@@ -304,9 +304,9 @@ def inbox_bulk_ai_confirm(request: Request, ids: str = "", conn: sqlite3.Connect
     return confirm_page(request, conn, "inbox", heading=f"Summarize {n} recording{'s' if n != 1 else ''}?", cost=cost,
                         model=model, tokens=round(minutes * TOKENS_PER_AUDIO_MINUTE + 2000 * (n - private), -2) if minutes else None,
                         blocked=None if n else "these were already sent or are gone",
-                        detail="Speech-to-text runs on the M14. Then each transcript's text goes to "
-                               f"{model_label(model)} for the summary and tasks. The audio never leaves the M14."
-                               + (f" {private} Private recording{'s stay' if private != 1 else ' stays'} on the M14 (transcript only)." if private else ""),
+                        detail=f"Speech-to-text runs on {machine_label()}. Then each transcript's text goes to "
+                               f"{model_label(model)} for the summary and tasks. The audio never leaves {machine_label()}."
+                               + (f" {private} Private recording{'s stay' if private != 1 else ' stays'} on {machine_label()} (transcript only)." if private else ""),
                         action="/inbox/bulk", cancel="/inbox", fields={"ids": ",".join(map(str, todo)), "what": "ai"})
 
 
@@ -415,8 +415,8 @@ def review_confirm(request: Request, rid: int, meeting_type: str = "", conn: sql
     m14 = round(progress.estimate(conn, dur[0])["total_s"] / 60) if dur and dur[0] else payload.get("m14_minutes")
     return confirm_page(request, conn, "review", heading="Transcribe and summarise with AI?", cost=payload.get("ai_cost") or 0.0,
                         model=model, tokens=round(minutes * TOKENS_PER_AUDIO_MINUTE + 2000, -2) if minutes else None,
-                        detail=f"Speech-to-text runs on the M14 (about {m14} min). Then the transcript text goes to "
-                               f"{model_label(model)} for the summary and tasks. The audio never leaves the M14.",
+                        detail=f"Speech-to-text runs on {machine_label()} (about {m14} min). Then the transcript text goes to "
+                               f"{model_label(model)} for the summary and tasks. The audio never leaves {machine_label()}.",
                         action=f"/review/{rid}/approve", cancel="/review", fields={"ai": "1"},
                         type_pick=meeting_type if meeting_type in prompts.MEETING_TYPES else "")
 

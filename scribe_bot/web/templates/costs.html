@@ -3,7 +3,7 @@
 {% block title %}Costs · Scribe Bot{% endblock %}
 {% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
-<div class="page-head"><div><h1>Costs</h1><div class="meta">Every AI call, from the Data Ledger. Speech-to-text on the M14 is free.</div></div></div>
+<div class="page-head"><div><h1>Costs</h1><div class="meta">Every AI call, from the Data Ledger. Speech-to-text on {{ machine_label() }} is free.</div></div></div>
 
 {% set pct = (month / cap * 100) if cap else 0 %}
 {# P2.8 (Brian picked B, 2026-11-26): the boxes fill the row on a computer (no empty right half), and the Anthropic

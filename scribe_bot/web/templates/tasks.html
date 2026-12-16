@@ -32,7 +32,7 @@
 </nav>
 
 {% if tab == 'decisions' %}
-<p class="section-help">Newest first. Each links to its moment in the talk.</p>
+<p class="section-help phone-help">Newest first. Each links to its moment in the talk.</p>
 <div class="card" id="decision-list">
   {% for d in decisions %}{{ m.decision_row(d, tgt="decision-list", show_conv=True) }}
   {% else %}{{ m.empty("scale", "No decisions yet", "Decisions made in your conversations are collected here, each linked to the moment it was made.") }}{% endfor %}
@@ -66,7 +66,7 @@
 
 {% if show == 'old' %}<h2 class="section-head">Old tasks to check</h2>
 <p class="section-help">Open tasks untouched for a month.</p>
-{% elif tab == 'inbox' %}<p class="section-help">✓ keeps it (tap the tag to change the area first), ✕ removes it.</p>{% endif %}
+{% elif tab == 'inbox' %}<p class="section-help phone-help">✓ keeps it (tap the tag to change the area first), ✕ removes it.</p>{% endif %}
 {# N4 / A3.2 (Brian, 2026-11-25): pick several, the same way as Inbox and People #}
 <div class="pk2" data-pk-bar="task-list" hidden role="region" aria-label="Selected tasks">
   <div class="pk-top"><button type="button" class="icon-btn" data-pk-done aria-label="Stop selecting">{{ m.icon("x") }}</button>

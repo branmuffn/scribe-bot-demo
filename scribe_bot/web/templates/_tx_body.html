@@ -6,7 +6,7 @@
   {% set split_sp = [] %}
   {% for sp in speakers %}{% set _ = sp_color.update({sp.id: sp.color or palette[loop.index0 % 8]}) %}{% set _ = split_sp.append([sp.id, sp.name, sp_color[sp.id]]) %}{% endfor %}
   {% set used = segments|map(attribute='speaker_id')|reject('none')|unique|list %}
-  <div class="card pad lines" data-split-speakers='{{ split_sp|tojson }}' data-two="{{ 1 if used|length == 2 else 0 }}">
+  <div class="card pad lines" data-split-speakers='{{ split_sp|tojson|demo_names }}' data-two="{{ 1 if used|length == 2 else 0 }}">
     {% set pn = namespace(i=0) %}
     {% for s in segments %}
     {% if parts and pn.i < parts|length and s.start_s >= parts[pn.i].offset_s - 0.5 %}{# merged talk: a label where each recording starts #}
@@ -23,7 +23,7 @@
           U12 (Brian, 2026-11-25: "unusable as built"): filled at once from #line-edit-tpl below, with no trip to the M14 #}
       </details>
     </div>
-    {% else %}{{ m.empty("clock", "No transcript yet", "Speech-to-text runs on the M14, about 13 minutes per hour of audio.") }}{% endfor %}
+    {% else %}{{ m.empty("clock", "No transcript yet", "Speech-to-text runs on " ~ machine_label() ~ ", about 13 minutes per hour of audio.") }}{% endfor %}
   </div>
   {# U12: one copy of a line's fix panel; app.js fills in the line's id, speaker and words when its ⋯ opens #}
   {% if segments %}<template id="line-edit-tpl">{% with s = {"id": "__SID__", "idx": "__IDX__", "text": "", "speaker_id": none} %}{% include "_line_edit.html" %}{% endwith %}</template>{% endif %}

@@ -182,7 +182,7 @@ def test_help_points_to_more_and_uses_the_button_names(demo):
     assert "⋯ at the top" not in html and "More (⋯)" not in html
     assert "More › Processing history (☰ on a phone, the side bar on a computer)" in html
     assert "AI notes, Transcript only" not in html and "Summarize, Transcribe or Delete" in html
-    assert "Transcript only is free" not in _static("app.js") and "Transcribe = free, done on the M14" in _static("app.js")
+    assert "Transcript only is free" not in _static("app.js") and "Transcribe = free, done on \" + sbMachine()" in _static("app.js")
 
 
 def test_ai_settings_list_note_fits_a_model_with_no_key(demo):

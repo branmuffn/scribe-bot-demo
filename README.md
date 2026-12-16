@@ -2,7 +2,7 @@
 
 A private, self-hosted app that turns recorded conversations into searchable transcripts, tasks, decisions, and
 notes about people. Speech-to-text runs on my own hardware, so the audio never leaves home. I built it with Claude
-Code, and it runs on a 2014 MacBook Pro at home.
+Code, and it runs on a home server.
 
 > This repo is the public version. It has the full app code and tests, plus made-up sample meetings so you can try it
 > in Demo mode. My real recordings, transcripts, and setup notes stay in a separate private repo.
@@ -46,7 +46,7 @@ flowchart LR
         R[Google Recorder]
         W1[Web app / PWA]
     end
-    subgraph Server["Home server: 2014 MacBook Pro (M14)"]
+    subgraph Server["Home server"]
         I[Inbox]
         S["Local speech<br/>Parakeet via sherpa-onnx<br/>+ VAD"]
         D["Speaker ID<br/>segmentation + voiceprints"]
@@ -135,7 +135,7 @@ It's built for a Mac that stays on (keys live in the macOS Keychain):
 5. Optional: sync your phone's recordings with `scripts/setup/m14_syncthing.sh`, and set backups with
    `scripts/setup/m14_backup.sh`.
 
-The scripts are written for my own server (a 2014 MacBook Pro), so read each one before you run it.
+The scripts are written for my own server, so read each one before you run it.
 
 ## Tests
 

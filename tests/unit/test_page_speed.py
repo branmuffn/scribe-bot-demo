@@ -1,6 +1,6 @@
 """Page-speed budget: every main page renders in under 1 s on the M14 with a year or two of data (synthetic only).
 
-Tests run on the M4, roughly 4x faster than the 2014 M14, so the budget here is 1 s / M14_SLOWER. GitHub's CI runners
+Tests run on the M4, roughly 4x faster than the M14, so the budget here is 1 s / M14_SLOWER. GitHub's CI runners
 are slower and noisier than the M4, so there the budget is doubled: it still catches a big slowdown without failing on
 a few milliseconds of jitter. benchmarks/page_speed.py measures the real thing on the M14.
 """

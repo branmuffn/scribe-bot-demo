@@ -1,7 +1,7 @@
 #!/bin/sh
-# Run a command on the M14 over SSH (Tailscale).
+# Run a command on the home server.
 # Usage: scripts/m14.sh "<command>"     (no argument opens an interactive shell)
-# Needs the "m14" host entry in ~/.ssh/config on the M4 (see docs/M0_RESULTS.md, M0a).
+# Needs a matching host entry in your SSH config.
 set -eu
 if [ "$#" -eq 0 ]; then
   exec ssh m14

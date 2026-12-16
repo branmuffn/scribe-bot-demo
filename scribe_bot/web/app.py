@@ -1,6 +1,6 @@
 """Web app (M4): server-rendered Jinja2 pages with HTMX, installable as a PWA. Phone and desktop equal (SPEC §3.8).
 
-Reached only over Tailscale (no login; Tailscale is the boundary). Listens on 127.0.0.1 unless SCRIBE_BOT_HOST is set.
+Reached only over Tailscale. Listens on 127.0.0.1 unless SCRIBE_BOT_HOST is set.
 Form posts from other sites are refused (Origin check), so a web page can't drive the app from Brian's browser.
 """
 from __future__ import annotations

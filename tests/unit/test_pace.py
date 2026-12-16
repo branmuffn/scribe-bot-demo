@@ -1,5 +1,5 @@
-"""Heat guard, Auto speed and Night only (Brian, 2026-11-21: "heat OK", Auto must notice SSH, Screen Sharing, RustDesk and
-Claude / Codex chats too, Night only after 1 AM)."""
+"""Heat guard, Auto speed and Night only (Brian, 2026-11-21: "heat OK", Auto must notice remote sessions and open
+chats too, Night only after 1 AM)."""
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -21,7 +21,7 @@ def fake_run(outputs):
 
 
 def test_auto_judges_by_real_cpu_and_memory_use():
-    """Brian, 2026-11-22: judge by how busy the Mac actually is, not keyboard / RustDesk / open chats."""
+    """Brian, 2026-11-22: judge by how busy the Mac actually is, not keyboard use, remote sessions or open chats."""
     calm = {"ps": "  0  12.0 /usr/bin/claude\n 10 390.0 python\n  0 300.0 com.docker.virtualization\n",
             "memory_pressure": "System-wide memory free percentage: 84%"}
     assert pace.in_use(fake_run(calm)) == ""                                   # Scribe Bot's own work and Docker skipped

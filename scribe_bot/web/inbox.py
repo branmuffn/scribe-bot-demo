@@ -36,7 +36,7 @@ SPEAKER = re.compile(r"^\[(.{1,40})\]$")       # Recorder writes "[Speaker 1]" o
 
 
 def norm(name: str) -> str:
-    """'Intro Meeting _ Practicum - Oct 14 at 11_30' and '... - Oct 14 at 11-30' compare equal."""
+    """'Team Sync _ Demo - Jan 2 at 09_00' and '... - Jan 2 at 09-00' compare equal."""
     return " ".join(re.findall(r"[a-z0-9]+", name.lower()))
 
 

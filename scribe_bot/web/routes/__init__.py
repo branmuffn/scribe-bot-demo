@@ -11,6 +11,7 @@ from scribe_bot.web.routes import review
 from scribe_bot.web.routes import search
 from scribe_bot.web.routes import capture
 from scribe_bot.web.routes import settings
+from scribe_bot.web.routes import offline
 
-for _m in (_shared, today, talks, undo_bar, tasks, people, review, search, capture, settings):
+for _m in (_shared, today, talks, undo_bar, tasks, people, review, search, capture, settings, offline):
     globals().update({k: v for k, v in vars(_m).items() if not k.startswith('__')})

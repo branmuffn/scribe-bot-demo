@@ -2,7 +2,7 @@
   "name": "Scribe Bot",
   "short_name": "Scribe",
   "description": "Private transcripts, tasks, decisions, and people notes",
-  "start_url": "/",
+  "start_url": "/offline/start",
   "scope": "/",
   "display": "standalone",
   "background_color": "#fafaf9",

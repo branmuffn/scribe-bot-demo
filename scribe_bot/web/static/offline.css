@@ -1,0 +1,39 @@
+/* The offline page (Brian, 2026-12-20). Plain and self-contained: it must work with nothing from the M14. */
+:root { --bg:#f7f7f5; --card:#fff; --ink:#111827; --muted:#4b5563; --line:#e5e7eb; --brand:#1d4ed8; --red:#b91c1c; color-scheme: light dark }
+@media (prefers-color-scheme: dark) { :root { --bg:#111214; --card:#1b1d21; --ink:#f3f4f6; --muted:#a7adb7; --line:#2b2f36; --brand:#8fb0ff; --red:#f87171 } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif }
+a { color: var(--brand) }
+.ov-top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line) }
+.ov-bar { display: flex; align-items: center; gap: 12px; max-width: 760px; margin: 0 auto; padding: 0 16px; height: 56px }
+.ov-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); text-decoration: none }
+.ov-brand img { width: 28px; height: 28px; border-radius: 7px }
+.ov-nav { margin-left: auto; display: flex; gap: 4px }
+.ov-nav a { padding: 10px; min-height: 44px; display: inline-flex; align-items: center; color: var(--muted); text-decoration: none; font-weight: 600; border-radius: 8px }
+.ov-nav a.on { color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, transparent) }
+.ov-main { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px }
+h1 { font-size: 28px; margin: 4px 0 2px } h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 8px }
+.ov-sub { color: var(--muted); margin: 0 0 6px }
+.ov-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden }
+.ov-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-top: 1px solid var(--line); color: inherit; text-decoration: none }
+.ov-row:first-child { border-top: 0 }
+.ov-row .t { font-weight: 600 } .ov-row .m { color: var(--muted); font-size: 14px }
+.ov-tick { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--muted); background: none; margin-top: 1px; cursor: pointer; color: #fff; font-size: 15px; line-height: 1 }
+.ov-tick.on { background: #15803d; border-color: #15803d }
+.ov-tick::after { content: "" } .ov-tick.on::after { content: "✓" }
+.ov-done .t { text-decoration: line-through; color: var(--muted) }
+.ov-late { color: var(--red); font-weight: 600 }
+.ov-wait { display: inline-block; margin-left: 6px; font-size: 12px; font-weight: 700; background: #fff4d6; color: #5a3d00; border: 1px solid #e0b24a; border-radius: 6px; padding: 0 6px }
+.ov-text { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; white-space: pre-wrap }
+.ov-lines p { margin: 0 0 10px } .ov-lines b { font-weight: 600 } .ov-lines .ts { color: var(--muted); font-size: 13px; margin-right: 6px }
+.ov-empty { color: var(--muted); padding: 16px 14px }
+.ov-back { display: inline-flex; min-height: 44px; align-items: center; font-weight: 600; text-decoration: none }
+
+/* The offline strip (same as in app.css) */
+.off-strip { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 16px; background: #fff4d6; color: #5a3d00;
+  border-top: 1px solid #e0b24a; border-bottom: 2px solid #e0b24a; font: 600 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; text-align: left }
+.off-strip .off-main { flex: 1 1 auto; min-width: 0 } .off-strip .off-chev { flex: none; font-size: 13px; opacity: .8 }
+.off-strip.off-fold { padding: 2px 16px; font-size: 12px; min-height: 22px }
+.off-strip.off-ok { background: #dcfce7; color: #14532d; border-color: #16a34a; cursor: default }
+.off-strip .off-go { margin-left: auto; color: inherit; font-weight: 700 }
+@media (prefers-color-scheme: dark) { .off-strip { background: #3a2c0a; color: #fde7a6; border-color: #b8860b } .off-strip.off-ok { background: #0f2e1c; color: #bbf7d0; border-color: #16a34a } }

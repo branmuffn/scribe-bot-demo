@@ -145,32 +145,6 @@
 <div class="notice ok" role="status">{{ m.icon("check-circle") }}<div>AI re-run queued. Results appear here in a minute or two.</div></div>
 {% endif %}
 
-{# At a glance (Brian, 2026-11-20): one screen to skim (summary line, decisions, tasks, who talked, who was mentioned);
-   "Show everything" opens the full page below. Links into the transcript open it too (app.js). #}
-{% set has_glance = false %}
-{% if has_glance %}
-{% set sp_names = speakers|map(attribute='name')|list %}
-{% set mentioned = facts.keys()|reject('in', sp_names)|reject('equalto', 'Unknown')|list %}
-{% set all_tasks = mine + theirs %}
-<section class="card glance" id="glance" aria-label="At a glance">
-  {# Brian, 2026-11-20: Show everything was a long scroll away; it's at the top too, and the choice is remembered #}
-  <div class="glance-top"><h3>In one line</h3><button type="button" class="btn btn-sm" data-glance-open data-remember>Show everything {{ m.icon_go() }}</button></div>
-  <p class="glance-line">{{ (c.summary.split('. ')[0] ~ ('.' if '. ' in c.summary else ''))|truncate(240) }}</p>
-  {% if decisions %}<h3>Decisions · {{ decisions|length }}</h3>
-  <ul>{% for d in decisions[:3] %}<li><a class="plain" href="#sec-decisions" data-glance-open>{{ d.text }}</a></li>{% endfor %}{% if decisions|length > 3 %}<li class="meta">+{{ decisions|length - 3 }} more</li>{% endif %}</ul>{% endif %}
-  {% if all_tasks %}<h3>Tasks · {{ all_tasks|length }}</h3>
-  <ul>{% for t in all_tasks[:4] %}<li{% if t.status == 'done' %} class="done"{% endif %}><b>{% if t.owner_person_id == 1 %}You{% else %}<a href="/people/{{ t.owner_person_id }}">{{ t.owner_name }}</a>{% endif %}</b>: <a class="plain" href="#{{ 'sec-mine' if t.owner_person_id == 1 else 'sec-theirs' }}" data-glance-open>{{ t.short_title or t.title }}</a>{% if t.due %} <span class="meta">· {{ t.due|local_date }}</span>{% endif %}</li>{% endfor %}
-    {% if all_tasks|length > 4 %}<li class="meta">+{{ all_tasks|length - 4 }} more</li>{% endif %}</ul>{% endif %}
-  {% if speakers|length > 1 %}<h3>Who talked</h3>
-  <div class="talk">{% for s in speakers %}<span style="width:{{ (s.share * 100)|round(1) }}%{% if s.color %};--sc:{{ s.color }}{% endif %}"></span>{% endfor %}</div>
-  <div class="meta glance-who">{% for s in speakers %}<span><i style="--sc:{{ s.color }}"></i>{% if s.person_id %}<a href="/people/{{ s.person_id }}">{{ s.name }}</a>{% else %}<a href="#speakers" data-glance-open>{{ s.name }}</a>{% endif %} {{ (s.share * 100)|round|int }}%</span>{% endfor %}</div>{% endif %}
-  {% if mentioned %}<h3>Mentioned</h3><p class="meta">{% for n in mentioned %}{% set pid = facts[n][0].person_id %}{% if pid %}<a href="/people/{{ pid }}">{{ n }}</a>{% else %}<a href="/people#mentioned">{{ n }}</a>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
-  <div class="row glance-actions"><button type="button" class="btn btn-primary" data-glance-open data-remember>Show everything</button>
-    <a class="btn btn-ghost" href="#transcript" data-glance-open data-open-tx>Transcript</a></div>
-</section>
-{% endif %}
-<div class="conv-full">
-{% if has_glance %}<button type="button" class="btn btn-ghost btn-sm glance-back" data-glance-back>{{ m.icon_go(1) }}At a glance</button>{% endif %}
 <nav class="check-strip" id="check-strip" aria-label="What to check">
   <span class="check-label">What to check</span>
   {# Brian, 2026-11-23 (less low-value space): only counts above zero #}
@@ -329,6 +303,5 @@ Decisions:
 </div>
 </div>
 
-</div>{# conv-full #}
 </div>
 {% endblock %}

@@ -696,18 +696,6 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 .cap-more { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: var(--s1); margin-top: var(--s1) }
 .cap-open > .cap-more { display: none }
 
-/* At a glance on a conversation (Brian, 2026-11-20) */
-.glance-on .conv-full { display: none }
-.glance h3 { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: var(--s3) 0 var(--s1) }
-.glance h3:first-child { margin-top: 0 }
-.glance ul { margin: 0; padding-left: 1.1rem } .glance li { margin: 2px 0 } .glance li.done { text-decoration: line-through; color: var(--muted) }
-.glance-line { margin: 0; font-size: var(--fs-md) }
-.glance-who { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3) }
-.glance-who i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px }
-.glance-actions { margin-top: var(--s4); gap: var(--s2) }
-.glance a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px }
-.glance a.btn { text-decoration: none }
-.glance-back { margin-bottom: var(--s2) }
 
 /* Settings › AI model cards, R1 (Brian, 2026-11-20) */
 .sub-head { font-size: var(--fs-md); font-weight: 600; margin: var(--s4) 0 var(--s2) }
@@ -875,7 +863,6 @@ body:has(.fab) .rail, body:has(.fab) .rail-out { bottom: calc(150px + env(safe-a
 .who-pin-btn b { font-weight: 650 }
 .who-pin-btn span { color: var(--muted); font-size: var(--fs-sm) }
 .who-pin-btn::after { margin-left: auto; color: var(--muted) }
-.glance-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2) } .glance-top h3 { margin: 0 }
 /* E: Select › tick talks › Export */
 #conv-list.picking .item { cursor: pointer; padding-left: 52px; position: relative }
 #conv-list.picking .item::before { content: ""; position: absolute; left: 14px; top: 50%; width: 24px; height: 24px; margin-top: -12px; border-radius: 7px;

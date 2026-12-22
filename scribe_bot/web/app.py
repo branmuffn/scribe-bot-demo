@@ -6,6 +6,7 @@ Form posts from other sites are refused (Origin check), so a web page can't driv
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import os
 import json
 import re
@@ -443,6 +444,26 @@ def own_post(request: Request) -> bool:
     return urlparse(origin).netloc == request.headers.get("host")
 
 
+def own_address(request: Request) -> bool:
+    """Asked for by one of the app's own addresses: a Tailscale name, localhost, a number, or a name without a dot. A web
+    page on the same computer could otherwise point its own name at 127.0.0.1 ("DNS rebinding") and read talks: there is
+    no login, and own_post compares with the same false name. Any other name with a dot is someone's website. The public
+    demo is a website with made-up data, so it answers to its own name."""
+    if public_demo():
+        return True
+    try:
+        name = (urlparse("//" + request.headers.get("host", "")).hostname or "").rstrip(".")
+    except ValueError:
+        return False
+    if "." not in name or name.endswith(".ts.net") or name == "host.docker.internal":
+        return True
+    try:
+        ipaddress.ip_address(name)
+    except ValueError:
+        return False
+    return True
+
+
 class DropEmptyQuery:
     """A blank filter (Anyone, an emptied date) means "no filter": drop `person=` style empty values before routing,
     so a number or date parameter never rejects it (Brian 2026-10-22: picking Anyone again gave an error)."""
@@ -521,6 +542,8 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
 
     @app.middleware("http")
     async def guard_and_area(request: Request, call_next):
+        if not own_address(request):
+            return PlainTextResponse("This isn't one of Scribe Bot's addresses", status_code=400)
         if request.method not in ("GET", "HEAD", "OPTIONS") and not own_post(request):
             return PlainTextResponse("Cross-site request refused", status_code=403)
         t0 = time.perf_counter()

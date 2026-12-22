@@ -189,20 +189,6 @@ window.sbSmooth = (function () {
     var menu = e.target.closest(".row-menu, .chip-menu");   // one menu open at a time; a tap outside closes it
     document.querySelectorAll(".row-menu[open], .chip-menu[open]").forEach(function (d) { if (d !== menu) d.open = false; });
     if (e.target.closest("[data-dismiss-undo]")) { document.getElementById("undo-bar").hidden = true; return; }
-    var go = e.target.closest("[data-glance-open]");
-    if (go) { var cv = document.getElementById("conv"); if (cv) cv.classList.remove("glance-on"); var gl = document.getElementById("glance"); if (gl) gl.hidden = true;
-      if (go.tagName !== "A") { e.preventDefault(); window.scrollTo(0, 0); return; }
-      // A link into the full page (Transcript, a decision, a task): open that section (and any folded parent) and show it,
-      // even when the hash is already the same (a second tap after going back to the glance card).
-      e.preventDefault();
-      var id = go.getAttribute("href").slice(1), el = document.getElementById(id);
-      if (id === "transcript") openTranscript();
-      if (el) { for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
-        history.replaceState(null, "", "#" + id); setTimeout(function () { el.scrollIntoView({ block: "start" }); }, 0); }
-      return; }
-    if (e.target.closest("[data-glance-back]")) { var cv2 = document.getElementById("conv"), gl2 = document.getElementById("glance");
-      if (cv2) cv2.classList.add("glance-on"); if (gl2) gl2.hidden = false;
-      history.replaceState(null, "", location.pathname + location.search); window.scrollTo(0, 0); return; }
     if (e.target.closest("[data-tx-size]")) { var tx = document.getElementById("tx-read"); if (tx) tx.classList.toggle("big"); return; }
     var more = e.target.closest("[data-cap-more]");
     if (more) { var cc = more.closest("[data-cap]"); cc.classList.add("cap-open"); more.parentNode.remove(); return; }
@@ -1041,28 +1027,20 @@ window.sbSmooth = (function () {
   document.addEventListener("htmx:afterSwap", function (e) { cap(e.target.parentNode || document); });
 })();
 
-/* A link to a line (#L12) or a section opens the full conversation page instead of the glance card. */
+/* A link to a line (#L12) or a section on a talk's page: opens what it is folded into and shows it. */
 (function () {
   // B16 (2026-11-25): this block called openTranscript(), which lives in another block, so a page opened at "#L6" stopped
   // with "openTranscript is not defined" and the transcript never loaded. It has its own copy now.
   function openTranscript() { var d = document.getElementById("transcript"); if (d) d.open = true; }
-  /* The last choice is remembered on this device (Brian, 2026-11-20: getting to "Show everything" took a long scroll):
-     after "Show everything", talks open in full until "‹ At a glance" is tapped. */
-  function wantsFull() { try { return localStorage.getItem("talkView") === "full"; } catch (_) { return false; } }
-  function full() { var cv = document.getElementById("conv"); if (!cv) return;
-    if (!location.hash && wantsFull() && cv.classList.contains("glance-on")) { cv.classList.remove("glance-on"); var g0 = document.getElementById("glance"); if (g0) g0.hidden = true; return; }
-    if (location.hash && location.hash !== "#glance") { cv.classList.remove("glance-on"); var gl = document.getElementById("glance"); if (gl) gl.hidden = true;
+  function show() {
+    if (!location.hash || !document.getElementById("conv")) return;
     var el = document.getElementById(location.hash.slice(1));   // "#transcript" etc. arrives opened, not folded
     if (!el && /^#(L\d+|part-\d+)$/.test(location.hash)) { openTranscript(); return; }   // a line: load the transcript first, then this runs again
-    if (el) { for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true; el.scrollIntoView({ block: "start" }); } } }
-  document.addEventListener("click", function (e) {
-    if (!e.target.closest) return;
-    try { if (e.target.closest("[data-remember]")) localStorage.setItem("talkView", "full");
-          else if (e.target.closest("[data-glance-back]")) localStorage.setItem("talkView", "glance"); } catch (_) {}
-  }, true);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", full); else full();
-  window.addEventListener("hashchange", full);
-  document.addEventListener("htmx:afterSettle", full);
+    if (el) { for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true; el.scrollIntoView({ block: "start" }); }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show); else show();
+  window.addEventListener("hashchange", show);
+  document.addEventListener("htmx:afterSettle", show);
 })();
 
 /* Fix who said what (Brian picked A, 2026-11-20): select words in a transcript line and a small bar offers
@@ -1673,9 +1651,8 @@ window.ScribeUpload = (function () {
     return g;
   }
   function gather0() {
-    if (document.querySelector("#conv.glance-on")) return [];
     var rs = letterRanges(); if (rs) return letterItems(rs);
-    wasRange = -2;   // At a glance is one short screen: nothing to jump to
+    wasRange = -2;
     var src = document.querySelector("nav[data-rail]");
     if (src) {
       var list = [];
@@ -1726,8 +1703,8 @@ window.ScribeUpload = (function () {
   function point(i) { [].forEach.call(out.querySelectorAll("a"), function (a, j) { a.classList.toggle("pointed", j === i); }); }
   function rowAt(y) { var as = out.querySelectorAll("a"); for (var i = 0; i < as.length; i++) { var r = as[i].getBoundingClientRect(); if (y >= r.top && y <= r.bottom) return i; } return -1; }
   function jump(i) { close(); var a = out.querySelectorAll("a")[i]; if (a) a.click(); }
-  /* Built on every page load and when coming back from the Back cache. Rebuilt when the page's sections change (At a glance <->
-     Show everything, the transcript opened or closed), otherwise left alone. */
+  /* Built on every page load and when coming back from the Back cache. Rebuilt when the page's sections change (the
+     transcript opened or closed), otherwise left alone. */
   function build() {
     var next = gather(), s = next.length >= 3 ? next.map(function (it) { return it.id; }).join(",") : "";
     [].forEach.call(document.querySelectorAll(".rail, .rail-out"), function (x) { if (x !== rail && x !== out) x.remove(); });   // copies from the Back cache
@@ -1791,7 +1768,7 @@ window.ScribeUpload = (function () {
   function fromPage(e) { var t = e.target; if (!t || !t.closest || !t.closest(POPS)) rebuild(); }
   window.addEventListener("resize", rebuild);
   document.addEventListener("toggle", fromPage, true);             // a section or the transcript opened/closed
-  document.addEventListener("click", fromPage);                    // At a glance <-> Show everything
+  document.addEventListener("click", fromPage);
   window.addEventListener("hashchange", rebuild);
   document.addEventListener("htmx:afterSettle", rebuild);          // a new page arrived by tapping a link
   document.addEventListener("htmx:historyRestore", rebuild);       // Back button

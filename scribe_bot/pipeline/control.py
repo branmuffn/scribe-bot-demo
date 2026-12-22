@@ -65,6 +65,7 @@ def cancel(conn: sqlite3.Connection, job_id: int, jobs_dir: Path) -> int | None:
     """Back to the Inbox. Returns the recording id, or None if this job can't be cancelled (running, or too far along)."""
     if not can_cancel(conn, job_id):
         return None
+    from scribe_bot.pipeline import ingest
     rec_id = conn.execute("SELECT recording_id FROM job WHERE id = ?", (job_id,)).fetchone()[0]
     with transaction(conn):
         conn.execute("DELETE FROM stage_run WHERE job_id = ?", (job_id,))
@@ -77,10 +78,7 @@ def cancel(conn: sqlite3.Connection, job_id: int, jobs_dir: Path) -> int | None:
             conn.execute("DELETE FROM notification WHERE link = ?", (f"/?job={job_id}",))
             conn.execute("DELETE FROM conversation WHERE id = ?", (cid,))
         conn.execute("UPDATE recording SET status = 'awaiting_approval' WHERE id = ?", (rec_id,))
-        item = conn.execute("SELECT id FROM review_item WHERE kind = 'approval' AND ref_id = ? ORDER BY id DESC LIMIT 1",
-                            (rec_id,)).fetchone()
-        if item:
-            conn.execute("UPDATE review_item SET status = 'open', resolved_at = NULL WHERE id = ?", (item[0],))
+        ingest.reopen_approval(conn, rec_id)
     shutil.rmtree(jobs_dir / str(job_id), ignore_errors=True)
     return rec_id
 

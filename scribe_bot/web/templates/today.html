@@ -36,7 +36,7 @@
 {% set due_href = "#sec-due" if (day.any if day else due) else "/tasks" %}
 {# Second look (Brian, 2026-12-16): no "All" chip (it was just this page), and each chip says what it counts.
    "waiting" is kept for recordings only (the Inbox), so the tasks others owe you are "owed to you". #}
-{% set tiles = [(inbox_count, "to process", "/inbox", inbox_count), (due|length, "due", due_href, due and due[0].due and due[0].due <= now_iso[:10]),
+{% set tiles = [(inbox_count, "to process", "/inbox", inbox_count), (due|length, "due", due_href, due and due[0].due|iso_day and due[0].due|iso_day <= today),
                 (n_waiting, "owed to you", "/tasks?tab=waiting", False), (n_unsure, "unsure tasks", "/tasks?tab=inbox", n_unsure)] %}
 {# C2a L1 (Brian, 2026-12-08; kept 12-08 evening, classic removed): one row of chips; each opens its page #}
 <nav class="dash-chips" aria-label="At a glance">

@@ -44,10 +44,9 @@ def search_where(request: Request, query: str, f: dict) -> tuple[str, list]:
         where.append("s.kind = 'segment' AND EXISTS (SELECT 1 FROM segment g JOIN speaker sp ON sp.id = g.speaker_id "
                      "WHERE g.id = s.ref_id AND sp.person_id = ?)")
         args.append(f["said"])
-    for key, op in (("start", ">="), ("end", "<=")):   # dates leave out people and captures (they have no meeting date)
-        if f[key]:
-            where.append(f"substr(coalesce(c.started_at, c.created_at), 1, 10) {op} ?")
-            args.append(f[key])
+    for clause, at in day_clauses(f["start"], f["end"]):   # dates leave out people and captures (they have no meeting date)
+        where.append(clause)
+        args.append(at)
     if f["conv"]:
         where.append("s.conversation_id = ?")
         args.append(f["conv"])

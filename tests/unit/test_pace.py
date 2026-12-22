@@ -81,6 +81,19 @@ def test_heat_guard_gives_up_after_2_hours_on_half_the_cores(tmp_path):
     assert pace.threads_for(c, "", t + 300 + 2 * 3600 + 60) == 2
 
 
+def test_a_heat_pause_ends_even_if_the_temperature_cant_be_read(tmp_path):
+    c = conn_(tmp_path)
+    said = []
+    t = 1_000_000.0
+    pace.heat_step(c, 97, t)
+    pace.heat_step(c, 97, t + 300)
+    assert pace.heat_step(c, None, t + 300 + 3600, said.append) is None and pace.heat_paused(c)
+    assert pace.heat_step(c, None, t + 300 + 2 * 3600, said.append) == "resumed_gentle"
+    assert not pace.heat_paused(c) and "can't be read" in said[-1]
+    assert pace.threads_for(c, "", t + 300 + 2 * 3600 + 60) == 2
+    assert pace.heat_step(c, None, t + 300 + 2 * 3600 + 120) is None
+
+
 def test_night_only_holds_new_recordings_until_1am(tmp_path):
     c = conn_(tmp_path)
     pace.set_mode(c, "night")
@@ -106,3 +119,19 @@ def test_processing_page_speed_picker(tmp_path):
     assert "Night only" in page and 'value="auto" class="seg-opt on"' in page
     client.post("/processing/speed", data={"mode": "night"})
     assert 'value="night" class="seg-opt on"' in client.get("/processing").text
+
+
+def test_heat_note_only_when_a_recording_waits_and_brian_has_not_paused(tmp_path):
+    """Brian 12-18: 'I already have scribe bot paused, so do I really need a msg saying it's paused due to heat?'"""
+    from scribe_bot import worker
+    c = conn_(tmp_path)
+    n = lambda: c.execute("SELECT COUNT(*) FROM notification").fetchone()[0]
+    worker.heat_note(c, "🌡️ Paused: hot")
+    assert n() == 0                                   # nothing to process: the pause changes nothing for him
+    c.execute("INSERT INTO job (kind, payload, status, created_at, updated_at) VALUES ('recording', '{}', 'pending', 0, 0)")
+    c.execute("INSERT OR REPLACE INTO setting (key, value) VALUES ('pipeline_paused', '1')")
+    worker.heat_note(c, "🌡️ Paused: hot")
+    assert n() == 0                                   # he paused it himself
+    c.execute("UPDATE setting SET value = '0' WHERE key = 'pipeline_paused'")
+    worker.heat_note(c, "🌡️ Paused: hot")
+    assert n() == 1                                   # a recording is waiting on the heat: worth one quiet line

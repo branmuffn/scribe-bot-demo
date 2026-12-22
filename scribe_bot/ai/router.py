@@ -61,7 +61,11 @@ class NeedsApproval(Exception):
 
 
 class CallFailed(Exception):
-    pass
+    """The call was tried and didn't work. retryable: it may work later (no internet, the service is busy or down)."""
+
+    def __init__(self, message: str = "", retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass
@@ -156,6 +160,7 @@ def run(conn: sqlite3.Connection, task: str, system: str, user: str, *, sent_sum
 
     last_block: Blocked | None = None
     errors: list[str] = []
+    later = False   # did any of them fail in a way that may be over soon?
     for provider, model in cfg["chain"]:
         est = costs.estimate(model, system, user)
         for account in accounts_for(conn, provider):
@@ -175,8 +180,10 @@ def run(conn: sqlite3.Connection, task: str, system: str, user: str, *, sent_sum
                               account_id=account["id"], conversation_id=conversation_id,
                               training_policy=account["training_policy"], status="failed")
                 errors.append(f"{account['nickname']}/{model}: {e}")
-                if isinstance(e, providers.ProviderError) and not e.retryable:
-                    raise CallFailed("; ".join(errors))
+                if isinstance(e, providers.ProviderError):
+                    if not e.retryable:
+                        raise CallFailed("; ".join(errors))
+                    later = True
                 continue
             cost = prices.cost(model, res.tokens_in, res.tokens_out)
             ledger.record(conn, provider=provider, model=model, task=task, sent_summary=sent_summary,
@@ -186,7 +193,7 @@ def run(conn: sqlite3.Connection, task: str, system: str, user: str, *, sent_sum
             return Call(res.text, cost, account["id"], account["nickname"], model, res.tokens_in, res.tokens_out,
                         res.stop_reason)
     if errors:
-        raise CallFailed("; ".join(errors))
+        raise CallFailed("; ".join(errors), retryable=later)
     if last_block:
         raise last_block
     raise blocked(f"no enabled account for {task}", "no_account")

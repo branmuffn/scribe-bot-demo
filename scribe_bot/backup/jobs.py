@@ -19,9 +19,24 @@ def nightly_backup(conn: sqlite3.Connection, cfg: settings.Settings, run=None) -
         # Brian, 2026-11-21: only when it failed two nights in a row (a one-off, like Nov 20, fixes itself the next night)
         if not r["ok"] and _failed_twice(conn, r["destination"]):
             enqueue(conn, "alerts", f"🔴 Backup to {r['destination']} failed two nights in a row ({r['error']})"[:150], "/settings/backups")
+        if r["ok"] and _untidy_nights(conn, r) == 2:   # said once, not every night
+            enqueue(conn, "alerts", f"⚠️ Backup to {r['destination']} worked, but clearing out old copies failed two nights "
+                                    f"in a row ({r['tidy_error']})"[:200], "/settings/backups")
     if not results:
         enqueue(conn, "alerts", "⚠️ No backup destinations set up yet (Settings > Backups)", "/settings/backups")
     return results
+
+
+def _untidy_nights(conn: sqlite3.Connection, result: dict) -> int:
+    """How many nights in a row the old copies couldn't be cleared out (0 = it worked tonight)."""
+    key = f"backup_untidy:{result['destination']}"
+    if not result.get("tidy_error"):
+        conn.execute("DELETE FROM setting WHERE key = ?", (key,))
+        return 0
+    row = conn.execute("SELECT value FROM setting WHERE key = ?", (key,)).fetchone()
+    nights = int(row[0]) + 1 if row else 1
+    conn.execute("INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)", (key, str(nights)))
+    return nights
 
 
 def _failed_twice(conn: sqlite3.Connection, destination: str) -> bool:

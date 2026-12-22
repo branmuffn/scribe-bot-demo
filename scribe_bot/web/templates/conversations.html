@@ -102,7 +102,8 @@
   {% set gs = namespace(g="") %}
   {% for c in rows %}{% if f.order in ('newest', 'oldest') %}{{ m.list_head((c.started_at or c.created_at)|date_group, gs) }}{% elif f.order == 'tag' %}{{ m.list_head("# " ~ c.first_tag if c.first_tag else "No tag", gs) }}{% endif %}{{ m.conv_row(c) }}
   {% else %}
-    {% if f.person or f.type or f.start or f.end or f.tag %}{{ m.empty("search", "No conversations match", "Try clearing a filter.") }}
+    {% if f.q %}{{ m.empty("search", "No talks match “" ~ f.q ~ "”", "Try clearing the search or a filter.") }}{# like People; it said "No conversations yet" (2026-12-22) #}
+    {% elif f.person or f.type or f.start or f.end or f.tag or area != "all" %}{{ m.empty("search", "No talks match", "Try clearing a filter.") }}
     {% else %}{{ m.empty("mic", "No conversations yet", "Recordings from Google Recorder appear here automatically.") }}{% endif %}
   {% endfor %}
   {{ m.more("conv-list", rows|length, total) }}

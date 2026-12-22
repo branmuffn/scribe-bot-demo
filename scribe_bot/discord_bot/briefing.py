@@ -78,7 +78,7 @@ def briefing_line(conn: sqlite3.Connection, at: datetime, missed: Missed | None,
         since, since_label = until - timedelta(days=1), "yesterday"
 
     due_today = _one(conn, f"SELECT count(*) FROM task WHERE status = 'open' AND owner_person_id = 1 AND due = ? AND {LIVE}", (today,))
-    overdue = _one(conn, f"SELECT count(*) FROM task WHERE status = 'open' AND owner_person_id = 1 AND due < ? AND {LIVE}", (today,))
+    overdue = _one(conn, f"SELECT count(*) FROM task WHERE status = 'open' AND owner_person_id = 1 AND due LIKE '____-__-__%' AND due < ? AND {LIVE}", (today,))
     nudges = _one(conn, f"SELECT count(*) FROM person_fact WHERE type IN ({','.join('?' * len(NUDGE_TYPES))}) "
                         f"AND coalesce(confirmed, 1) = 1 AND created_at >= ? AND {LIVE}", (*NUDGE_TYPES, _utc(at - timedelta(days=7))))
     review = _one(conn, f"SELECT count(*) FROM review_item WHERE status = 'open' AND {LIVE}")
@@ -113,7 +113,7 @@ def weekly_line(conn: sqlite3.Connection, at: datetime) -> str:
                  (_utc(at - timedelta(days=AGING_DAYS)),))
     loose = _one(conn, f"SELECT count(*) FROM task WHERE status = 'open' AND owner_person_id != 1 AND updated_at < ? AND {LIVE}",
                  (week_ago,))   # promises to Brian with no update for a week: worth a nudge
-    next_week = _one(conn, f"SELECT count(*) FROM task WHERE status = 'open' AND due > ? AND due <= ? AND {LIVE}",
+    next_week = _one(conn, f"SELECT count(*) FROM task WHERE status = 'open' AND due LIKE '____-__-__%' AND due > ? AND due <= ? AND {LIVE}",
                      (today.isoformat(), (today + timedelta(days=7)).isoformat()))
     return _one_line(f"🗓️ Week ending {at.strftime('%a %b %-d')}", [
         f"{done:g} done, {open_:g} open",

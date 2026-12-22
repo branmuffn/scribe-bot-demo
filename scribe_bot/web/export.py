@@ -49,7 +49,8 @@ def conversation_md(conn: sqlite3.Connection, cid: int, transcript: bool = True,
            f"- Speakers: {', '.join(sorted(set(spk.values()))) or 'none'}", ""]
     if c["summary"]:
         out += [f"{h}# Summary", "", c["summary"], ""]
-    tasks = conn.execute("SELECT * FROM task WHERE conversation_id = ? ORDER BY status, due IS NULL, due, id", (cid,)).fetchall()
+    # M9: what Brian removed stays out, like in the nightly export (backup/export.py)
+    tasks = conn.execute("SELECT * FROM task WHERE conversation_id = ? AND status != 'dropped' ORDER BY status, due IS NULL, due, id", (cid,)).fetchall()
     if tasks:
         out += [f"{h}# Tasks", ""]
         for t in tasks:
@@ -58,7 +59,7 @@ def conversation_md(conn: sqlite3.Connection, cid: int, transcript: bool = True,
             note = ", not needed" if t["closed_as"] == "not_needed" else (", due " + t["due"] if t["due"] else "")
             out.append(f"- [{box}] {t['title']} ({who}{note})")
         out.append("")
-    decisions = conn.execute("SELECT text FROM decision WHERE conversation_id = ? ORDER BY id", (cid,)).fetchall()
+    decisions = conn.execute("SELECT text FROM decision WHERE conversation_id = ? AND coalesce(rated, '') != 'wrong' ORDER BY id", (cid,)).fetchall()
     if decisions:
         out += [f"{h}# Decisions", "", *(f"- {d[0]}" for d in decisions), ""]
     facts = conn.execute("SELECT person_name, person_id, value FROM person_fact WHERE conversation_id = ? "
@@ -81,11 +82,13 @@ def person_md(conn: sqlite3.Connection, pid: int) -> str:
     out = [f"# {p['name']}", ""]
     if p["notes"]:
         out += [p["notes"], ""]
-    facts = conn.execute("SELECT type, value FROM person_fact WHERE person_id = ? AND coalesce(confirmed, 1) = 1 "
-                         "ORDER BY type, id", (pid,)).fetchall()
+    not_trashed = "NOT EXISTS (SELECT 1 FROM conversation c WHERE c.id = {}.conversation_id AND c.deleted_at IS NOT NULL)"
+    facts = conn.execute("SELECT type, value FROM person_fact f WHERE person_id = ? AND coalesce(confirmed, 1) = 1 "
+                         f"AND {not_trashed.format('f')} ORDER BY type, id", (pid,)).fetchall()
     if facts:
         out += ["## Notes", "", *(f"- {f['type']}: {f['value']}" for f in facts), ""]
-    open_ = conn.execute("SELECT t.title, t.due, t.owner_person_id FROM task t WHERE t.status = 'open' AND (t.owner_person_id = ? "
+    open_ = conn.execute("SELECT t.title, t.due, t.owner_person_id FROM task t WHERE t.status = 'open' "
+                         f"AND {not_trashed.format('t')} AND (t.owner_person_id = ? "
                          "OR (t.owner_person_id = ? AND EXISTS (SELECT 1 FROM speaker s WHERE s.conversation_id = t.conversation_id "
                          "AND s.person_id = ?)))", (pid, ME, pid)).fetchall() if pid != ME else []
     if open_:

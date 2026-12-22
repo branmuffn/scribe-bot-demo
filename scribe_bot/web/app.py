@@ -19,13 +19,13 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
-from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
 from scribe_bot.core import db, health, machine, progress, settings
 from scribe_bot.core.secrets import KeychainStore
+from scribe_bot.web.lean import LeanStatic
 
 WEB = Path(__file__).parent
 WORKER_STALE_SECONDS = 180  # the worker beats every ~30 s
@@ -33,6 +33,10 @@ AREAS = ("all", "work", "personal", "school", "other")   # Brian, 2026-11-20: + 
 templates = Jinja2Templates(directory=WEB / "templates")
 from scribe_bot.ai.prompts import MEETING_TYPES  # noqa: E402  (review cards and the confirm step list them)
 templates.env.globals["meeting_types"] = MEETING_TYPES
+# H5: the statuses of a talk Brian can read. The pipeline writes 'transcribed', then 'extracted' once the AI notes are in;
+# 'done' is only in older and demo talks. The one list for "opened", the New badge and Not sorted (see also FINISHED).
+READABLE = ("transcribed", "extracted", "done")
+templates.env.globals["readable"] = READABLE
 
 
 def public_demo() -> bool:
@@ -79,7 +83,7 @@ templates.env.filters["demo_names"] = lambda v: settings.demo_display(v, _demo_n
 # deploy instead of reusing a cached copy (the installed app kept running old code otherwise).
 # Every static file counts (2026-11-25: only the CSS/JS did, so a new logo alone would have kept the old cached one).
 templates.env.globals["asset_v"] = hashlib.sha256(b"".join(
-    f.name.encode() + f.read_bytes() for f in sorted((WEB / "static").iterdir()) if f.is_file())).hexdigest()[:10]
+    f.name.encode() + f.read_bytes() for f in [*sorted((WEB / "static").iterdir()), WEB / "lean.py"] if f.is_file())).hexdigest()[:10]
 templates.env.filters["duration"] = progress.duration_label
 
 
@@ -289,6 +293,16 @@ templates.env.filters["mins"] = mins
 templates.env.tests["file_there"] = lambda p: bool(p) and Path(p).is_file()
 
 
+def iso_day(due) -> str | None:
+    """The due date when it's a real one. A due the AI wrote in words ("2 weeks") has none, so it can't be compared:
+    as text it sorts before "2026-…" and showed as "Overdue · 2 wks" (web review, 2026-12-22)."""
+    d = str(due or "")[:10]
+    return d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else None
+
+
+templates.env.filters["iso_day"] = iso_day
+
+
 def due_group(due: str | None) -> str:
     """Open tasks (sorted by due date) grouped: 'Overdue', 'Due this week', 'Due later', 'Rough due date' (words)."""
     if not due:
@@ -465,7 +479,7 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
     app = FastAPI(title="Scribe Bot", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.cfg = cfg
     app.state.secrets = secrets_store or KeychainStore()
-    app.mount("/static", StaticFiles(directory=WEB / "static"), name="static")
+    app.mount("/static", LeanStatic(directory=WEB / "static"), name="static")   # comments and indentation left out
     app.add_middleware(TextGZip)
     app.add_middleware(DropEmptyQuery)
 

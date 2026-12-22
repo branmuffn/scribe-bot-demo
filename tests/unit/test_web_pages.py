@@ -37,7 +37,7 @@ def seed(conn, data_dir):
     conn.execute("INSERT INTO person (id, name, area, created_at) VALUES (2, 'Alex Example', 'work', ?)", (t,))
     conn.execute("INSERT INTO conversation (id, recording_id, title, started_at, duration_s, type, area, area_confidence, summary, "
                  "takeaways, processed_by, status, created_at, updated_at) VALUES (1, 1, 'Weekly sync with Alex', ?, 1800, '1:1', "
-                 "'work', 0.8, 'Synthetic summary about the zephyr launch plan.', ?, 'brian:claude-sonnet', 'done', ?, ?)",
+                 "'work', 0.8, 'Synthetic summary about the zephyr launch plan.', ?, 'brian:claude-sonnet', 'extracted', ?, ?)",
                  (t, json.dumps(["Launch moves to May"]), t, t))
     conn.execute("INSERT INTO speaker (id, conversation_id, cluster, person_id, talk_seconds) VALUES (1, 1, 1, 2, 1200)")
     conn.execute("INSERT INTO speaker (id, conversation_id, cluster, person_id, talk_seconds, clip_path) VALUES (2, 1, 0, 1, 500, NULL)")
@@ -630,7 +630,7 @@ def test_unfiled_conversations_show_under_work_and_home(env):
     conn.execute("UPDATE conversation SET area = NULL, status = 'processing' WHERE id = 1")
     for area in ("work", "personal"):
         assert 'href="/conversations/1"' in client.get(f"/conversations?area={area}").text
-    conn.execute("UPDATE conversation SET status = 'done' WHERE id = 1")
+    conn.execute("UPDATE conversation SET status = 'extracted' WHERE id = 1")
     for area in ("work", "personal"):
         page = client.get(f"/search?q=zephyr&area={area}").text
         assert 'href="/conversations/1">' in page and ">Not sorted</span>" in page
@@ -820,7 +820,7 @@ def test_search_history_lives_in_search(env):
 
 def test_unsorted_conversations_have_their_own_list_not_both(env):
     client, conn, _ = env
-    conn.execute("UPDATE conversation SET area = NULL, status = 'done' WHERE id = 1")
+    conn.execute("UPDATE conversation SET area = NULL, status = 'extracted' WHERE id = 1")
     work = client.get("/conversations?area=work").text
     assert 'href="/conversations/1"' not in work and "Not sorted · 1" in work      # not under Work (or Home) any more
     conn.execute("UPDATE conversation SET area_guess = 'personal' WHERE id = 1")   # the AI wasn't sure: its guess comes first
@@ -946,7 +946,7 @@ def test_task_reminder_waits_in_snoozed_then_shows_under_needs_you(env):
 
 def test_new_badge_until_a_finished_conversation_is_opened(env):
     client, conn, _ = env
-    conn.execute("UPDATE conversation SET opened_at = NULL, status = 'done' WHERE id = 1")
+    conn.execute("UPDATE conversation SET opened_at = NULL, status = 'extracted' WHERE id = 1")
     assert 'class="badge badge-new">New</span>' in client.get("/conversations").text
     client.get("/conversations/1")
     assert 'badge-new' not in client.get("/conversations").text
@@ -1144,7 +1144,7 @@ def test_notifications_dismiss_themselves_when_done(env):
                         ("☀️ Mon Jan 1: 1 overdue", "/")):
         conn.execute("INSERT INTO notification (channel, title, link, created_at) VALUES ('bot', ?, ?, ?)", (title, link, old))
     conn.execute("UPDATE review_item SET status = 'done' WHERE kind = 'approval'")
-    conn.execute("UPDATE conversation SET status = 'done' WHERE id = 1")
+    conn.execute("UPDATE conversation SET status = 'extracted' WHERE id = 1")
     client.get("/conversations/1")                                                  # opening it handles its Ready ping
     left = [r[0] for r in conn.execute("SELECT title FROM notification WHERE created_at = ? AND dismissed_at IS NULL", (old,))]
     assert left == [] and notify.tidy(conn) == 0
@@ -1301,9 +1301,17 @@ def test_a_failed_recording_can_be_tried_again_from_the_failed_step(env):
     assert client.post("/processing/900/retry").status_code == 409                                          # not failed now
 
 
-def test_merging_two_finished_talks_makes_one_talk(env):
+def test_merging_two_finished_talks_makes_one_talk(env, monkeypatch):
     """Brian, 2026-11-22: two talks transcribed overnight were one conversation; merge them, then Summarize."""
+    import wave
+    from scribe_bot.pipeline import merge
     client, conn, _ = env
+
+    def tone(src, dst):   # the made-up talk's audio file isn't real audio
+        with wave.open(str(dst), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(32000))
+    monkeypatch.setattr(merge, "_to_wav", tone)
+    monkeypatch.setattr(merge, "_encode", lambda wav, dst: dst.write_bytes(wav.read_bytes()))
     src = conn.execute("SELECT id FROM conversation WHERE deleted_at IS NULL ORDER BY id LIMIT 1").fetchone()[0]
     t = "2026-11-21T10:00:00+00:00"
     other = conn.execute("INSERT INTO conversation (title, started_at, status, created_at, updated_at) "
@@ -1514,7 +1522,7 @@ def test_prefetch_does_not_mark_a_talk_opened(env):
     """Premium pass (b), 2026-11-22: a talk loaded early on press isn't "opened" until the page is really shown."""
     client, conn, _ = env
     h = {"sec-fetch-site": "same-origin"}
-    conn.execute("UPDATE conversation SET status = 'done', opened_at = NULL WHERE id = 1")
+    conn.execute("UPDATE conversation SET status = 'extracted', opened_at = NULL WHERE id = 1")
     page = client.get("/conversations/1", headers={"sec-purpose": "prefetch"}).text
     assert 'id="mark-opened"' in page and one(conn, "SELECT opened_at FROM conversation WHERE id = 1") is None
     assert client.post("/conversations/1/opened", headers=h).status_code == 204

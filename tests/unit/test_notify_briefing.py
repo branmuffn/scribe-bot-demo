@@ -131,3 +131,13 @@ def test_briefing_is_in_the_app_only(conn):
     seed(conn)
     briefing.send_briefing(conn, None, at(20, 7), lambda: HEALTHY)
     assert conn.execute("SELECT status FROM notification").fetchone()[0] == "sent"   # the Discord sender skips it
+
+
+def test_due_dates_said_in_words_are_not_overdue(conn):
+    """Web review M5 (2026-12-22): "2 weeks" sorts before "2026-..." as text, so the briefing counted it as overdue."""
+    seed(conn)
+    line = briefing.briefing_line(conn, at(20, 7), None, lambda: HEALTHY)
+    for due in ("2 weeks", "1 month", "Friday"):
+        conn.execute("INSERT INTO task (title, owner_person_id, due, status, created_at, updated_at) VALUES ('Synthetic', 1, ?, 'open', ?, ?)",
+                     (due, utc(at(19, 9)), utc(at(19, 9))))
+    assert "1 overdue" in line and briefing.briefing_line(conn, at(20, 7), None, lambda: HEALTHY) == line

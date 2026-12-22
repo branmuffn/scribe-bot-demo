@@ -83,7 +83,7 @@
     <div class="item tap-row group-head"><div class="item-main">
       <a class="item-link" href="/conversations/{{ g.id }}">{{ g.title }}</a>
       <div class="item-sub"><span>{{ g.at|local_date }}</span>{% if g.people %}<span>{{ g.people }}</span>{% endif %}</div></div>
-      <div class="item-actions badges">{{ m.area_badge(g.area, g.status in ('done', 'transcribed')) }}<span class="badge badge-outline">{{ g.hits }} hit{{ 's' if g.hits != 1 }}</span></div></div>
+      <div class="item-actions badges">{{ m.area_badge(g.area, g.status in readable) }}<span class="badge badge-outline">{{ g.hits }} hit{{ 's' if g.hits != 1 }}</span></div></div>
     {% for h in g.rows %}{{ hit(h) }}{% endfor %}
     {% if g.hits > g.rows|length %}<a class="item show-more" href="{{ request.url.remove_query_params(['n']).include_query_params(conv=g.id) }}">
       All {{ g.hits }} in this talk {{ m.icon_go() }}</a>{# F65 (screen pass): links that go on use ›, like the rest of the app (was →) #}{% endif %}

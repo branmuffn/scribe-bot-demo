@@ -170,8 +170,8 @@ def heat_step(conn: sqlite3.Connection, temp: float | None, now: float | None = 
     now = now or time.time()
     s = _state
     paused = _get(conn, "heat_paused") == "1"
-    if temp is None:
-        return None
+    if temp is None:   # L7: no reading. A pause still ends after its 2 hours, on half the cores
+        return _heat_limit(conn, now, notify, "the temperature can't be read") if paused else None
     warm = _get(conn, "heat_warm") == "1"   # half speed first, before any pause
     if not warm and temp >= WARM_C:
         if s["warm_seen"] is None:
@@ -206,7 +206,6 @@ def heat_step(conn: sqlite3.Connection, temp: float | None, now: float | None = 
         elif temp < HOT_C - 5:
             s["hot_seen"] = None   # a dip well below resets; hovering at 93-94 keeps counting
         return None
-    since = float(_get(conn, "heat_paused_at") or now)
     if temp < COOL_C:
         s["cool_since"] = s["cool_since"] or now
         if now - s["cool_since"] >= COOL_FOR_S:
@@ -218,12 +217,17 @@ def heat_step(conn: sqlite3.Connection, temp: float | None, now: float | None = 
             return "resumed"
     else:
         s["cool_since"] = None
-    if now - since >= HEAT_MAX_PAUSE_S:
+    return _heat_limit(conn, now, notify, "the Mac stayed warm for 2 hours")
+
+
+def _heat_limit(conn: sqlite3.Connection, now: float, notify, why: str) -> str | None:
+    """A heat pause never lasts more than 2 hours: then half the cores."""
+    if now - float(_get(conn, "heat_paused_at") or now) >= HEAT_MAX_PAUSE_S:
         _set(conn, "heat_paused", None)
         _set(conn, "heat_paused_at", None)
         _set(conn, "heat_gentle_until", str(int(now + HEAT_MAX_PAUSE_S)))
         if notify:
-            notify("▶ Resumed on half the cores: the Mac stayed warm for 2 hours.")
+            notify(f"▶ Resumed on half the cores: {why}.")
         return "resumed_gentle"
     return None
 

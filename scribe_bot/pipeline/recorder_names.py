@@ -13,19 +13,25 @@ MONTHS = {m: i for i, m in enumerate(
     ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
 WEEKDAYS = {d: i for i, d in enumerate(("mon", "tue", "wed", "thu", "fri", "sat", "sun"))}
 
-_MONTH_DAY = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+at\s+"
-                        r"(\d{1,2})[_:.](\d{2})\b", re.IGNORECASE)
-_WEEKDAY = re.compile(r"\b(mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\s+at\s+(\d{1,2})[_:.](\d{2})\b",
-                      re.IGNORECASE)
+# A phone on a 12-hour clock adds AM/PM ("Nov 12 at 2_15 PM"); a renamed file may have "11-30" instead of "11_30".
+_CLOCK = r"(\d{1,2})[_:.\-](\d{2})\b(?:\s?([ap])\.?m\b\.?)?"
+_MONTH_DAY = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),?\s+at\s+" + _CLOCK,
+                        re.IGNORECASE)
+_WEEKDAY = re.compile(r"\b(mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?\s+at\s+" + _CLOCK, re.IGNORECASE)
 _SLACK = timedelta(minutes=5)  # the start can't be after the file was saved, give or take clock drift
+# ...unless the phone was in a time zone ahead of this computer: its clock (in the name) then reads later than the save
+# time here (a phone in Asia: 13 hours). Boston to New Zealand, the most there is, is 18 hours.
+AHEAD = timedelta(hours=19)
 
 
 def _local_to_utc(naive_local: datetime) -> datetime:
     return naive_local.astimezone().astimezone(timezone.utc)  # naive -> system local zone (DST-aware)
 
 
-def _clock(hh: str, mm: str) -> time | None:
+def _clock(hh: str, mm: str, half: str | None = None) -> time | None:
     h, m = int(hh), int(mm)
+    if half and 1 <= h <= 12:
+        h = h % 12 + (12 if half in "Pp" else 0)
     return time(h, m) if h < 24 and m < 60 else None
 
 
@@ -43,38 +49,47 @@ def parse_stamp(name: str) -> datetime | None:
     return None
 
 
-def parse_recorder_datetime(name: str, file_mtime: float) -> datetime | None:
+def _latest(starts: list[datetime], file_mtime: float, duration_s: float | None) -> datetime | None:
+    """The first of these start times (local, newest first) that fits when the file was saved. One that reads later than
+    the save time, by no more than a time zone can, came from a phone in a zone ahead: the recording ended when the file
+    was saved, so it began its own length before that."""
+    saved = datetime.fromtimestamp(file_mtime)  # naive local
+    for start in starts:
+        if start <= saved + _SLACK:
+            return _local_to_utc(start)
+        if start <= saved + AHEAD:
+            return datetime.fromtimestamp(file_mtime - (duration_s or 0), timezone.utc)
+    return None
+
+
+def parse_recorder_datetime(name: str, file_mtime: float, duration_s: float | None = None) -> datetime | None:
     """Start time (UTC) from a Recorder name, or None if the name has no Recorder date."""
     saved = datetime.fromtimestamp(file_mtime)  # naive local
     if stamped := parse_stamp(name):
-        return stamped
+        return _latest([stamped.astimezone().replace(tzinfo=None)], file_mtime, duration_s) or stamped
     if m := _MONTH_DAY.search(name):
-        month, day, clock = MONTHS[m.group(1).lower()[:3]], int(m.group(2)), _clock(m.group(3), m.group(4))
+        month, day, clock = MONTHS[m.group(1).lower()[:3]], int(m.group(2)), _clock(*m.groups()[2:])
         if clock is None:
             return None
-        for year in (saved.year, saved.year - 1):  # the latest such date not after the save time
+        starts = []
+        for year in (saved.year + 1, saved.year, saved.year - 1):  # next year: already January 1 where the phone is
             try:
-                start = datetime.combine(date(year, month, day), clock)
+                starts.append(datetime.combine(date(year, month, day), clock))
             except ValueError:
                 continue
-            if start <= saved + _SLACK:
-                return _local_to_utc(start)
-        return None
+        return _latest(starts, file_mtime, duration_s)
     if m := _WEEKDAY.search(name):
-        weekday, clock = WEEKDAYS[m.group(1).lower()[:3]], _clock(m.group(2), m.group(3))
+        weekday, clock = WEEKDAYS[m.group(1).lower()[:3]], _clock(*m.groups()[1:])
         if clock is None:
             return None
-        for back in range(8):  # the most recent such weekday on or before the save date
-            day = saved.date() - timedelta(days=back)
-            start = datetime.combine(day, clock)
-            if day.weekday() == weekday and start <= saved + _SLACK:
-                return _local_to_utc(start)
+        days = [saved.date() - timedelta(days=back) for back in range(-1, 8)]  # tomorrow (a zone ahead) to a week ago
+        return _latest([datetime.combine(d, clock) for d in days if d.weekday() == weekday], file_mtime, duration_s)
     return None
 
 
 def started_at(name: str, file_mtime: float, duration_s: float | None) -> str:
     """UTC ISO start time: from the name when it has a Recorder date, else save time minus the recording length."""
-    parsed = parse_recorder_datetime(name, file_mtime)
+    parsed = parse_recorder_datetime(name, file_mtime, duration_s)
     if parsed is None:
         parsed = datetime.fromtimestamp(file_mtime - (duration_s or 0), timezone.utc)
     return parsed.isoformat(timespec="seconds")

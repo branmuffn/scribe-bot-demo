@@ -2,7 +2,7 @@
 testing it: "I like the new scribe bot interface, remove the classic one"): chips on top, your day as a timeline,
 everything else folded to one line each, Processing as one line. Synthetic data only."""
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from scribe_bot.core import db
 from scribe_bot.web.routes.today import _when_label
@@ -21,8 +21,11 @@ def add_task(conn, tid, title, due, owner=1, conv=1):
 
 
 def add_rec(conn, rid, title, status, minutes=10):
+    # Arrived at the end of today, so "today at 07_14" is never later than its arrival, whatever time the test runs. (A name
+    # that reads later than the arrival means a phone in a time zone ahead, H4: that failed this test just after midnight.)
+    got = datetime.combine(date.today(), datetime.max.time()).astimezone().astimezone(timezone.utc).isoformat(timespec="seconds")
     conn.execute("INSERT INTO recording (id, source, original_path, sha256, received_at, title, status, duration_s) "
-                 "VALUES (?, 'recorder', '/x', ?, ?, ?, ?, ?)", (rid, f"sha{rid}", db.now(), title, status, minutes * 60))
+                 "VALUES (?, 'recorder', '/x', ?, ?, ?, ?, ?)", (rid, f"sha{rid}", got, title, status, minutes * 60))
 
 
 def recorder_name(d: date, hh_mm: str) -> str:   # Google Recorder's file name for a recording made then

@@ -88,6 +88,8 @@
     {% else %}{{ m.task_row(t, people, show_owner=(tab == 'waiting'), show_conv=(sort != 'talk' or show != 'open'), tgt="task-list") }}{% endif %}
   {% else %}
     {% if tab == 'inbox' %}{{ m.empty("inbox", "Nothing unsure", "Tasks the AI isn't sure about wait here for a quick yes or no.") }}
+    {% elif q %}{{ m.empty("search", "No tasks match “" ~ q ~ "”", "Try clearing the search or a filter.") }}{# it said "All clear" (2026-12-22) #}
+    {% elif who %}{{ m.empty("search", "No tasks match", "Try clearing a filter.") }}
     {% elif show == 'old' %}{{ m.empty("check-circle", "Nothing old to check", "Every open task has had some activity in the last month.") }}
     {% elif show == 'not_needed' %}{{ m.empty("check-circle", "Nothing closed as not needed") }}
     {% elif show in ('done', 'closed') %}{{ m.empty("check-circle", "Nothing done yet") }}

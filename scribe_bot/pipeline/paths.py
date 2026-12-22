@@ -6,7 +6,13 @@ from pathlib import Path
 
 from scribe_bot.core.settings import Settings
 
+# What the M14's converter (afconvert) reads. Not WebM: such files were accepted, said "saved" and never processed (H2).
 AUDIO_EXTS = {".m4a", ".mp3", ".wav", ".aac", ".opus", ".ogg", ".flac"}
+
+
+def real_name(name: str, start: bytes) -> str:
+    """The app used to call every voice note .webm, and an old page still can; Firefox's are really Ogg, which is fine."""
+    return name[:-5] + ".ogg" if name.lower().endswith(".webm") and start[:4] == b"OggS" else name
 
 
 def inbound(cfg: Settings) -> Path:

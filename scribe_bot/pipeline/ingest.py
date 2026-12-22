@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime
+import logging
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 import shutil
 import sqlite3
+import subprocess
 import time
 from pathlib import Path
 
@@ -21,6 +24,7 @@ from scribe_bot.core import queue, settings
 from scribe_bot.core.db import now, transaction
 from scribe_bot.pipeline import paths, recorder_names, speech
 
+log = logging.getLogger("scribe_bot.ingest")
 SETTLE_SECONDS = 30
 BASELINE_KEY = "inbound_baseline_at"
 _seen: dict[str, tuple[int, int]] = {}  # path -> (size, mtime_ns) already handled this run, so ticks stay cheap
@@ -84,6 +88,23 @@ def _started_at(path: Path, duration: float) -> str:
     return recorder_names.started_at(path.stem, path.stat().st_mtime, duration)
 
 
+def recording_start(rec) -> str | None:
+    """When a recording began, in UTC (L2: every start time is stored the same way, because lists sort them as text).
+    The vault copy keeps the file's own time, so this still works once the phone's copy is gone (L3)."""
+    name = Path(rec["original_path"] or "").stem or rec["title"] or ""
+    for f in (rec["original_path"], rec["vault_path"]):
+        if f and Path(f).exists():
+            return recorder_names.started_at(name, Path(f).stat().st_mtime, rec["duration_s"] or 0)
+    if rec["received_at"]:   # no file left: a date in the name, read against the day it arrived
+        when = recorder_names.parse_recorder_datetime(name, datetime.fromisoformat(rec["received_at"]).timestamp(), rec["duration_s"])
+        return when.isoformat(timespec="seconds") if when else None
+    return None
+
+
+def as_utc(iso: str | None) -> str | None:
+    return datetime.fromisoformat(iso).astimezone(timezone.utc).isoformat(timespec="seconds") if iso else iso
+
+
 # Ask-first mode (DECISIONS 2026-10-19, testing phase): new recordings wait in Review until Brian approves them.
 # Rough estimates shown with the request, from M0/#3 measurements on the M14.
 M14_MINUTES_PER_AUDIO_MINUTE = 0.3     # ~13 min/audio hour + the 1:1 re-separation and embeddings
@@ -107,6 +128,23 @@ def request_approval(conn: sqlite3.Connection, rec_id: int, title: str, duration
                  (rec_id, json.dumps(payload), now()))
     # Brian, 2026-11-21: no "New recording waiting for your OK" note any more (35 a month; he made the recording, and
     # the Inbox tab shows the count). Notes are kept for things that need him or that he can't see coming.
+
+
+def reopen_approval(conn: sqlite3.Connection, rec_id: int) -> None:
+    """A recording waits in the Inbox again: its newest ask reopens, or it gets one. Since processing starts by itself
+    (Nov 23) most recordings never had an ask, and without one they are on no list at all (H1). An old "process at" time
+    is dropped, so the worker doesn't send it again by itself."""
+    item = conn.execute("SELECT id, payload FROM review_item WHERE kind = 'approval' AND ref_id = ? AND conversation_id IS NULL "
+                        "ORDER BY id DESC LIMIT 1", (rec_id,)).fetchone()
+    payload = json.loads(item["payload"] or "{}") if item else {}
+    if payload.get("recording_id") == rec_id:   # the Inbox only lists asks that name their recording
+        for k in ("process_at", "process_ai", "process_type"):
+            payload.pop(k, None)
+        conn.execute("UPDATE review_item SET status = 'open', resolved_at = NULL, snoozed_until = NULL, payload = ? WHERE id = ?",
+                     (json.dumps(payload), item["id"]))
+        return
+    rec = conn.execute("SELECT title, duration_s, private FROM recording WHERE id = ?", (rec_id,)).fetchone()
+    request_approval(conn, rec_id, rec["title"], rec["duration_s"], bool(rec["private"]))
 
 
 def add_file(conn: sqlite3.Connection, cfg: settings.Settings, path: Path, backlog: bool = False,
@@ -156,29 +194,57 @@ def _settled(path: Path) -> bool:
     return time.time() - path.stat().st_mtime >= SETTLE_SECONDS
 
 
+_bad: dict[str, float] = {}   # files that couldn't be added -> when to try again (monotonic seconds)
+BAD_FILE_WAIT_S = 600
+
+
+@contextmanager
+def _one_file(conn: sqlite3.Connection, path: Path):
+    """M3: a file that can't be read, or copied (disk full), used to end every round of the worker: no recordings, no
+    backups, no clean-up. Now it's skipped, tried again every 10 minutes, and said once."""
+    try:
+        yield
+        _bad.pop(str(path), None)
+    except FileNotFoundError:   # gone since the folder was listed (Syncthing, or the upload page tidying a duplicate)
+        pass
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        _bad[str(path)] = time.monotonic() + BAD_FILE_WAIT_S
+        log.warning("can't add %s: %s", path.name, e)
+        title = f"“{path.name}” can't be added: {getattr(e, 'strerror', None) or type(e).__name__}. Trying again every 10 minutes"
+        # once a day at most, also after Brian dismissed it
+        if conn.execute("SELECT 1 FROM notification WHERE title = ? AND (dismissed_at IS NULL OR created_at > ?)",
+                        (title, (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds"))).fetchone() is None:
+            from scribe_bot.discord_bot import notify
+            notify.enqueue(conn, "alerts", title, "/status")
+
+
 def scan_inbound(conn: sqlite3.Connection, cfg: settings.Settings | None = None, full: bool = False) -> list[int]:
     """Called every worker tick. Returns ids of newly queued recordings. full=True re-hashes everything (reconcile)."""
     cfg = cfg or settings.load()
     files = inbound_files(cfg)
     if conn.execute("SELECT 1 FROM setting WHERE key = ?", (BASELINE_KEY,)).fetchone() is None:
         for p in files:
-            add_file(conn, cfg, p, backlog=True)
-            st = p.stat()
-            _seen[str(p)] = (st.st_size, st.st_mtime_ns)
+            with _one_file(conn, p):
+                add_file(conn, cfg, p, backlog=True)
+                st = p.stat()
+                _seen[str(p)] = (st.st_size, st.st_mtime_ns)
         conn.execute("INSERT INTO setting (key, value) VALUES (?, ?)", (BASELINE_KEY, now()))
         return []
     new = []
     for p in files:
-        st = p.stat()
-        sig = (st.st_size, st.st_mtime_ns)
-        if not full and _seen.get(str(p)) == sig:
+        if not full and _bad.get(str(p), 0) > time.monotonic():
             continue
-        if not _settled(p):
-            continue
-        rec_id = add_file(conn, cfg, p)
-        _seen[str(p)] = sig
-        if rec_id is not None:
-            new.append(rec_id)
+        with _one_file(conn, p):
+            st = p.stat()
+            sig = (st.st_size, st.st_mtime_ns)
+            if not full and _seen.get(str(p)) == sig:
+                continue
+            if not _settled(p):
+                continue
+            rec_id = add_file(conn, cfg, p)
+            _seen[str(p)] = sig
+            if rec_id is not None:
+                new.append(rec_id)
     return new
 
 
@@ -189,12 +255,10 @@ def approve(conn: sqlite3.Connection, rec_id: int, ai: bool = True, meeting_type
                           "ORDER BY id LIMIT 1", (rec_id,)).fetchone()
     if queued:   # F72: a second tap (or the other device) queued it again: transcribed twice and the paid AI step run twice
         return queued[0]
-    rec = conn.execute("SELECT original_path, duration_s FROM recording WHERE id = ?", (rec_id,)).fetchone()
-    path = Path(rec["original_path"])
-    started = _started_at(path, rec["duration_s"] or 0) if path.exists() else None
+    started = recording_start(conn.execute("SELECT * FROM recording WHERE id = ?", (rec_id,)).fetchone())
     part = conn.execute("SELECT started_at FROM recording_part WHERE recording_id = ? ORDER BY idx LIMIT 1", (rec_id,)).fetchone()
     if part and part[0]:   # a merged recording starts when its first part did
-        started = part[0]
+        started = as_utc(part[0])
     conn.execute("UPDATE recording SET status = 'queued' WHERE id = ?", (rec_id,))
     return queue.enqueue(conn, "recording", rec_id, {"started_at": started, "ai": ai,
                                                      **({"type": meeting_type} if meeting_type else {})})
@@ -251,10 +315,12 @@ def fix_recorded_dates(conn: sqlite3.Connection) -> int:
         if real is None:
             continue
         try:
-            off = abs((datetime.fromisoformat(r["started_at"]) - real).total_seconds()) if r["started_at"] else 1e9
+            off = (datetime.fromisoformat(r["started_at"]) - real).total_seconds() if r["started_at"] else 1e9
         except ValueError:
             off = 1e9
-        if off > 3600:
+        if -recorder_names.AHEAD.total_seconds() <= off < 0:   # H4: recorded in a zone ahead, so the name reads later
+            continue
+        if abs(off) > 3600:
             conn.execute("UPDATE conversation SET started_at = ? WHERE id = ?", (real.isoformat(timespec="seconds"), r["id"]))
             n += 1
     return n

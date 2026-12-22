@@ -6,13 +6,17 @@ import pytest
 
 from scribe_bot.pipeline.recorder_names import fallback_title, parse_recorder_datetime, started_at
 
-# These tests switch the process time zone with time.tzset(), which some Python builds (e.g. some uv-managed ones)
-# don't have. Skip cleanly there instead of erroring; python.org and Homebrew Pythons run them.
-pytestmark = pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset() is not available on this Python build")
+# These tests are written in Boston time. time.tzset() isn't on every Python build (some uv-managed ones, like the M14's):
+# there they still run when the computer itself is on Boston time, and are skipped only when neither is possible.
+pytestmark = pytest.mark.skipif(not hasattr(time, "tzset") and time.tzname != ("EST", "EDT"),
+                                reason="no time.tzset() on this Python build, and the computer isn't on Boston time")
 
 
 @pytest.fixture(autouse=True)
 def boston_time(monkeypatch):
+    if not hasattr(time, "tzset"):
+        yield
+        return
     monkeypatch.setenv("TZ", "America/New_York")
     time.tzset()
     yield
@@ -48,6 +52,13 @@ def test_winter_dates_use_standard_time():
     assert utc(parse_recorder_datetime("Jan 15 at 09_00", mtime(2027, 1, 15, 9, 45))) == "2027-01-15T14:00+00:00"
 
 
+def test_twelve_hour_clock_and_a_typed_dash():
+    assert utc(parse_recorder_datetime("Nov 12 at 2_15 PM", mtime(2026, 11, 12, 14, 40))) == "2026-11-12T19:15+00:00"
+    assert utc(parse_recorder_datetime("Nov 12 at 12_05 AM", mtime(2026, 11, 12, 0, 40))) == "2026-11-12T05:05+00:00"
+    assert utc(parse_recorder_datetime("Intro call - Nov 12 at 14-15", mtime(2026, 11, 12, 14, 40))) == "2026-11-12T19:15+00:00"
+    assert fallback_title("Intro call - Nov 12 at 2_15 PM") == "Intro call"
+
+
 def test_weekday_is_the_most_recent_one():
     # Saved Friday 2026-10-09; "Wednesday" means 2026-10-07.
     got = parse_recorder_datetime("Planning chat - Wednesday at 18_53", mtime(2026, 10, 9, 9, 0))
@@ -57,7 +68,10 @@ def test_weekday_is_the_most_recent_one():
 def test_weekday_same_day_and_a_week_back():
     friday = mtime(2026, 10, 9, 10, 30)
     assert utc(parse_recorder_datetime("Friday at 10_00", friday)) == "2026-10-09T14:00+00:00"  # earlier today
-    assert utc(parse_recorder_datetime("Friday at 16_00", friday)) == "2026-10-02T20:00+00:00"  # later today -> last week
+    # "Friday at 16_00" saved Friday 10:30: the phone's clock is ahead (it can't be last week's, a file is saved when its
+    # recording ends), so it's the save time minus the length. This test used to expect last week (H4, 2026-12-21).
+    assert utc(parse_recorder_datetime("Friday at 16_00", friday, 600)) == "2026-10-09T14:20+00:00"
+    assert utc(parse_recorder_datetime("Saturday at 16_00", friday)) == "2026-10-03T20:00+00:00"  # over a day ahead: last week
 
 
 @pytest.mark.parametrize("name", ["Team sync", "notes 2026-10-03", "Oct 32 at 10_00", "Oct 3 at 25_00", "Sometime at 10_00"])

@@ -1,14 +1,17 @@
 /* The offline page (Brian, 2026-12-20). Plain and self-contained: it must work with nothing from the M14. */
 :root { --bg:#f7f7f5; --card:#fff; --ink:#111827; --muted:#4b5563; --line:#e5e7eb; --brand:#1d4ed8; --red:#b91c1c; color-scheme: light dark }
-@media (prefers-color-scheme: dark) { :root { --bg:#111214; --card:#1b1d21; --ink:#f3f4f6; --muted:#a7adb7; --line:#2b2f36; --brand:#8fb0ff; --red:#f87171 } }
+:root[data-theme="light"] { color-scheme: light }   /* the Light / Dark choice in the app's settings wins (offline.html) */
+:root[data-theme="dark"] { --bg:#111214; --card:#1b1d21; --ink:#f3f4f6; --muted:#a7adb7; --line:#2b2f36; --brand:#8fb0ff; --red:#f87171; color-scheme: dark }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#111214; --card:#1b1d21; --ink:#f3f4f6; --muted:#a7adb7; --line:#2b2f36; --brand:#8fb0ff; --red:#f87171 } }
 * { box-sizing: border-box }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif }
 a { color: var(--brand) }
 .ov-top { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line) }
 .ov-bar { display: flex; align-items: center; gap: 12px; max-width: 760px; margin: 0 auto; padding: 0 16px; height: 56px }
-.ov-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--ink); text-decoration: none }
+.ov-brand { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; color: var(--ink); text-decoration: none; white-space: nowrap }
+.ov-tight .ov-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }   /* large phone text: the logo stays (look S5) */
 .ov-brand img { width: 28px; height: 28px; border-radius: 7px }
-.ov-nav { margin-left: auto; display: flex; gap: 4px }
+.ov-nav { flex: none; margin-left: auto; display: flex; gap: 4px }
 .ov-nav a { padding: 10px; min-height: 44px; display: inline-flex; align-items: center; color: var(--muted); text-decoration: none; font-weight: 600; border-radius: 8px }
 .ov-nav a.on { color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, transparent) }
 .ov-main { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px }
@@ -17,9 +20,11 @@ h1 { font-size: 28px; margin: 4px 0 2px } h2 { font-size: 13px; letter-spacing: 
 .ov-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden }
 .ov-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-top: 1px solid var(--line); color: inherit; text-decoration: none }
 .ov-row:first-child { border-top: 0 }
+.ov-row > div { min-width: 0 } .ov-row, .ov-text, .ov-lines, h1 { overflow-wrap: anywhere }   /* a long link wraps */
 .ov-row .t { font-weight: 600 } .ov-row .m { color: var(--muted); font-size: 14px }
-.ov-tick { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--muted); background: none; margin-top: 1px; cursor: pointer; color: #fff; font-size: 15px; line-height: 1 }
+.ov-tick { position: relative; flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--muted); background: none; margin-top: 1px; cursor: pointer; color: #fff; font-size: 15px; line-height: 1 }
 .ov-tick.on { background: #15803d; border-color: #15803d }
+.ov-tick::before { content: ""; position: absolute; inset: -10px }   /* easier to hit: 44 px, looks the same */
 .ov-tick::after { content: "" } .ov-tick.on::after { content: "✓" }
 .ov-done .t { text-decoration: line-through; color: var(--muted) }
 .ov-late { color: var(--red); font-weight: 600 }
@@ -27,13 +32,29 @@ h1 { font-size: 28px; margin: 4px 0 2px } h2 { font-size: 13px; letter-spacing: 
 .ov-text { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; white-space: pre-wrap }
 .ov-lines p { margin: 0 0 10px } .ov-lines b { font-weight: 600 } .ov-lines .ts { color: var(--muted); font-size: 13px; margin-right: 6px }
 .ov-empty { color: var(--muted); padding: 16px 14px }
+.ov-stuck { margin-top: 4px; font-size: 14px } .ov-btn { display: block; margin-top: 6px; min-height: 40px; padding: 0 16px; border: 1px solid var(--muted); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer }
+.ov-head { display: flex; align-items: flex-start; gap: 12px } .ov-head > div { flex: 1; min-width: 0 }
+.ov-area { position: relative; flex: none } .ov-area summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none }
+.ov-area summary::-webkit-details-marker { display: none }
+.ov-menu { position: absolute; z-index: 6; right: 0; top: 50px; min-width: 150px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 24px rgb(28 25 23 / .18) }
+.ov-menu button { display: block; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer } .ov-menu button.on { color: var(--brand); font-weight: 700 }
+.ov-find { width: 100%; min-height: 44px; margin: 10px 0 0; padding: 0 16px; border: 1px solid var(--muted); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit }
+.ov-links { display: flex; flex-wrap: wrap; gap: 0 14px; margin: 0 } .ov-links a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 600; text-decoration: none }
+.ov-lines p { scroll-margin-top: 150px } .ov-lines p.hit { background: color-mix(in srgb, #fde68a 45%, transparent); border-radius: 6px; box-shadow: 0 0 0 4px color-mix(in srgb, #fde68a 45%, transparent) }
 .ov-back { display: inline-flex; min-height: 44px; align-items: center; font-weight: 600; text-decoration: none }
+
+.ov-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 
 /* The offline strip (same as in app.css) */
 .off-strip { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 16px; background: #fff4d6; color: #5a3d00;
   border-top: 1px solid #e0b24a; border-bottom: 2px solid #e0b24a; font: 600 14px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; cursor: pointer; text-align: left }
-.off-strip .off-main { flex: 1 1 auto; min-width: 0 } .off-strip .off-chev { flex: none; font-size: 13px; opacity: .8 }
-.off-strip.off-fold { padding: 2px 16px; font-size: 12px; min-height: 22px }
+.off-strip .off-main { flex: 1 1 auto; min-width: 0 } .off-strip .off-chev { flex: none; margin: 0; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; line-height: inherit; opacity: .8; cursor: pointer }
+.off-strip.off-fold { padding: 6px 16px; min-height: 36px } .off-strip.off-fold .off-chev { font-size: 16px }   /* easier to tap (look S4, 2026-12-22) */
 .off-strip.off-ok { background: #dcfce7; color: #14532d; border-color: #16a34a; cursor: default }
-.off-strip .off-go { margin-left: auto; color: inherit; font-weight: 700 }
-@media (prefers-color-scheme: dark) { .off-strip { background: #3a2c0a; color: #fde7a6; border-color: #b8860b } .off-strip.off-ok { background: #0f2e1c; color: #bbf7d0; border-color: #16a34a } }
+.off-strip.off-saved { cursor: default } .off-strip.off-saved .off-main > * { display: block }   /* back online, on the saved copy (look S1) */
+.off-strip .off-go { flex: none; margin-left: auto; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; background: #1d4ed8; color: #fff; font-weight: 700; white-space: nowrap; text-decoration: none }
+.off-strip .off-go[hidden] { display: none }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .off-strip { background: #3a2c0a; color: #fde7a6; border-color: #b8860b }
+  :root:not([data-theme="light"]) .off-strip.off-ok { background: #0f2e1c; color: #bbf7d0; border-color: #16a34a } }
+:root[data-theme="dark"] .off-strip { background: #3a2c0a; color: #fde7a6; border-color: #b8860b }
+:root[data-theme="dark"] .off-strip.off-ok { background: #0f2e1c; color: #bbf7d0; border-color: #16a34a }

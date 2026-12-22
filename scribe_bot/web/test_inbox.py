@@ -148,7 +148,7 @@ def remove(conn, cfg) -> int:
     jobs = [r[0] for r in conn.execute(f"SELECT id FROM job WHERE recording_id IN ({marks})", ids)]
     if talks:
         from scribe_bot.backup import trash
-        trash._purge_talks(conn, talks)
+        trash._purge_talks(conn, talks, cfg)
     with transaction(conn):
         conn.execute(f"DELETE FROM review_item WHERE kind = 'approval' AND ref_id IN ({marks})", ids)
         conn.execute(f"DELETE FROM recording_peek WHERE recording_id IN ({marks})", ids)

@@ -31,7 +31,7 @@
   --chev-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 5.5l6.5 6.5L9 18.5' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --chev-d: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.5 9l6.5 6.5L18.5 9' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   /* The top bar's height, for everything that sticks under it */
-  --top-h: 57px;
+  --top-h: calc(57px + var(--off-h, 0px));   /* --off-h: the offline strip's height while it's in the top bar (offline.js) */
   --lead: 40px;
   /* F136 sweep (Brian, 2026-11-26, found live): on a computer a Talks row tinted when you pointed at it, but Tasks, Inbox
    and others didn't (or used a different tint). Every list row you can click or tap (Talks, Inbox, People, Tasks on
@@ -311,7 +311,7 @@ details.edit form { margin-top: var(--s2); display: flex; flex-wrap: wrap; gap: 
 .transcript > summary::-webkit-details-marker { display: none }
 .transcript > summary .chev { transition: transform .2s var(--ease) }
 .transcript[open] > summary .chev { transform: rotate(90deg) }
-.player { position: sticky; top: 64px; z-index: 5; background: var(--bg); padding: var(--s2) 0 }
+.player { position: sticky; top: var(--top-h); z-index: 5; background: var(--bg); padding: var(--s2) 0 }
 audio { width: 100%; height: 44px }
 .line { display: grid; gap: var(--s2); padding: var(--s2) 0; border-radius: var(--r-sm); scroll-margin-top: 120px; grid-template-columns: 3.4rem 1fr auto }
 .line:target { background: color-mix(in srgb, var(--acc) 14%, transparent); box-shadow: -8px 0 0 color-mix(in srgb, var(--acc) 14%, transparent), 8px 0 0 color-mix(in srgb, var(--acc) 14%, transparent) }
@@ -550,7 +550,7 @@ kbd { font: var(--fs-sm) var(--mono); background: var(--surface-2); border: 1px 
 @media (min-width: 1100px) {
   .conv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s8); align-items: start }
   /* Right column starts under the pinned jump bar (~60px), so the sticky player at its top is never covered */
-  .conv-side { position: sticky; top: 64px; max-height: calc(100vh - 64px - var(--s4)); overflow-y: auto; padding-right: var(--s1) }
+  .conv-side { position: sticky; top: var(--top-h); max-height: calc(100vh - 64px - var(--s4)); overflow-y: auto; padding-right: var(--s1) }
   .conv-side .player { top: 0; z-index: 6; box-shadow: 0 6px 8px -6px rgb(0 0 0 / .35) }
 }
 /* Tiles (the M14 health layout, reused for speaking, people and costs): name with Good/Watch/Problem beside it, a big
@@ -845,11 +845,11 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 /* 2026-11-20 (evening): list headings (one rail tick each), the rail kept between the top bar and the tab bar (its last
    tick was cut off), a glow on whatever a tick jumps to (like the portfolio), and the red floating + on Talks. */
 .list-head { position: relative; margin: 0; font-weight: 700; letter-spacing: .05em;
-  text-transform: uppercase; color: var(--muted); scroll-margin-top: 64px }
+  text-transform: uppercase; color: var(--muted); scroll-margin-top: max(64px, var(--top-h)) }
 .list-head:not(:first-child) { margin-top: var(--s2) }
-.rail { top: 64px; bottom: calc(80px + env(safe-area-inset-bottom)); height: fit-content; max-height: calc(100dvh - 150px); margin: auto 0;
+.rail { top: max(64px, var(--top-h)); bottom: calc(80px + env(safe-area-inset-bottom)); height: fit-content; max-height: calc(100dvh - 150px); margin: auto 0;
   overflow: hidden; gap: 8px }
-.rail-out { top: 64px; bottom: calc(80px + env(safe-area-inset-bottom)); height: fit-content; margin: auto 0;
+.rail-out { top: max(64px, var(--top-h)); bottom: calc(80px + env(safe-area-inset-bottom)); height: fit-content; margin: auto 0;
   max-height: calc(100dvh - 150px - env(safe-area-inset-bottom)) }
 @media (min-width: 960px) { .rail, .rail-out { top: 24px; bottom: 24px } }
 .jump-glow { animation: jumpglow 1.8s ease-out 1 }
@@ -1724,7 +1724,7 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
 
 /* A1 + A2: desktop sidebar and top bar */
 @media (min-width: 960px) {
-  :root { --side: 256px; --top-h: 64px; --pane-w: clamp(300px, 46vw, calc(100vw - var(--side) - 460px)) }
+  :root { --side: 256px; --top-h: calc(64px + var(--off-h, 0px)); --pane-w: clamp(300px, 40vw, calc(100vw - var(--side) - 600px)) }   /* Q67 A: the list keeps ~600 px */
   html.side-rail { --side: 72px }
   .sidebar { gap: 2px; padding: 8px 12px 12px; width: var(--side); overflow-x: hidden; z-index: 45 }
   .sidebar .side-top { display: flex; align-items: center; min-height: 56px; margin: 0 0 4px -10px }
@@ -3103,15 +3103,33 @@ i[style*="--sc"] { background-color: var(--sc) }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cg-3 { fill: #a78bfa; background: #a78bfa } }
 :root[data-theme="dark"] .cg-3 { fill: #a78bfa; background: #a78bfa }
 
+/* Q67 C (Brian, 2026-12-15, desktop deep dive DD-2..4): at 1440 wide, Talks, Tasks and People cut names and talk titles
+   with "…" (the list was only ~520 px). On computers the list is now wider (the reading pane opens at 40vw and leaves
+   the list ~600 px; a width you dragged yourself still wins) and, in these three lists only, the people's names, the
+   talk a task came from and a person's name may use a second line. Phones keep the one-line rule (round 10). */
+@media (min-width: 960px) {
+  .conv-row .item-sub > .cr-people { flex: 0 0 auto !important; max-width: 100%; white-space: normal !important; overflow: visible !important; text-overflow: clip !important }
+  /* Tasks: the row may wrap, but the name, "Overdue" and the due date are never pushed out of sight; the talk's title
+     moves to the next line when it doesn't fit beside them. The "·" between parts ends a line instead of starting the
+     next one. :root lifts these over the one-line rules above, some of which are !important. */
+  :root .task-row .item-sub { flex-wrap: wrap !important; overflow: visible }
+  :root .task-row .item-sub > b { max-width: 100% }   /* a name moves down whole; "…" only if it's longer than a whole line */
+  :root .task-row .item-sub > a.row-talk { flex: 1 1 auto !important; min-width: 0; white-space: normal !important; overflow: visible !important; text-overflow: clip !important }
+  :root .task-row .item-sub > :is(span, b):not(.badge) + :is(span, b):not(.badge)::before,
+  :root .task-row .item-sub > :is(span, b):not(.badge) + a::before, :root .task-row .item-sub > a.row-talk::before { content: none !important }
+  :root .task-row .item-sub > :is(span, b):not(.badge):has(+ :is(span, b, a):not(.badge))::after { content: "·"; margin-left: 6px; color: var(--muted) }
+  .person-row :is(.item-link, .item-title) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important }
+}
+
 /* Offline strip (Brian, 2026-12-20): part of the top bar, so it never covers anything. Open it says what's going on;
    tapped, it folds to a thin band that still reads "📴 Offline" (remembered). Green for 3 s when back online. offline.js */
 .off-strip { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 16px; background: #fff4d6; color: #5a3d00;
   border-top: 1px solid #e0b24a; border-bottom: 2px solid #e0b24a; font-weight: 600; font-size: 14px; line-height: 1.35; cursor: pointer; text-align: left }
-.off-strip .off-main { flex: 1 1 auto; min-width: 0 } .off-strip .off-chev { flex: none; font-size: 13px; opacity: .8 }
-.off-strip.off-fold { padding: 2px 16px; font-size: 12px; min-height: 22px }
+.off-strip .off-main { flex: 1 1 auto; min-width: 0 } .off-strip .off-chev { flex: none; margin: 0; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; line-height: inherit; opacity: .8; cursor: pointer }
+.off-strip.off-fold { padding: 6px 16px; min-height: 36px } .off-strip.off-fold .off-chev { font-size: 16px }   /* easier to tap (look S4, 2026-12-22) */
 .off-strip.off-ok { background: #dcfce7; color: #14532d; border-color: #16a34a; cursor: default }
-.off-strip .off-go { margin-left: auto; color: inherit; font-weight: 700 }
-@media (min-width: 960px) { .dtop + .off-strip { padding-left: 24px; margin-left: var(--side); width: auto } }
+.off-strip .off-go { margin-left: auto; color: inherit; font-weight: 700; white-space: nowrap }
+@media (min-width: 960px) { .dtop + .off-strip { padding-left: 24px; margin-left: var(--side); width: auto; position: sticky; top: calc(var(--top-h) - var(--off-h, 0px)); z-index: 43 } }   /* stays under the search bar (look S3) */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .off-strip { background: #3a2c0a; color: #fde7a6; border-color: #b8860b }
   :root:not([data-theme="light"]) .off-strip.off-ok { background: #0f2e1c; color: #bbf7d0; border-color: #16a34a } }
 :root[data-theme="dark"] .off-strip { background: #3a2c0a; color: #fde7a6; border-color: #b8860b }

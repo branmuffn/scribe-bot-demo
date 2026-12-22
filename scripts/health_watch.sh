@@ -40,6 +40,9 @@ send_queue() {  # deliver queued messages in order; stop at the first failure
 }
 
 alert() { echo "$1" >> "$QUEUE"; log "alert: $1"; }
+# Brian 2026-12-18 (Discord tidy-up): the M14 watcher (portfolio-notes tools/m14-health) already posts internet
+# and storage problems to #alerts, so here they are only logged. Scribe Bot's own check still posts.
+note() { log "noted (the M14 watcher posts this): $1"; }
 
 # --- Power ---
 BATT=$(pmset -g batt)
@@ -65,7 +68,7 @@ if ping -c 1 -t 5 1.1.1.1 >/dev/null 2>&1 || curl -fsS -m 8 -o /dev/null https:/
   down=$(get net_down_since)
   if [ -n "$down" ]; then
     log "internet back after $(( (NOW - down) / 60 )) min"
-    alert "✅ M14 internet was down for about $(( (NOW - down) / 60 )) min and is back."
+    note "✅ M14 internet was down for about $(( (NOW - down) / 60 )) min and is back."
     clear_state net_down_since; clear_state wifi_cycled
   fi
 else
@@ -80,9 +83,9 @@ fi
 # --- Disk (alert at 85% used; all-clear below 80%) ---
 USED=$(df -P "$HOME" | awk 'NR==2 {gsub("%", "", $5); print $5}')
 if [ "${USED:-0}" -ge 85 ] && [ -z "$(get alerted_disk)" ]; then
-  alert "⚠️ M14 disk is ${USED}% full."; put alerted_disk 1
+  note "⚠️ M14 disk is ${USED}% full."; put alerted_disk 1
 elif [ "${USED:-0}" -lt 80 ] && [ -n "$(get alerted_disk)" ]; then
-  alert "✅ M14 disk is back to ${USED}% full."; clear_state alerted_disk
+  note "✅ M14 disk is back to ${USED}% full."; clear_state alerted_disk
 fi
 
 # --- Scribe Bot services (web app answers and the worker checked in recently; 2 failed checks in a row) ---

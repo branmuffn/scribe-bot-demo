@@ -75,8 +75,7 @@ def test_pause_resume_tonight_and_cancel(env):
     client, conn, cfg = env
     conn.execute("INSERT INTO recording (id, source, original_path, sha256, received_at, status, title) "
                  "VALUES (70, 'recorder', '/x/70.m4a', 's70', ?, 'processing', 'Nov 3 at 10_00')", (db.now(),))
-    conn.execute("INSERT INTO review_item (kind, ref_id, payload, status, created_at) VALUES ('approval', 70, '{}', 'done', ?)", (db.now(),))
-    job = queue.enqueue(conn, "recording", 70)
+    job = queue.enqueue(conn, "recording", 70)      # no Inbox ask was ever made: processing starts by itself since Nov 23
     conn.execute("INSERT INTO conversation (recording_id, title, status, created_at, updated_at) VALUES (70, 'X', 'transcribing', ?, ?)",
                  (db.now(), db.now()))
     (cfg.jobs_dir / str(job)).mkdir(parents=True, exist_ok=True)
@@ -97,6 +96,7 @@ def test_pause_resume_tonight_and_cancel(env):
     assert one(conn, "SELECT count(*) FROM job WHERE id = ?", job) == 0
     assert one(conn, "SELECT count(*) FROM conversation WHERE recording_id = 70") == 0
     assert one(conn, "SELECT status FROM review_item WHERE ref_id = 70") == "open"
+    assert 'id="rec-70"' in client.get("/inbox").text
     assert not (cfg.jobs_dir / str(job)).exists()
 
 

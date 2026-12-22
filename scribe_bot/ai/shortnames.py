@@ -40,7 +40,8 @@ def shorten(conn: sqlite3.Connection, cid: int, *, approved: bool = True, factor
     c = conn.execute("SELECT * FROM conversation WHERE id = ?", (cid,)).fetchone()
     if c is None or c["deleted_at"] or c["private"]:
         return {"status": "skipped"}
-    tasks = conn.execute("SELECT id, title FROM task WHERE conversation_id = ?", (cid,)).fetchall()
+    tasks = conn.execute("SELECT id, title FROM task WHERE conversation_id = ? AND coalesce(ai_text, title) = title",
+                         (cid,)).fetchall()   # not the ones Brian reworded: his wording is the name (H3)
     user = json.dumps({"talk": c["title"], "tasks": {str(t["id"]): t["title"] for t in tasks}}, ensure_ascii=False)
     if chain is None:
         chain = [router.HAIKU] + [x for x in router.task_config(conn, TASK)["chain"] if list(x) != router.HAIKU]

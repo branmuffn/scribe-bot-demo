@@ -4,6 +4,15 @@ window.sbMachine = function (cap) {
   return (cap ? "The " : "the ") + (document.documentElement.hasAttribute("data-demo") ? "home server" : "M14");
 };
 
+/* Where in the text a tap landed: {node, offset}, or null. Two browser ways: Firefox only has the first, older Chrome
+   and Safari only the second (web review, 2026-12-22: a double-tap selected no word in Firefox). */
+window.sbCaret = function (x, y) {
+  var p = document.caretPositionFromPoint && document.caretPositionFromPoint(x, y);
+  if (p) return { node: p.offsetNode, offset: p.offset };
+  var r = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y);
+  return r ? { node: r.startContainer, offset: r.startOffset } : null;
+};
+
 /* P4 (2026-11-26): one copy-to-clipboard for the whole app (there were three, each with its own fallback).
    sbCopy(text) -> Promise<boolean>. The clipboard API where the page is secure, else the textarea way (plain http). */
 window.sbCopy = function (text) {
@@ -167,11 +176,8 @@ window.sbSmooth = (function () {
       var a = player(), at = parseFloat(seek.dataset.seek);
       var txt = ln && e.target.closest("[data-edit-url]");
       if (txt && txt.textContent.length > 1) {
-        var r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
-        var p = !r && document.caretPositionFromPoint ? document.caretPositionFromPoint(e.clientX, e.clientY) : null;
-        var off = r ? r.startOffset : p ? p.offset : 0, end = parseFloat(ln.dataset.end) || at;
-        if (r ? txt.contains(r.startContainer) : p && txt.contains(p.offsetNode))
-          at += (end - at) * Math.min(1, off / txt.textContent.length);
+        var p = window.sbCaret(e.clientX, e.clientY), end = parseFloat(ln.dataset.end) || at;
+        if (p && txt.contains(p.node)) at += (end - at) * Math.min(1, p.offset / txt.textContent.length);
       }
       if (a) playFrom(a, Math.max(0, at - 0.3), ln || seek.closest(".line"));
       return;
@@ -578,7 +584,8 @@ window.sbSmooth = (function () {
   function livePaused() { try { return sessionStorage.getItem(LIVE_KEY) === "1"; } catch (_) { return false; } }
   window.sbLivePaused = livePaused;
   // true for a swap the page did by itself (hx-trigger "every …" or "load"), not one you asked for
-  window.sbBgSwap = function (e) { var el = e && e.detail && e.detail.elt; return !!(el && el.getAttribute && /\b(every|load)\b/.test(el.getAttribute("hx-trigger") || "")); };
+  // (a swap's own event names the box it lands in, so ask who sent the request first: 2026-12-22)
+  window.sbBgSwap = function (e) { var d = e && e.detail, el = d && (d.requestConfig && d.requestConfig.elt || d.elt); return !!(el && el.getAttribute && /\b(every|load)\b/.test(el.getAttribute("hx-trigger") || "")); };
   function paintLive() {
     var off = livePaused();
     document.querySelectorAll("[data-live-pause]").forEach(function (b) {
@@ -716,7 +723,7 @@ window.sbSmooth = (function () {
 
   // Edit in place: ✎ or double-tap turns the text into an edit box right where it is. Enter (single-line) or Save posts it
   // like the other in-place actions; Esc or Cancel puts the text back.
-  function startEdit(el) {
+  function startEdit(el, words) {   // words: what he typed before a save that failed; then the keyboard stays where it is
     if (!el || el.hidden) return;
     var f = document.createElement("form");
     f.method = "post"; f.action = el.dataset.editUrl; f.className = "inline-edit";
@@ -744,6 +751,7 @@ window.sbSmooth = (function () {
     el.hidden = true; if (pen) pen.hidden = true;
     el.after(f);
     if (window.htmx) htmx.process(f);
+    if (words != null) { ta.value = words; grow(ta); return; }
     grow(ta); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
   }
   function cancelEdit(f, away) {
@@ -778,11 +786,18 @@ window.sbSmooth = (function () {
     var f = e.target;
     if (!f.matches || !f.matches("form.inline-edit[data-fast]")) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    var el = f.previousElementSibling, data = {};
+    var el = f.previousElementSibling, data = {}, was = el && [el.textContent, el.dataset.editValue];
     new FormData(f).forEach(function (v, k) { data[k] = v; });
     if (el) { el.textContent = data.text; el.dataset.editValue = data.text; delete el.dataset.wrapped; }
     cancelEdit(f, true);
-    window.ScribeFix.send(f.action, data);
+    window.ScribeFix.send(f.action, data, function () {   // it didn't save: the line as it was, and his words back in their box
+      if (!el || !el.isConnected) return;
+      el.textContent = was[0]; if (was[1] == null) delete el.dataset.editValue; else el.dataset.editValue = was[1];
+      if (el.hidden) return;   // he already opened it again
+      startEdit(el, data.text);
+      var m = el.nextElementSibling.querySelector(".row .meta"); m.textContent = "Didn't save"; m.classList.add("warn-text");
+      var b = document.createElement("button"); b.className = "btn edit-again"; b.textContent = "Try again"; m.after(b);
+    });
   }, true);
   // Click (or tap) away = save (Brian 2026-10-22: no Save button). Unchanged or emptied text just closes.
   document.addEventListener("focusout", function (e) {
@@ -849,6 +864,13 @@ window.sbSmooth = (function () {
     });
   }, true);   // toggle doesn't bubble: listen in the capture phase
 
+  // H2: record in a format the M14's converter reads (tried with real recordings, 2026-12-21): AAC in .m4a (Chrome, only
+  // when asked for by name; its plain "audio/mp4" is Opus, which fails) or Ogg (Firefox). It can't read WebM, and every
+  // voice note was named .webm, so none was ever processed. null = this browser offers neither.
+  function recType() {
+    var ok = window.MediaRecorder && MediaRecorder.isTypeSupported;
+    return ok ? ["audio/mp4;codecs=mp4a.40.2", "audio/ogg;codecs=opus"].filter(function (t) { return MediaRecorder.isTypeSupported(t); })[0] || null : null;
+  }
   function bindRecorder(root) {
     // Voice note: record in the browser, upload as a recording.
     var rec = root.querySelector("#record");
@@ -860,15 +882,17 @@ window.sbSmooth = (function () {
       if (document.documentElement.hasAttribute("data-demo")) { window.sbNote("Demo: voice notes aren't recorded here. Nothing was uploaded."); return; }   // D-11
       if (rec.dataset.retry && rec._retry) { delete rec.dataset.retry; rec._retry(); return; }
       if (mr && mr.state === "recording") { mr.stop(); return; }
+      var type = recType();
+      if (!type) { window.sbNote("This browser can't record in a format Scribe Bot reads. Use your phone's recorder app and share the file here."); return; }
       navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
         chunks = [];
-        mr = new MediaRecorder(stream);
+        mr = new MediaRecorder(stream, { mimeType: type });
         mr.ondataavailable = function (e) { chunks.push(e.data); };
         mr.onstop = function () {
           stream.getTracks().forEach(function (t) { t.stop(); });
           var f = new FormData();
           var stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "_");
-          f.append("file", new Blob(chunks, { type: "audio/webm" }), "Voice note " + stamp + ".webm");
+          f.append("file", new Blob(chunks, { type: type.split(";")[0] }), "Voice note " + stamp + (/ogg/.test(type) ? ".ogg" : ".m4a"));
           // R5-13: a failed upload kept saying Uploading for good; now it says so and the next tap sends the same note again
           var up = function () {
             rec.textContent = "Uploading"; rec.classList.add("busy");
@@ -909,14 +933,18 @@ window.sbSmooth = (function () {
       : status === 413 ? "That file is too big to send."
       : "That didn't work. Reload the page and try again.";
   };
+  // nothing to say: a refresh in place nobody asked for, or a tick that is kept and sent later (F138 below)
+  function hushed(e) { var el = e.detail && e.detail.elt; return !!el && (el._tickKept || (el.hasAttribute && el.hasAttribute("data-quiet"))); }
   document.addEventListener("htmx:responseError", function (e) {
     var d = e.detail, msg = "";
+    if (hushed(e)) return;
     try { msg = JSON.parse(d.xhr.responseText).detail; } catch (_) {}
     if (d.xhr.status === 422 && typeof msg !== "string") msg = "Something in that form was missing. Check it and try again.";
     netNote(typeof msg === "string" && msg ? msg : window.sbFail(d.xhr.status));
   });
-  document.addEventListener("htmx:sendError", function () { netNote(window.sbFail(0)); });   // the demo has its own words
-  document.addEventListener("htmx:timeout", function () {
+  document.addEventListener("htmx:sendError", function (e) { if (!hushed(e)) netNote(window.sbFail(0)); });   // the demo has its own words
+  document.addEventListener("htmx:timeout", function (e) {
+    if (hushed(e)) return;
     netNote((document.documentElement.hasAttribute("data-demo") ? "The demo" : sbMachine(true)) + " is slow to answer. Try again in a moment.");
   });
   if (window.htmx) htmx.config.timeout = 30000;
@@ -1226,15 +1254,20 @@ window.sbSmooth = (function () {
       if (window.sbUndoSay) window.sbUndoSay();   // SB-02: read out each fix, even one with the same words
     }
   }
-  function send(url, data) {
+  /* back(): puts the page as it was before this fix. Web review (2026-12-22): a fix that didn't save reloaded the page;
+     with no connection that ended on the browser's error page, and the words he had typed were gone. */
+  function send(url, data, back) {
     var fd = new FormData(); Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
     return fetch(url, { method: "POST", body: fd, credentials: "same-origin", headers: { "X-Fast": "1" } }).then(function (r) {
-      if (!r.ok) throw new Error(r.status);
-      return r.json();
-    }).then(apply).catch(function () {
-      var u = document.getElementById("undo-bar");
-      if (u) { u.innerHTML = '<span class="undo-label">That didn\'t save. <span class="busy">Reloading</span></span>'; u.hidden = false; if (window.sbUndoSay) window.sbUndoSay(); }
-      setTimeout(function () { location.reload(); }, 1200);
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : window.sbFail(r.status));
+        return j;
+      });
+    }).then(function (j) {
+      try { apply(j); } catch (_) { location.reload(); }   // saved, but this page can't show it: the M14's own version
+    }, function (err) {
+      if (back) { back(); regroup(); }
+      window.sbNote("That didn't save. " + (err instanceof TypeError ? window.sbFail(0) : err.message));
     });
   }
   // The talk-time bar and speaker chips at the top follow each fix (they kept the old names/shares until a reload).
@@ -1300,10 +1333,11 @@ window.sbSmooth = (function () {
       if (c.part) return startPart(blk);
       if (c.fixwords) { var x = line.querySelector("[data-edit-url]"); if (x && window.ScribeEdit) { delete x.dataset.wrapped; x.textContent = x.dataset.editValue || x.textContent; window.ScribeEdit(x); } return; }
       if (c.speaker_id && c.speaker_id === here) return;
+      var were = blk.map(function (l) { return l.dataset.sp; });
       if (c.speaker_id) blk.forEach(function (l) { setWho(l, c.speaker_id); });
       regroup();
       var ids = blk.map(function (l) { return l.dataset.seg; });
-      send("/segments/" + ids[0] + "/speaker", Object.assign({ ids: ids.join(",") }, c));
+      send("/segments/" + ids[0] + "/speaker", Object.assign({ ids: ids.join(",") }, c), function () { if (c.speaker_id) blk.forEach(function (l, i) { setWho(l, were[i]); }); });
     });
   }
   function startPart(blk) {
@@ -1320,7 +1354,9 @@ window.sbSmooth = (function () {
     for (var i = at; i < ws.length; i++) ws[i].classList.add("moving");
     line.classList.add("moving-line");
     endPart();
-    send("/segments/" + line.dataset.seg + "/flip", Object.assign({ at: at }, extra || {}));
+    send("/segments/" + line.dataset.seg + "/flip", Object.assign({ at: at }, extra || {}), function () {
+      line.classList.remove("moving-line"); [].forEach.call(line.querySelectorAll(".w.moving"), function (x) { x.classList.remove("moving"); });
+    });
   }
   document.addEventListener("click", function (e) {
     if (!e.target.closest) return;
@@ -1385,6 +1421,7 @@ window.ScribeUpload = (function () {
   window.addEventListener("beforeunload", function (e) { if (busy === true) { e.preventDefault(); e.returnValue = ""; } });
   var LABEL = { audio: ["ok", "Added"], older: ["ok", "Added (you had it, never processed)"], transcript: ["ok", "Transcript saved"],
     known: ["dup", "Already in Scribe Bot, skipped"], pending: ["dup", "Already uploaded, skipped"], failed: ["bad", "Didn't upload"],
+    badtype: ["bad", "Scribe Bot can't read this kind of file"],
     demo: ["dup", "Not added: the demo doesn't take recordings"] };
   function row(f) {
     var li = document.createElement("li"); li.className = "up-row up-wait";
@@ -1509,15 +1546,16 @@ window.ScribeUpload = (function () {
       busy = false; xhr = null;
       rows.slice(out.length).forEach(function (li) { li.querySelector(".up-st").textContent = "Not sent (stopped)"; });
       var n = function (k) { return out.filter(function (o) { return k.indexOf(o.res.result) >= 0; }).length; };
-      var added = n(["audio", "older"]), dup = n(["known", "pending"]), bad = n(["failed"]), tx = n(["transcript"]), demo = n(["demo"]);
+      var added = n(["audio", "older"]), dup = n(["known", "pending"]), bad = n(["failed"]), unread = n(["badtype"]), tx = n(["transcript"]), demo = n(["demo"]);
       var parts = [];
       if (demo) parts.push(demo + " not added (demo)");
       if (added) parts.push(added + " added");
       if (tx) parts.push(tx + " transcript" + (tx > 1 ? "s" : ""));
       if (dup) parts.push(dup + " already in Scribe Bot");
       if (bad) parts.push(bad + " didn't upload");
+      if (unread) parts.push(unread + " can't be read (use m4a, mp3, wav, ogg or flac)");
       title.textContent = demo && !added && !bad ? "Demo: nothing was uploaded" :
-        (bad ? "Done, with problems: " : "Done: ") + (parts.join(" · ") || "nothing sent");
+        (bad || unread ? "Done, with problems: " : "Done: ") + (parts.join(" · ") || "nothing sent");
       now.textContent = added ? (withAi ? "New recordings show in Talks within a minute; AI notes follow a few minutes after each transcript." : "New recordings show in Talks within a minute, transcript only. Summarize any of them when you like.") :
         dup && !bad ? "Nothing new: Scribe Bot already had these." :
         demo ? "This demo is for looking around. To add recordings, run Scribe Bot on your own computer." : "";
@@ -1701,7 +1739,11 @@ window.ScribeUpload = (function () {
     rail.setAttribute("aria-expanded", "false");
     rail.innerHTML = items.map(function (it) { return '<i class="' + (it.top || it.sub ? "sub" : "") + '"></i>'; }).join("");
     out = document.createElement("nav"); out.className = "rail-out"; out.hidden = true; out.setAttribute("aria-label", "Page outline");
-    out.innerHTML = items.map(function (it) { return '<a href="#' + it.id + '"' + (it.top ? " data-jump-top" : "") + (it.sub ? ' class="sub"' : "") + "><i></i>" + it.label.replace(/[<&]/g, "") + "</a>"; }).join("");
+    items.forEach(function (it) {   // built piece by piece: a talk or tag name is only ever text here (2026-12-22)
+      var a = document.createElement("a"); a.setAttribute("href", "#" + it.id);
+      if (it.top) a.setAttribute("data-jump-top", ""); if (it.sub) a.className = "sub";
+      a.appendChild(document.createElement("i")); a.appendChild(document.createTextNode(it.label)); out.appendChild(a);
+    });
     document.body.appendChild(rail); document.body.appendChild(out);
     rail.addEventListener("pointerdown", function (e) {
       if (e.pointerType === "mouse") return;
@@ -1721,6 +1763,7 @@ window.ScribeUpload = (function () {
       var held = drag.moved || Date.now() - drag.t > 400, i = rowAt(e.clientY); drag = null;
       if (held) { if (i >= 0) jump(i); else close(); }   // a quick tap leaves the outline open to pick from
     });
+    rail.addEventListener("pointercancel", function () { if (drag) { drag = null; close(); } });   // the phone took the finger over
     rail.addEventListener("click", function (e) {
       if (e.detail === 0) { out.hidden ? open() : close(); if (!out.hidden) out.querySelector("a").focus(); }   // keyboard
       else if (matchMedia("(pointer: fine)").matches) open();
@@ -1834,14 +1877,14 @@ function holdBackup(rowSel) {
     if (act && n()) {
       var ids = Object.keys(picked).join(",");
       if (act.dataset.pickAct === "ai") { location.href = "/talks-bulk/ai?ids=" + ids; return; }   // the cost first
-      var lab = act.querySelector("span") || act;   // the label next to the icon
+      var lab = act.querySelector("span") || act, was = lab.textContent;   // the label next to the icon
       if (act.dataset.pickAct === "merge" && n() < 2) { lab.textContent = "Pick 2+"; setTimeout(function () { lab.textContent = "Merge"; }, 1500); return; }
       act.disabled = true; if (act.dataset.pickAct === "merge") { lab.textContent = "Merging"; act.classList.add("busy"); }
       var f = new FormData(); f.append("ids", ids); f.append("what", act.dataset.pickAct);
       fetch("/talks-bulk", { method: "POST", body: f, credentials: "same-origin" }).then(function (r) {
         if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.detail || window.sbFail(r.status)); });
-        location.href = act.dataset.pickAct === "merge" ? r.url : "/conversations";   // merged: open the new talk
-      }).catch(function (err) { act.disabled = false; lab.textContent = "Try again"; window.sbNote(err instanceof TypeError ? window.sbFail(0) : err.message); });
+        if (act.dataset.pickAct === "merge") location.href = r.url; else location.reload();   // merged: open the new talk; deleted: the same list, with his search and filters
+      }).catch(function (err) { act.disabled = false; act.classList.remove("busy"); lab.textContent = was; window.sbNote(err instanceof TypeError ? window.sbFail(0) : err.message); });
       return;
     }
     if (Date.now() - heldAt < 700 && heldIt && e.target.closest("#conv-list .item") === heldIt) { heldIt = null; e.preventDefault(); e.stopPropagation(); return; }   // the long-press's own lift
@@ -1966,12 +2009,12 @@ function holdBackup(rowSel) {
       // R5-24: Summarize shows the total cost first (it used to spend straight away)
       if (what === "ai") { location.href = "/inbox-bulk/ai?ids=" + ids.join(","); return; }
       // one request for the lot; older recordings are got ready on the way (2026-11-22: they used to be skipped silently)
-      b.disabled = true; var bl = b.querySelector(".pk-l"); if (bl) bl.textContent = "Working"; b.classList.add("busy");
+      b.disabled = true; var bl = b.querySelector(".pk-l"), bw = bl && bl.textContent; if (bl) bl.textContent = "Working"; b.classList.add("busy");
       var bf = new FormData(); bf.append("ids", ids.join(",")); bf.append("what", what);
       fetch("/inbox/bulk", { method: "POST", body: bf, credentials: "same-origin" }).then(function (r) {
-        if (!r.ok) throw new Error("bulk " + r.status);
+        if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(typeof j.detail === "string" ? j.detail : window.sbFail(r.status)); });
         location.reload();
-      }).catch(function () { b.disabled = false; if (bl) bl.textContent = "Try again"; });
+      }).catch(function (err) { b.disabled = false; b.classList.remove("busy"); if (bl) bl.textContent = bw; window.sbNote(err instanceof TypeError ? window.sbFail(0) : err.message); });
       return;
     }
     var row = picking && !matchMedia("(hover: hover) and (pointer: fine) and (min-width: 960px)").matches && e.target.closest("#inbox-list .in-row > summary");
@@ -2030,6 +2073,8 @@ document.addEventListener("change", function (e) {
     } else { b.style.transform = ""; }
     d = null;
   });
+  // The phone took the finger over (a notification, a system swipe): no touchend comes, and the sheet stayed half down
+  document.addEventListener("touchcancel", function () { if (d) { d.b.style.transition = "transform .18s ease-out"; d.b.style.transform = ""; } d = null; });
 })();
 
 /* Select several (Brian, 2026-11-21, "like selecting emails in Gmail"), for any list with [data-picker] whose rows have
@@ -2750,11 +2795,17 @@ document.addEventListener("click", function (e) {
   }
   function ping() {
     if (document.visibilityState !== "visible") return;
-    var u = mark === null ? "/ping" : "/gone?since=" + mark;
-    try {
-      fetch(u, { cache: "no-store", credentials: "same-origin" }).then(function (r) { return mark !== null && r.ok ? r.json() : null; })
-        .then(function (d) { if (!d || mark === null) return; (d.gone || []).forEach(apply); if (d.last > mark) mark = d.last; }).catch(function () {});
-    } catch (_) {}
+    var u = mark === null ? "/ping" : "/gone?since=" + mark, off = window.sbOffline;
+    /* Web review (2026-12-22): a check that failed told nobody, so with the M14 off and the phone on mobile data no strip
+       showed and links ended on the browser's error page. No answer in 4 s, or an error: offline.js asks once more
+       (/ping) and shows the strip if that fails too. While offline, the first good answer takes it away again. */
+    var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 4000);
+    fetch(u, { cache: "no-store", credentials: "same-origin", signal: c.signal }).then(function (r) {
+      clearTimeout(t);
+      if (off && (off.down() || r.status >= 500)) off.probe();
+      return mark !== null && r.ok ? r.json() : null;
+    }, function () { clearTimeout(t); if (off) off.probe(); })
+      .then(function (d) { if (!d || mark === null) return; (d.gone || []).forEach(apply); if (d.last > mark) mark = d.last; }).catch(function () {});
   }
   /* T13 (Brian, 2026-11-28: deleted on the Pixel, the computer only updated after a refresh): the check ran every 25 s,
      so watching both screens it looked broken. Now every 5 s while this page is on screen and was used in the last
@@ -3095,6 +3146,66 @@ document.addEventListener("click", function (e) {
   document.addEventListener("toggle", function (e) { if (btn && e.target.tagName === "DETAILS" && !e.target.open && e.target.contains(btn)) stop(); }, true);
 })();
 
+/* Refresh in place (web review, 2026-12-22): sbRefresh() brings this page's lists up to date without a reload, which
+   threw away what he was typing. Used after waiting ticks were sent, when the browser shows a page from its memory
+   (Back showed a task still open that he had just finished), and when a row changed on another device. It waits while he
+   types, has text in a box, a sheet or menu open, rows picked, or a finger down; and says nothing when it fails. */
+(function () {
+  var want = false, timer = 0, finger = false, sent = null, was = null, root = document.documentElement, URLS = /^\/($|(tasks|conversations|inbox|people)$|people\/\d+$)/;
+  function parts() {   // a talk has its player and transcript: there only the task lists change
+    var ids = document.getElementById("conv") ? ["sec-owe", "check-strip"] : URLS.test(location.pathname) ? ["content"] : [];
+    return ids.filter(function (id) { return document.getElementById(id); });
+  }
+  function typing() {
+    var a = document.activeElement, T = "textarea, select, input:not([type=hidden]):not([type=checkbox]):not([type=radio])";
+    return !!(a && a.matches && a.matches(T)) || [].some.call(document.querySelectorAll("#content textarea, #content input"), function (i) {
+      return i.matches(T) && !i.readOnly && i.value !== i.defaultValue; });
+  }
+  function busy() {
+    return finger || document.visibilityState !== "visible" || (window.sbOffline && window.sbOffline.down()) || typing() ||
+      !!document.querySelector("details:is(.fx-sheet, .row-menu, .chip-menu, .in-row, .speaker-chip, .tag-add, .line-edit)[open], dialog[open], .ctx-menu, :is(.pp-sheet, .sp-sheet, .pk2):not([hidden]), .picking, form.inline-edit, .qa-gone, .qa-wait");
+  }
+  function go() {
+    clearTimeout(timer); if (!want) return;
+    if (busy()) { timer = setTimeout(go, 1500); return; }
+    want = false;
+    var ids = parts(); if (!ids.length || !window.htmx) return;
+    var s = document.createElement("span"), at = { "hx-get": location.pathname + location.search, "hx-trigger": "load", "hx-target": "#" + ids[0], "hx-select": "#" + ids[0], "hx-swap": "outerHTML", "hx-push-url": "false", "data-quiet": "" };
+    if (ids[1]) at["hx-select-oob"] = "#" + ids[1];
+    s.hidden = true; Object.keys(at).forEach(function (k) { s.setAttribute(k, at[k]); });
+    sent = s;
+    s.addEventListener("htmx:afterRequest", function () { setTimeout(function () { s.remove(); }, 1000); });
+    document.body.appendChild(s); htmx.process(s);
+  }
+  document.addEventListener("htmx:beforeSwap", function (e) {   // he started something while the answer was on its way: later
+    if (!mine(e)) return;
+    if (busy()) { e.detail.shouldSwap = false; window.sbRefresh(); return; }
+    var cur = document.querySelector("#content .item.current a[href]"), open = {};
+    document.querySelectorAll("#content details[id]").forEach(function (d) { open[d.id] = d.open; });
+    was = { y: scrollY, cur: cur && cur.getAttribute("href"), open: open };
+  });
+  function mine(e) { var c = e.detail && e.detail.requestConfig; return !!sent && !!c && c.elt === sent; }
+  // the new list keeps your place: the scroll, the row open in the preview beside it, and what was folded open
+  ["htmx:afterSwap", "htmx:afterSettle"].forEach(function (ev) { document.addEventListener(ev, function (e) {
+    if (!was || !mine(e)) return;
+    if (ev === "htmx:afterSwap") {
+      Object.keys(was.open).forEach(function (id) { var d = document.getElementById(id); if (d && d.open !== was.open[id]) d.open = was.open[id]; });
+      if (was.cur) document.querySelectorAll("#content .item a[href]").forEach(function (a) { if (a.getAttribute("href") === was.cur) a.closest(".item").classList.add("current"); });
+    }
+    root.style.overflowAnchor = "none";   // the browser must not "help" while the list's own scripts still arrange it
+    put();
+    if (ev === "htmx:afterSettle") setTimeout(function () { if (was && !finger) put(); was = null; root.style.overflowAnchor = ""; }, 60);
+  }); });
+  function put() { if (Math.abs(scrollY - was.y) > 1) scrollTo({ top: was.y, behavior: "instant" }); }
+  window.sbRefresh = function () { want = true; clearTimeout(timer); timer = setTimeout(go, 20); };
+  document.addEventListener("pointerdown", function () { finger = true; }, true);
+  ["pointerup", "pointercancel"].forEach(function (ev) { document.addEventListener(ev, function () { finger = false; }, true); });
+  addEventListener("pageshow", function (e) {
+    var n = !e.persisted && window.performance && performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+    if (e.persisted || (n && n.type === "back_forward" && !n.transferSize)) window.sbRefresh();   // shown from memory
+  });
+})();
+
 /* F138 (Brian, 2026-11-26: "i tried the marking as done and it's kind of slow, fix that"). A quick action waited for
    the M14 twice: the post, then a redirect to the whole page built again, and only then did the row change. Now a
    form marked data-quick shows its result at once and is sent in the background with X-Quick: 1, which app.py answers
@@ -3102,7 +3213,9 @@ document.addEventListener("click", function (e) {
      fold  the row folds away now (it leaves this list: Done, Delete, Dismiss, Restore...)
      stay  the row stays; once saved, that row alone is fetched fresh (a reminder's badge), or leaves if it's gone
      mark  a talk's own task list, where done tasks stay: the circle fills at once and the request goes on as before
-   Undo puts the rows back where they were at once; a failure puts them back too, with a short note. */
+   Undo puts the rows back where they were at once; a failure puts them back too, with a short note.
+   Web review (2026-12-22): with no connection a tick is kept on the phone (offline.js) in all three, with Undo; and
+   nothing here reloads the page any more, so a failed Undo can't throw away what he's typing. */
 (function () {
   var back = {}, busy = 0, empty = [];
   function rowOf(f) { return f.closest("[data-quick-row]") || f.closest(".item, .in-row"); }
@@ -3160,6 +3273,7 @@ document.addEventListener("click", function (e) {
     return fetch(f.getAttribute("action"), { method: "POST", body: fd, credentials: "same-origin", headers: { "X-Quick": "1" } }).then(function (r) {
       var js = (r.headers.get("content-type") || "").indexOf("json") >= 0;
       if (!r.ok) return (js ? r.json() : Promise.resolve({})).catch(function () { return {}; }).then(function (j) {
+        if (r.status === 404 || r.status === 409 || r.status === 410) window.sbRefresh();   // changed on another device: show how it is now
         throw new Error(typeof j.detail === "string" ? j.detail : window.sbFail(r.status)); });
       if (!js) { location.reload(); return new Promise(function () {}); }   // an answer that is a page: show it
       return r.json();
@@ -3174,10 +3288,13 @@ document.addEventListener("click", function (e) {
   function bar(j, spots) {
     var u = document.getElementById("undo-bar"); if (!u || (!j.undo && !j.note)) return;
     var x = '<button type="button" class="icon-btn" data-dismiss-undo aria-label="Dismiss" title="Hide this bar"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>';
-    u.innerHTML = '<span class="undo-label"></span>' + (j.undo ? '<form method="post" action="/undo/' + (+j.undo.id) + '" data-quick-undo="' + (+j.undo.id) +
-      '"><button class="btn btn-ghost undo-btn">Undo</button></form>' : "") + x;
+    var key = j.undo ? String(+j.undo.id) : j.kept ? "kept:" + j.kept : "";   // kept: a tick waiting on this phone
+    u.innerHTML = '<span class="undo-label"></span>' + (key ? '<form method="post"><button class="btn btn-ghost undo-btn">Undo</button></form>' : "") + x;
     u.querySelector(".undo-label").textContent = j.undo ? j.undo.label : j.note;
-    if (j.undo) back[j.undo.id] = spots;
+    if (key) {
+      var uf = u.querySelector("form"); uf.setAttribute("action", j.undo ? "/undo/" + key : "#"); uf.setAttribute("data-quick-undo", key);
+      back[key] = spots;
+    }
     u.classList.remove("net-note"); u.hidden = false;
     if (window.sbUndoSay) window.sbUndoSay();   // SB-02: read out even when the words are the same as last time
   }
@@ -3187,18 +3304,36 @@ document.addEventListener("click", function (e) {
     var uid = f.getAttribute("data-quick-undo");
     if (uid && back[uid]) {   // Undo: the rows come back now; the server catches up in the background
       e.preventDefault(); e.stopImmediatePropagation();
-      var spots = back[uid], ok = true, ub = document.getElementById("undo-bar"); delete back[uid];
-      var wasIn = ub.contains(document.activeElement);   // SB-04: the keyboard was on Undo: it goes back to the row
+      var spots = back[uid], ok = true, ub = document.getElementById("undo-bar"), off = window.sbOffline, kept = uid.indexOf("kept:") === 0 && uid.slice(5);
+      if (kept && !off.add(off.opposite(kept))) { note(NOT_KEPT); return; }
+      delete back[uid];
+      var wasIn = ub.contains(document.activeElement), label = ub.querySelector(".undo-label").textContent;   // SB-04: the keyboard was on Undo: it goes back to the row
       ub.hidden = true;
-      spots.forEach(function (s) { if (s.row && !putBack(s)) ok = false; });
+      spots.forEach(function (s) { if (s.flip) s.flip.classList.toggle("qa-flip"); else if (s.row && !putBack(s)) ok = false; });
       if (wasIn && spots[0] && spots[0].keep) spots[0].keep.back(true);
-      post(f).then(function () { if (!ok) location.reload(); spots.forEach(function (s) { if (s.id) fresh(s.id); }); })
-        .catch(function (err) { note(fail(err)); setTimeout(function () { location.reload(); }, 1600); });
+      if (kept) { if (!ok) window.sbRefresh(); return; }
+      post(f).then(function () { if (off) off.undone(uid); if (!ok) window.sbRefresh(); spots.forEach(function (s) { if (s.id) fresh(s.id); }); })
+        .catch(function (err) {   // still done on the M14: the rows leave again, and Undo is there to try again
+          bar({ undo: { id: uid, label: label } }, spots.map(function (s) { return s.row && s.row.isConnected ? Object.assign(fold(s.row), { keep: s.keep }) : s; }));
+          note(fail(err));
+        });
       return;
     }
     var mode = f.getAttribute("data-quick"), row = mode && rowOf(f);
     if (!row || !row.isConnected) return;
-    if (mode === "mark") { row.classList.toggle("qa-flip"); return; }   // htmx sends it and swaps in the saved rows
+    if (mode === "mark") {   // htmx sends it and swaps in the saved rows
+      var url = f.getAttribute("action"), o = window.sbOffline, flipped = row.classList.contains("qa-flip");
+      if (o && o.ticks(url)) {
+        if (o.down() || flipped) {   // no connection, or tapped again before it was sent: kept on the phone (offline.js)
+          e.preventDefault(); e.stopImmediatePropagation(); shut(row);
+          keepTick(row, flipped ? o.opposite(url) : url, flipped); return;
+        }
+        f._tick = o.begin(url); f._tickKept = false;
+      }
+      // heard on the form itself: when the new rows arrive the form leaves the page before htmx says it's done
+      f.removeEventListener("htmx:afterRequest", marked); f.addEventListener("htmx:afterRequest", marked);
+      row.classList.toggle("qa-flip"); return;
+    }
     e.preventDefault(); e.stopImmediatePropagation();
     if (row.classList.contains("qa-gone")) return;   // a second tap while it folds: sent once
     var keep = window.sbKeep && window.sbKeep(row);   // SB-04: where the keyboard goes next (keyboard users only)
@@ -3215,13 +3350,21 @@ document.addEventListener("click", function (e) {
       bar(j, [s]);
       var box = s.parent && s.parent.closest && s.parent.closest("[id]");
       if (box && !box.querySelector(".item, .in-row") && empty.indexOf(box.id) < 0) empty.push(box.id);
-    }).catch(function (err) { if (!putBack(s)) location.reload(); else if (keep) keep.back(); note(fail(err)); });
+    }).catch(function (err) { if (!putBack(s)) window.sbRefresh(); else if (keep) keep.back(); note(fail(err)); });
   }, true);
-  // mark: a request htmx couldn't finish leaves the circle as it was (htmx shows the note)
-  document.addEventListener("htmx:afterRequest", function (e) {
-    var f = e.detail && e.detail.elt; if (e.detail.successful || !f || !f.matches || !f.matches('form[data-quick="mark"]')) return;
-    var r = rowOf(f); if (r) r.classList.remove("qa-flip");
-  });
+  var NOT_KEPT = "This phone couldn't save that tick. Its storage may be full.";
+  function keepTick(row, url, again) {   // again: back to how it was, so there's nothing to say
+    if (!window.sbOffline.add(url)) { note(NOT_KEPT); return; }
+    row.classList.toggle("qa-flip");
+    if (!again) bar({ kept: url, note: window.sbOffline.KEPT }, [{ flip: row }]); else document.getElementById("undo-bar").hidden = true;
+  }
+  // mark: refused, or an error: the circle goes back as it was (htmx shows the note). No answer: the tick is kept.
+  function marked(e) {
+    var f = this, it = f._tick, o = window.sbOffline, how = it ? o.end(it, e.detail.xhr ? e.detail.xhr.status : 0) : ""; f._tick = null;
+    var r = rowOf(f);
+    if (how === "kept") { f._tickKept = true; bar({ kept: it.url, note: o.KEPT }, [{ flip: r }]); o.probe(); return; }
+    if (!e.detail.successful && r) r.classList.remove("qa-flip");
+  }
 })();
 
 /* Sheets slide up smoothly (Brian, 2026-11-28 night: task pop-ups "popping up very weird"). The moment a phone sheet

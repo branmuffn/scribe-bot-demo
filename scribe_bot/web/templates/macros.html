@@ -180,7 +180,8 @@ method="post" action="{{ action }}"{% if tgt %} hx-post="{{ action }}" hx-target
 {%- endmacro %}
 
 {% macro due(t, plain=False) -%}{# plain: the timeline's own label already says Overdue (C2a) #}
-  {%- if t.due and t.due|short_due %}<span class="due-v{{ ' bad' if t.status == 'open' and t.due < today and not plain }}" title="{{ t.due }}">{{ 'Overdue · ' if t.status == 'open' and t.due < today and not plain }}{{ t.due|short_due }}</span>{% endif -%}
+  {%- set late = t.status == 'open' and t.due|iso_day and t.due|iso_day < today and not plain %}
+  {%- if t.due and t.due|short_due %}<span class="due-v{{ ' bad' if late }}" title="{{ t.due }}">{{ 'Overdue · ' if late }}{{ t.due|short_due }}</span>{% endif -%}
 {%- endmacro %}
 
 {# Edit in place: ✎ next to the text, or double-tap the text itself; it becomes an edit box right there (app.js).
@@ -361,7 +362,7 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
    Transcript-only talks are 'transcribed' (it only worked for 'done', so Brian never saw it). #}
 {% set del = {"t": "Delete", "i": "trash", "c": "red", "f": "form.sw-trash"} %}
 {% set summ = {"t": "Summarize", "i": "sparkle", "c": "blue", "f": "form.sw-sum"} %}
-<div class="item tap-row conv-row" data-id="{{ c.id }}" data-ai="{{ 1 if ai else 0 }}" data-sw='{{ {"l": [del], "r": [] if ai or c.id in (ai_busy or ()) or c.status not in ('done', 'transcribed', 'extracted') else [summ]}|tojson }}'>
+<div class="item tap-row conv-row" data-id="{{ c.id }}" data-ai="{{ 1 if ai else 0 }}" data-sw='{{ {"l": [del], "r": [] if ai or c.id in (ai_busy or ()) or c.status not in readable else [summ]}|tojson }}'>
   <form method="post" action="/conversations/{{ c.id }}/delete" class="sw-trash" hidden></form>{# the title link stretches over the whole card, so a tap anywhere opens it #}
   {% if not ai %}<form method="get" action="/talks-bulk/ai" class="sw-sum" data-sw-keep hidden><input type="hidden" name="ids" value="{{ c.id }}"></form>{% endif %}
   {# B1: a checkbox on computers; B3: tap the round icon to pick (phones and computers) #}
@@ -371,7 +372,7 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
     <a class="item-link" href="/conversations/{{ c.id }}" title="{{ c.title }}">{{ c.short_title or c.title }}</a>
     <div class="item-sub">
       {% if c.id in (ai_busy or ()) %}<span class="badge badge-warn busy">Summarizing</span>{% endif %}
-      {% if c.opened_at is none and c.status in ('done', 'transcribed') %}<span class="badge badge-new">New</span>{% endif %}
+      {% if c.opened_at is none and c.status in readable %}<span class="badge badge-new">New</span>{% endif %}
       <span>{{ (c.started_at or c.created_at)|local_date }}</span>
       {% if c.duration_s %}<span>{{ c.duration_s|mins }}</span>{% endif %}
       {% if c.people %}<span class="cr-people">{{ c.people }}</span>{% elif c.type in ('learning', 'personal') %}<span>{{ 'Learning' if c.type == 'learning' else 'Personal' }}</span>{% endif %}

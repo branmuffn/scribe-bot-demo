@@ -278,10 +278,12 @@ def test_rerun_replaces_ai_rows_but_keeps_brians_edits(conn):
     extract.extract_conversation(conn, cid, factory=factory([GOOD]))
     conn.execute("UPDATE task SET status = 'done' WHERE title = 'Book the hall'")
     extract.extract_conversation(conn, cid, factory=factory([GOOD]))
-    titles = sorted(r[0] for r in conn.execute("SELECT title FROM task WHERE conversation_id = ?", (cid,)))
-    assert titles == ["Book the hall", "Book the hall", "Check parking", "Send the budget"]
+    tasks = sorted(tuple(r) for r in conn.execute("SELECT title, status FROM task WHERE conversation_id = ?", (cid,)))
+    # this used to expect a second, open "Book the hall" (H3, 2026-12-21)
+    assert tasks == [("Book the hall", "done"), ("Check parking", "open"), ("Send the budget", "open")]
     assert conn.execute("SELECT count(*) FROM decision").fetchone()[0] == 1
-    assert conn.execute("SELECT count(*) FROM search_index WHERE kind = 'summary'").fetchone()[0] == 1
+    assert sorted(r[0] for r in conn.execute("SELECT text FROM search_index WHERE kind = 'summary'")) == \
+        [GOOD["summary"], "Synthetic planning call"]   # the summary and the talk's name, once each
 
 
 def test_invalid_output_retries_once_then_inbox(conn):
@@ -341,7 +343,7 @@ def test_ai_can_switch_an_unpicked_conversation_to_learning(conn):
         cid = conn.execute("INSERT INTO conversation (title, type, type_chosen, created_at, updated_at) "
                            "VALUES (?, 'multi', ?, 'x', 'x')", (title, chosen)).lastrowid
         conv = conn.execute("SELECT * FROM conversation WHERE id = ?", (cid,)).fetchone()
-        extract._write(conn, conv, {"summary": "Key ideas.", "learning": True, "tasks": [], "decisions": [],
+        extract._write(conn, conv["id"], {"summary": "Key ideas.", "learning": True, "tasks": [], "decisions": [],
                                     "waiting_on": [], "people_facts": []}, "test")
     assert [r[0] for r in conn.execute("SELECT type FROM conversation WHERE title IN ('Auto', 'Picked') ORDER BY id")] == \
         ["learning", "multi"]

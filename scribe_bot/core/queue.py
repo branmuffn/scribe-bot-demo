@@ -10,6 +10,7 @@ import json
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from scribe_bot.core.db import now, transaction
@@ -20,6 +21,19 @@ MAX_ATTEMPTS = 3
 class Paused(Exception):
     """A stage stopped early because Brian pressed Pause (setting 'pipeline_paused' = '1', Brian 2026-11-21). The job goes
     back to 'pending' without using up an attempt; stages save what they finished so Resume carries on from there."""
+
+
+class RetryLater(Exception):
+    """A step that needs something that may be back soon (M1: the internet, the AI service). The job waits `wait_s` seconds
+    without holding the queue, then runs this step again. ctx.payload["tries"] counts these waits; the step itself decides
+    when to stop. The wait is in the payload ("not_before"), so older code still runs such a job, just without waiting."""
+    def __init__(self, wait_s: float, why: str = ""):
+        super().__init__(why)
+        self.wait_s = wait_s
+
+
+def in_seconds(wait_s: float) -> str:
+    return (datetime.fromisoformat(now()) + timedelta(seconds=wait_s)).isoformat(timespec="seconds")
 
 
 def hold_requested(conn: sqlite3.Connection | None) -> bool:
@@ -54,14 +68,24 @@ def enqueue(conn: sqlite3.Connection, kind: str, recording_id: int | None = None
 
 
 def _claim(conn: sqlite3.Connection, skip_kinds: tuple[str, ...] = ()) -> sqlite3.Row | None:
-    """Oldest unfinished job. A job left 'running' means the worker died mid-job, so it is picked up again first.
+    """Oldest unfinished job. A job left 'running' means the worker died mid-job, so it is picked up again first, unless
+    the same step was running all MAX_ATTEMPTS times it died (M4: out of memory, a crash in the speech library): then it
+    fails like any other step that keeps failing (Processing offers Try again) and the next job gets its turn. Finished
+    steps and saved transcript pieces are kept, so an ordinary restart now and then never gets there.
     skip_kinds: pending jobs of these kinds wait (Night only holds new recordings until 1 AM)."""
     marks = ",".join("?" * len(skip_kinds))
     held = f" AND NOT (status = 'pending' AND kind IN ({marks}))" if skip_kinds else ""
     with transaction(conn):
+        for r in conn.execute("SELECT s.job_id, s.stage FROM stage_run s JOIN job j ON j.id = s.job_id WHERE j.status = 'running' "
+                              "AND s.status = 'running' AND s.attempts >= ?", (MAX_ATTEMPTS,)).fetchall():
+            why = f"the worker stopped {MAX_ATTEMPTS} times during this step"
+            conn.execute("UPDATE stage_run SET status = 'failed', error = ?, finished_at = ? WHERE job_id = ? AND stage = ?",
+                         (why, now(), r["job_id"], r["stage"]))
+            _finish(conn, r["job_id"], "failed", f"{r['stage']}: {why}")
         row = conn.execute(
-            f"SELECT * FROM job WHERE status IN ('running', 'pending'){held} ORDER BY status = 'pending', id LIMIT 1",
-            tuple(skip_kinds)).fetchone()
+            f"SELECT * FROM job WHERE status IN ('running', 'pending'){held} AND (status = 'running' OR "
+            "coalesce(json_extract(payload, '$.not_before'), '') <= ?) ORDER BY status = 'pending', id LIMIT 1",
+            (*skip_kinds, now())).fetchone()
         if row:
             conn.execute("UPDATE job SET status = 'running', updated_at = ? WHERE id = ?", (now(), row["id"]))
     return row
@@ -104,6 +128,13 @@ def run_next(conn: sqlite3.Connection, pipelines: dict[str, Pipeline], jobs_dir:
             with transaction(conn):
                 conn.execute("DELETE FROM stage_run WHERE job_id = ? AND stage = ?", (job["id"], stage))
                 _finish(conn, job["id"], "pending", None)
+            return job["id"]
+        except RetryLater as e:
+            payload = {**ctx.payload, "tries": ctx.payload.get("tries", 0) + 1, "not_before": in_seconds(e.wait_s)}
+            with transaction(conn):
+                conn.execute("DELETE FROM stage_run WHERE job_id = ? AND stage = ?", (job["id"], stage))
+                conn.execute("UPDATE job SET payload = ? WHERE id = ?", (json.dumps(payload), job["id"]))
+                _finish(conn, job["id"], "pending", f"{stage}: {e}")
             return job["id"]
         except Exception as e:  # a crash (kill, power loss) never reaches here; the 'running' row is resumed instead
             attempts = conn.execute(

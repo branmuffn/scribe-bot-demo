@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 
 from scribe_bot.core.settings import Settings
@@ -23,7 +24,7 @@ def _mmss(s: float) -> str:
 
 
 def filename(c: sqlite3.Row) -> str:
-    day = (c["started_at"] or c["created_at"])[:10]
+    day = datetime.fromisoformat(c["started_at"] or c["created_at"]).astimezone().date().isoformat()   # M10: Brian's day, not UTC's
     return f"{day}-{c['id']}-{_slug(c['title'])}.md"
 
 

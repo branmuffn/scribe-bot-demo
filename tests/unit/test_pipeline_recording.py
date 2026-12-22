@@ -234,7 +234,7 @@ def test_reconcile_catches_a_skipped_file(conn, cfg):
     st = p.stat()
     ingest._seen[str(p)] = (st.st_size, st.st_mtime_ns)  # the watcher "skipped" it
     assert ingest.scan_inbound(conn, cfg) == []
-    assert recording.reconcile(conn, cfg) == {"new": 1, "requeued": 0}
+    assert recording.reconcile(conn, cfg) == {"new": 1, "requeued": 0, "back_in_inbox": 0}
     assert conn.execute("SELECT count(*) FROM job WHERE kind = 'recording'").fetchone()[0] == 1
     assert "Reconcile found 1 missed recording" in conn.execute("SELECT title FROM notification").fetchone()[0]
 

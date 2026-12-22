@@ -61,7 +61,46 @@ def test_failed_run_stays_due_and_retries(conn):
     scheduler.run_due(conn, s, at(19, 15))
     assert scheduler.run_due(conn, s, at(20, 7)) == []
     assert conn.execute("SELECT status FROM schedule_run").fetchone()[0].startswith("failed")
-    assert [n for n, _ in scheduler.run_due(conn, s, at(20, 7, 1))] == ["briefing"]
+    assert scheduler.run_due(conn, s, at(20, 7, 1)) == [] and len(attempts) == 1   # not every 30 seconds (L5)
+    assert [n for n, _ in scheduler.run_due(conn, s, at(20, 7, 5))] == ["briefing"]
+
+
+def test_a_schedule_that_keeps_failing_slows_down_and_says_so_once(conn):
+    attempts = []
+
+    def broken(missed):
+        attempts.append(1)
+        raise OSError("disk full")
+
+    s = [Schedule("backup", hour=2, run=broken)]
+    scheduler.run_due(conn, s, at(19, 15))
+    for minute in range(0, 24 * 60, 1):
+        scheduler.run_due(conn, s, at(20, 2) + timedelta(minutes=minute))
+    assert len(attempts) == 3 + 23                       # 2:00, 2:05, 2:20, then once an hour (it was 1,440 times)
+    notes = conn.execute("SELECT channel, title FROM notification").fetchall()
+    assert len(notes) == 1 and notes[0]["channel"] == "alerts" and "“backup” failed 3 times in a row" in notes[0]["title"]
+    s = [Schedule("backup", hour=2, run=lambda missed: attempts.clear())]
+    assert scheduler.run_due(conn, s, at(21, 3)) and attempts == []
+    assert conn.execute("SELECT count(*) FROM setting WHERE key LIKE 'schedule_tries:%'").fetchone()[0] == 0
+
+
+def test_a_schedule_that_takes_the_worker_down_waits_too(conn):
+    class Killed(BaseException):
+        pass
+    attempts = []
+
+    def deadly(missed):
+        attempts.append(1)
+        raise Killed()
+
+    s = [Schedule("backup", hour=2, run=deadly)]
+    scheduler.run_due(conn, s, at(19, 15))
+    for minute in (0, 1, 2, 5, 6):
+        try:
+            scheduler.run_due(conn, s, at(20, 2, minute))
+        except Killed:
+            pass
+    assert len(attempts) == 2
 
 
 def test_weekly_only_counts_its_weekday(conn):

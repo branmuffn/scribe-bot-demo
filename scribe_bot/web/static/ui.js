@@ -440,9 +440,8 @@
     var now = Date.now();
     if (lastTap && now - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 24) {
       lastTap = null;
-      var r = document.caretRangeFromPoint ? document.caretRangeFromPoint(e.clientX, e.clientY) : null;
-      var s = getSelection(); if (!r || !s) return;
-      s.removeAllRanges(); s.addRange(r);
+      var r = window.sbCaret && window.sbCaret(e.clientX, e.clientY), s = getSelection(); if (!r || !s) return;
+      s.collapse(r.node, r.offset);
       if (s.modify) { s.modify("move", "backward", "word"); s.modify("extend", "forward", "word"); }
       return;
     }
@@ -1089,16 +1088,20 @@ document.addEventListener("input", function (e) {
     var f = e.target; if (!f.closest || !f.closest("#tags") || !/\/tags(\/\d+\/(remove|keep))?$/.test(f.getAttribute("action") || "")) return;
     e.preventDefault();
     var body = new URLSearchParams(new FormData(f)).toString();   // read before the box is emptied
-    var add = /\/tags$/.test(f.getAttribute("action")), inp = f.querySelector("[name=name]");
+    var add = /\/tags$/.test(f.getAttribute("action")), inp = f.querySelector("[name=name]"), undo;   // undo(): it didn't save, so the tags as they were
     if (add) {
       var v = inp.value.trim(); if (!v) { inp.focus(); return; }
-      var at = f.closest(".tag-add"); v.split(",").forEach(function (n) { n = n.trim(); if (n) at.before(chip(n)); });
+      var at = f.closest(".tag-add"), made = []; v.split(",").forEach(function (n) { n = n.trim(); if (n) { made.push(chip(n)); at.before(made[made.length - 1]); } });
       inp.value = ""; shut();
-    } else if (/remove$/.test(f.getAttribute("action"))) { var c = f.closest(".tag-chip"); if (c) c.hidden = true; }
-    else { var k = f.closest(".tag-chip"); if (k) k.classList.remove("by-ai"); f.hidden = true; }
+      undo = function () { made.forEach(function (m) { m.remove(); }); at.open = true; if (!inp.value) inp.value = v; };
+    } else if (/remove$/.test(f.getAttribute("action"))) { var c = f.closest(".tag-chip"); if (c) c.hidden = true; undo = function () { if (c) c.hidden = false; }; }
+    else { var k = f.closest(".tag-chip"); if (k) k.classList.remove("by-ai"); f.hidden = true; undo = function () { if (k) k.classList.add("by-ai"); f.hidden = false; }; }
     fetch(f.action, { method: "POST", body: body, credentials: "same-origin", headers: { "Content-Type": "application/x-www-form-urlencoded" } }).then(function (r) {
-      if (!r.ok) throw new Error(r.status); return r.text();
-    }).then(function (html) { refresh(html, add); }).catch(function () { location.reload(); });
+      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(typeof j.detail === "string" ? j.detail : window.sbFail(r.status)); });
+      return r.text();
+    }).then(function (html) { refresh(html, add); }, function (err) {   // it reloaded the page, with no word why (2026-12-22)
+      undo(); window.sbNote("That didn't save. " + (err instanceof TypeError ? window.sbFail(0) : err.message));
+    });
   }, true);
 })();
 

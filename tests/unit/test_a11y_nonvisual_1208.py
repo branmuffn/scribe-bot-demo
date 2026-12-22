@@ -31,7 +31,11 @@ def test_undo_bar_waits_for_hover_and_focus():
     assert '(undoMouse && b.matches(":hover")) || b.matches(":focus-within")' in APP
     assert 'undoMouse = e.pointerType === "mouse"' in APP
     assert "var UNDO_MS = 5000;" in APP and "}, UNDO_MS);" in APP
-    assert APP.count("window.sbUndoSay()") >= 3   # every writer of the bar announces it
+    writers = len(re.findall(r"""\bu\.innerHTML = '<span class="undo-label">""", APP))
+    assert writers == APP.count("window.sbUndoSay()") == 2   # every writer of the bar announces it
+    # 2026-12-22: the third one ("That didn't save. Reloading") is a note now, which is read out as an alert
+    assert 'n.id = "net-note"; n.className = "undo-bar net-note"; n.setAttribute("role", "alert")' in APP
+    assert """window.sbNote("That didn't save. " """ in APP
 
 
 def test_filter_counts_are_announced(env):

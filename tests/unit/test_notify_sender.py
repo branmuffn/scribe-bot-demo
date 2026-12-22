@@ -59,7 +59,8 @@ def test_pipeline_sends_only_the_waiting_ping_to_discord():
     import inspect
     from scribe_bot.pipeline import ingest, recording
     # Brian 2026-11-21: no "waiting for your OK" and no "Processing started"; "Ready" is the one recording ping
-    assert "notify.enqueue" not in inspect.getsource(ingest)
+    # (a file that can't be added is an alert, said once: M3, 2026-12-22)
+    assert inspect.getsource(ingest).count("notify.enqueue") == inspect.getsource(ingest._one_file).count("notify.enqueue") == 1
     src = inspect.getsource(recording)
     assert "return   # Brian, 2026-11-21: no \"Processing started\" note" in src
 
@@ -140,3 +141,45 @@ def test_app_paths_without_the_app_address_send_the_title_only(conn):
     d = FakeDiscord()
     sender.send_pending(conn, NOON, d, lambda ch: FAKE_URL)
     assert d.posts[0][1] == "Backup failed"        # not a dead "</settings/backups>"
+
+
+def test_heat_notices_go_to_the_log_silently_any_hour(conn, monkeypatch):
+    """Brian 2026-12-18: heat pause/resume lines go to #m14-log as a quiet record: no ping, not held overnight."""
+    import json
+    sent = []
+
+    class Resp:
+        status = 204
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    monkeypatch.setattr(sender.urllib.request, "urlopen", lambda req, timeout=0: (sent.append(json.loads(req.data)), Resp())[1])
+    enqueue(conn, "bot", "🌡️ Paused: the Mac is hot (95 °C).", "/processing#now")
+    assert sender.send_pending(conn, NIGHT, sender.post_webhook, lambda ch: FAKE_URL)["sent"] == 1
+    assert sent[0]["flags"] == 4096 and "Paused" in sent[0]["content"]   # sent at 11:30 PM: not held
+    enqueue(conn, "alerts", "Backup failed", None)
+    sender.send_pending(conn, NOON, sender.post_webhook, lambda ch: FAKE_URL)
+    assert "flags" not in sent[1]
+
+
+def test_log_webhook_falls_back_to_the_bot_webhook(monkeypatch):
+    seen = []
+
+    class Store:
+        def get(self, service):
+            seen.append(service)
+            if service == "discord-bot":
+                return FAKE_URL
+            raise sender.secrets.SecretMissing(service)
+
+    monkeypatch.setattr(sender.secrets, "KeychainStore", Store)
+    assert sender.keychain_webhook("log") == FAKE_URL
+    assert seen == ["discord-log", "discord-bot"]
+
+
+def test_heat_notices_use_the_log_webhook_and_pings_stay_on_bot(conn):
+    enqueue(conn, "bot", "▶ Resumed: the Mac has cooled down.", "/processing#now")
+    enqueue(conn, "bot", "New recording waiting for your OK", "/review")
+    d = FakeDiscord()
+    sender.send_pending(conn, NOON, d, lambda ch: f"https://x/{ch}")
+    assert sorted(u for u, _ in d.posts) == ["https://x/bot", "https://x/log"]

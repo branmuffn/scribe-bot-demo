@@ -26,10 +26,7 @@ def week(request: Request, conn: sqlite3.Connection) -> dict:
                                  f"AND t.updated_at >= ? AND {LIVE_TASK}{ta}", [since, *targs]).fetchone()[0]}
 
 
-def _iso_day(due) -> str | None:
-    """Only a real date can sit on the timeline; a due the AI wrote in words ("before Nov 15") stays in All tasks."""
-    d = str(due or "")[:10]
-    return d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else None
+_iso_day = iso_day   # only a real date can sit on the timeline; a due the AI wrote in words ("before Nov 15") stays in All tasks
 
 
 def _when_label(day: str, today: date) -> str:
@@ -54,7 +51,7 @@ def your_day(conn: sqlite3.Connection, area: str, overdue_theirs: list[dict], no
         "(SELECT idx FROM segment g WHERE g.id = t.source_segment_id) AS line "
         "FROM task t LEFT JOIN conversation c ON c.id = t.conversation_id "
         f"WHERE t.status = 'open' AND t.inbox = 0 AND t.owner_person_id = {ME}{a} "
-        f"AND {LIVE_TASK} ORDER BY t.due IS NULL, t.due, t.id LIMIT 200", args).fetchall()
+        f"AND {LIVE_TASK} ORDER BY {DUE_ORDER}, t.id LIMIT 200", args).fetchall()
     dated = [(d, t) for t in mine if (d := _iso_day(t["due"]))]
     overdue = [t for d, t in dated if d < iso]
     later = [(_when_label(d, today), t) for d, t in dated if d == iso]
@@ -116,13 +113,13 @@ def today_page(request: Request, conn: sqlite3.Connection = Conn):
         "(SELECT idx FROM segment g WHERE g.id = t.source_segment_id) AS line "   # F96: its link jumped to "#L" (no line)
         "FROM task t LEFT JOIN conversation c ON c.id = t.conversation_id "
         f"WHERE t.status = 'open' AND t.inbox = 0 AND t.owner_person_id = 1{a} "
-        f"AND {LIVE_TASK} ORDER BY t.due IS NULL, t.due, t.id LIMIT 50", args).fetchall()
-    late = [t for t in due if t["due"] and t["due"] <= today]
+        f"AND {LIVE_TASK} ORDER BY {DUE_ORDER}, t.id LIMIT 50", args).fetchall()
+    late = [t for t in due if (d := iso_day(t["due"])) and d <= today]
     due = late + [t for t in due if t not in late][:max(0, 3 - len(late))]   # Next up: everything due, topped up to 3
     overdue_theirs = conn.execute(   # promises to Brian that are now late: worth a nudge (drafted by Brian, never sent for him)
         "SELECT t.*, p.name AS owner_name, coalesce(nullif(c.short_title, ''), c.title) AS conv_title, (SELECT idx FROM segment g WHERE g.id = t.source_segment_id) "
         "AS line FROM task t JOIN person p ON p.id = t.owner_person_id LEFT JOIN conversation c ON c.id = t.conversation_id "
-        f"WHERE t.status = 'open' AND t.inbox = 0 AND t.owner_person_id != 1 AND t.due IS NOT NULL AND t.due < ?{a} "
+        f"WHERE t.status = 'open' AND t.inbox = 0 AND t.owner_person_id != 1 AND t.due LIKE '____-__-__%' AND t.due < ?{a} "
         f"AND {LIVE_TASK} ORDER BY t.due", [today, *args]).fetchall()
     overdue_theirs = [{**dict(t), "nudge": nudge(t)} for t in overdue_theirs]
     cap = float(setting(conn, "global_cap_usd", str(DEFAULT_CAP_USD)))
@@ -134,7 +131,7 @@ def today_page(request: Request, conn: sqlite3.Connection = Conn):
     recent = conn.execute(   # redesign (Brian, 2026-11-21): the last few talks, one line each
         "SELECT c.id, c.title, c.started_at, c.created_at, c.duration_s, c.area, c.type, "
         "(SELECT count(*) FROM task t WHERE t.conversation_id = c.id AND t.status != 'dropped') AS n_tasks "
-        f"FROM conversation c WHERE c.deleted_at IS NULL AND (c.status = 'extracted' OR {FINISHED}){ca} "
+        f"FROM conversation c WHERE c.deleted_at IS NULL AND {FINISHED}{ca} "
         "ORDER BY coalesce(c.started_at, c.created_at) DESC LIMIT 3", cargs).fetchall()
     n_waiting = conn.execute(f"SELECT count(*) FROM task t WHERE t.status = 'open' AND t.inbox = 0 AND t.owner_person_id != 1{a} "
                              f"AND {LIVE_TASK}", args).fetchone()[0]
@@ -261,7 +258,7 @@ def processing_history(request: Request, conn: sqlite3.Connection = Conn):
         rows.append({"id": j["id"], "status": j["status"], "cid": j["cid"] if not j["deleted_at"] else None,
                      "title": j["title"] or progress._quick((j["peek"] or "").strip()) or j["rec_title"] or "Recording",
                      "preview": progress._preview((j["peek"] or "").strip()), "minutes": round((j["duration_s"] or 0) / 60),
-                     "ai": bool(j["summary"]) or (pay.get("ai") is not False and not j["private"]), "sent": j["created_at"], "started": first,
+                     "ai": bool(j["summary"]) or (j["status"] != "done" and pay.get("ai") is not False and not j["private"]), "sent": j["created_at"], "started": first,
                      "finished": j["updated_at"] if j["status"] in ("done", "failed") else None, "p": p,
                      "took": progress.duration_label((datetime.fromisoformat(j["updated_at"]) - datetime.fromisoformat(first)).total_seconds())
                      if first and j["status"] == "done" else ""})

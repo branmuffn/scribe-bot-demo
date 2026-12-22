@@ -56,7 +56,7 @@
         {% if x.t %}<form method="post" action="/tasks/{{ x.t.id }}/file" class="keep-f" data-quick="fold"><select name="area" class="tag-pick" aria-label="Area">{% for a, l in [("work", "Work"), ("personal", "Home"), ("school", "School"), ("other", "Other")] %}<option value="{{ a }}" {{ 'selected' if (x.t.area or 'work') == a }}>{{ l }}</option>{% endfor %}</select>
           <button class="ib ib-ok" aria-label="Keep" title="Keep">{{ m.icon("check") }}</button></form>
         <form method="post" action="/tasks/{{ x.t.id }}/delete" data-quick="fold"><button class="ib ib-no" aria-label="Wrong, remove" title="Wrong, remove">{{ m.icon("x") }}</button></form>
-        {% else %}<form method="post" action="/review/{{ x.r.id }}/dismiss" data-quick="fold"><button class="btn btn-sm">Dismiss</button></form>{% endif %}
+        {% else %}{% if x.payload.again %}<a class="btn btn-sm" href="{{ x.payload.again }}">Try again</a>{% endif %}<form method="post" action="/review/{{ x.r.id }}/dismiss" data-quick="fold"><button class="btn btn-sm">Dismiss</button></form>{% endif %}
       {{ m.later_menu(x.r) }}</div></div>
     {% else %}{{ m.none_found() }}{% endfor %}
   </div>

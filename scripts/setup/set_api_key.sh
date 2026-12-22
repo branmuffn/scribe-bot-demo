@@ -24,8 +24,9 @@ case "$PROVIDER:$KEY" in
   openai:*) echo "That doesn't look like an OpenAI key (should start with sk-). Nothing saved."; exit 1 ;;
   discord:https://discord.com/api/webhooks/*|discord:https://discordapp.com/api/webhooks/*) ;;
   discord-bot:https://discord.com/api/webhooks/*|discord-bot:https://discordapp.com/api/webhooks/*) ;;
-  discord:*|discord-bot:*) echo "That doesn't look like a Discord webhook link (should start with https://discord.com/api/webhooks/). Nothing saved."; exit 1 ;;
-  *) echo "Unknown provider '$PROVIDER' (use anthropic, google, openai, discord, or discord-bot). Nothing saved."; exit 1 ;;
+  discord-log:https://discord.com/api/webhooks/*|discord-log:https://discordapp.com/api/webhooks/*) ;;
+  discord:*|discord-bot:*|discord-log:*) echo "That doesn't look like a Discord webhook link (should start with https://discord.com/api/webhooks/). Nothing saved."; exit 1 ;;
+  *) echo "Unknown provider '$PROVIDER' (use anthropic, google, openai, discord, discord-bot, or discord-log). Nothing saved."; exit 1 ;;
 esac
 
 security add-generic-password -U -a "$ACCOUNT" -s "$SERVICE" \

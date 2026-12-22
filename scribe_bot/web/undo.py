@@ -21,12 +21,12 @@ UNDO_WITHIN_S = 600      # Undo still works this long after (a slow tap, a phone
 # not saved, so the task came back open but still marked closed. Every column an undoable action changes is listed.
 COLUMNS = {
     "task": ("title", "short_title", "owner_person_id", "due", "status", "closed_as", "closed_note", "remind_at", "rated",
-             "inbox", "area", "confidence", "archived_at", "stale_at", "updated_at"),
-    "decision": ("rated", "text", "people"),
+             "inbox", "area", "confidence", "archived_at", "stale_at", "updated_at", "kept", "ai_text"),   # H3: kept, ai_text
+    "decision": ("rated", "text", "people", "ai_text"),
     "conversation": ("title", "short_title", "summary", "takeaways", "detailed", "deleted_at", "purge_at", "type", "area",
-                     "private"),   # purge_at: Trash › Delete forever waits out the Undo time (2026-11-25)
+                     "private", "title_chosen", "summary_chosen"),   # purge_at: Trash › Delete forever waits out the Undo time (2026-11-25)
     "person": ("aliases", "notes", "last_spoken_at", "area"),   # the person a merge keeps (2026-11-25)
-    "person_fact": ("person_id", "person_name", "confirmed", "value", "type"),   # F73: type, so Undo puts back a note's kind
+    "person_fact": ("person_id", "person_name", "confirmed", "value", "type", "ai_text"),   # F73: type, so Undo puts back a note's kind
     "segment": ("speaker_id", "text", "idx", "start_s", "end_s"),   # idx/times: split and join (2026-11-20)
     "speaker": ("talk_seconds", "person_id", "confirmed", "match_score", "unknown", "color"),
     "review_item": ("status", "resolved_at", "snoozed_until", "payload"),

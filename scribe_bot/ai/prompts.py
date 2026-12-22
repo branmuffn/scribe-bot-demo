@@ -99,10 +99,18 @@ def extract_system(me: str = "Brian", meeting_type: str | None = None, template:
             + AREA_RULE.format(me=me) + tag_rule + SPEAKER_NOTE + schema)
 
 
+_SPACED = r"0-9A-Za-z_\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF"   # letters of scripts that put spaces between words
+
+
 def apply_glossary(text: str, fixes: dict[str, str]) -> str:
-    """Known mishearing -> correct term, case-insensitive."""
+    """Known mishearing -> correct term, case-insensitive, whole words only (L1: "ian" > "Iain" made "Brian" "BrIain").
+    Chinese and other text without spaces has no word edges to look for, so there a term matches anywhere."""
     for wrong, right in fixes.items():
-        text = re.sub(re.escape(wrong), right, text, flags=re.IGNORECASE)
+        if not wrong:
+            continue
+        left = rf"(?<![{_SPACED}])" if re.match(f"[{_SPACED}]", wrong) else ""
+        end = rf"(?![{_SPACED}])" if re.match(f"[{_SPACED}]", wrong[-1]) else ""
+        text = re.sub(left + re.escape(wrong) + end, lambda m: right, text, flags=re.IGNORECASE)
     return text
 
 

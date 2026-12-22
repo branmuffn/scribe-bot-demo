@@ -59,8 +59,8 @@
 {{ m.jump_bar(([] if p.id == 1 else [("person-open", "Open items")]) + ([("my-speaking", "Your speaking")] if speaking else [])
                + [("person-facts", "Notes"), ("sec-convs", "Talks")]) }}
 {% if p.id != 1 %}
-{% set late_mine = i_owe|selectattr("due")|selectattr("due", "lt", today)|list|length %}
-{% set late_theirs = they_owe|selectattr("due")|selectattr("due", "lt", today)|list|length %}
+{% set late_mine = i_owe|map(attribute="due")|map("iso_day")|select|select("lt", today)|list|length %}
+{% set late_theirs = they_owe|map(attribute="due")|map("iso_day")|select|select("lt", today)|list|length %}
 <nav class="card group-rows section" aria-label="{{ p.name }} at a glance">
   <a class="row1" href="#person-open"><span class="r1-t">You owe {{ p.name|first_name }}</span><span class="r1-v{{ ' warn-text' if late_mine }}">{{ i_owe|length }}{% if late_mine %} · {{ late_mine }} late{% endif %}</span><span class="go">›</span></a>
   <a class="row1" href="#person-open"><span class="r1-t">{{ p.name|first_name }} owes you</span><span class="r1-v{{ ' warn-text' if late_theirs }}">{{ they_owe|length }}{% if late_theirs %} · {{ late_theirs }} late{% endif %}</span><span class="go">›</span></a>

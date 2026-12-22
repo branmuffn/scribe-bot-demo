@@ -32,6 +32,17 @@ MACHINE_RUN = subprocess.run   # tests swap in a fake (no real commands)
 SCHEDULES: list[scheduler.Schedule] = [*briefing.SCHEDULES, *backup_jobs.SCHEDULES, *cleanup.SCHEDULES]
 
 
+
+def heat_note(c, text: str) -> None:
+    """Heat pause / resume line (quiet, in #m14-log). Brian 12-18: only when it changes something for him, i.e. a
+    recording is waiting or being processed and he hasn't paused Scribe Bot himself. Otherwise the pause is invisible
+    (nothing to process) or already his own, so the line was noise."""
+    if c.execute("SELECT 1 FROM setting WHERE key = 'pipeline_paused' AND value = '1'").fetchone():
+        return
+    if not c.execute("SELECT 1 FROM job WHERE status IN ('pending', 'running') AND kind = 'recording'").fetchone():
+        return
+    notify.enqueue(c, "bot", text, "/processing#now")
+
 def beat(conn) -> None:
     conn.execute("INSERT INTO setting (key, value) VALUES ('worker_heartbeat', ?) "
                  "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (db.now(),))
@@ -64,7 +75,7 @@ def background_thread(cfg: settings.Settings, stop: threading.Event, log, every:
                 try:   # heat guard + Auto speed (Brian, 2026-11-21); about once a minute
                     if time.monotonic() - last_pace >= PACE_SECONDS:
                         last_pace = time.monotonic()
-                        r = pace.update(c, MACHINE_RUN, notify=lambda t: notify.enqueue(c, "bot", t, "/processing#now"))
+                        r = pace.update(c, MACHINE_RUN, notify=lambda t: heat_note(c, t))
                         if r["heat"]:
                             log.info("heat guard: %s", r["heat"])
                 except Exception:
@@ -105,11 +116,18 @@ def tick(conn, cfg: settings.Settings, log) -> None:
     if resume_if_due(conn):
         log.info("pause ended (resume time reached)")
     hold = paused(conn)
-    if not hold:
-        for rec_id in ingest.scan_inbound(conn, cfg):
+    # M3: each part on its own, so a problem in one (a full disk while copying a recording) never stops the backups
+    # and clean-up, or the jobs already waiting.
+    try:
+        for rec_id in ([] if hold else ingest.scan_inbound(conn, cfg)):
             log.info("recording %d queued", rec_id)
-    for name, missed in scheduler.run_due(conn, SCHEDULES, datetime.now().astimezone()):
-        log.info("schedule %s ran (missed %d)", name, missed.count)
+    except Exception:
+        log.exception("looking for new recordings failed")
+    try:
+        for name, missed in scheduler.run_due(conn, SCHEDULES, datetime.now().astimezone()):
+            log.info("schedule %s ran (missed %d)", name, missed.count)
+    except Exception:
+        log.exception("schedules failed")
     night = lambda: ("recording",) if pace.holds_new_work(conn) else ()   # noqa: E731  Night only: new recordings wait for 1 AM
     for job_id in ([] if hold else queue.run_all(conn, PIPELINES, cfg.jobs_dir, night)):
         status = conn.execute("SELECT status FROM job WHERE id = ?", (job_id,)).fetchone()[0]

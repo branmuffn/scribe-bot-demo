@@ -51,9 +51,9 @@ def tasks_page(request: Request, tab: str = "mine", person: int | None = None, s
         "FROM task t JOIN person p ON p.id = t.owner_person_id LEFT JOIN conversation c ON c.id = t.conversation_id "
         f"WHERE {where} ORDER BY " + ("t.updated_at DESC" if show in ("done", "closed", "not_needed") else "t.created_at DESC" if sort == "added"
                                     # by talk / by tag (Brian picked A, 2026-11-22 night): newest talk first, then due date
-                                    else "t.conversation_id IS NULL, coalesce(c.started_at, c.created_at) DESC, t.conversation_id, t.due IS NULL, t.due" if sort == "talk"
-                                    else "first_tag IS NULL, first_tag COLLATE NOCASE, t.due IS NULL, t.due" if sort == "tag"
-                                    else "t.due IS NULL, t.due, t.created_at DESC"),   # Sort (Brian, 2026-11-22)
+                                    else "t.conversation_id IS NULL, coalesce(c.started_at, c.created_at) DESC, t.conversation_id, " + DUE_ORDER if sort == "talk"
+                                    else "first_tag IS NULL, first_tag COLLATE NOCASE, " + DUE_ORDER if sort == "tag"
+                                    else DUE_ORDER + ", t.created_at DESC"),   # Sort (Brian, 2026-11-22)
         args, n, TASKS_PER_PAGE)
     counts = task_counts(request, conn)
     n_archived = conn.execute(f"SELECT count(*) FROM task t WHERE {base} AND t.status = 'done' AND t.archived_at IS NOT NULL",
@@ -87,9 +87,32 @@ def task_or_404(conn: sqlite3.Connection, tid: int) -> sqlite3.Row:
     return row
 
 
+def _already_ticked(t: sqlite3.Row, done: bool, waited: str) -> bool:
+    """Web review (2026-12-22): is there nothing left to change? Raises when this tick may not be made.
+    A deleted task never comes back through a tick (Undo and Restore do that). `waited` comes only with a tick the phone
+    kept while offline: seconds since he tapped it. It's sent once more when its answer got lost, so ticking what's
+    already so is fine; a change made on another device after his tap wins, and he's told."""
+    if t["status"] == "dropped":
+        raise HTTPException(410, "That task was deleted on another device")
+    try:
+        ago = float(waited) if waited else None
+    except ValueError:
+        ago = None
+    if ago is None or not 0 <= ago < 1e9:
+        return False
+    if done and t["closed_as"] == "not_needed" and t["status"] == "done":
+        raise HTTPException(409, "That task was marked Not needed on another device")
+    if (t["status"] == "done") == done:
+        return True
+    if datetime.fromisoformat(t["updated_at"]) > datetime.now(timezone.utc) - timedelta(seconds=ago):
+        raise HTTPException(409, "That task was changed on another device after you ticked it")
+    return False
+
+
 @router.post("/tasks/{tid}/done")
-def task_done(request: Request, tid: int, conn: sqlite3.Connection = Conn):
-    task_or_404(conn, tid)
+def task_done(request: Request, tid: int, waited: str = Form(""), conn: sqlite3.Connection = Conn):
+    if _already_ticked(task_or_404(conn, tid), True, waited):
+        return back(request, "/tasks")
     with db.transaction(conn):
         undo.save(conn, "Marked done", [("task", tid)])
         conn.execute("UPDATE task SET status = 'done', closed_as = NULL, closed_note = NULL, rated = coalesce(rated, 'right'), "
@@ -113,14 +136,15 @@ def task_not_needed(request: Request, tid: int, note: str = Form(""), conn: sqli
 def task_keep(request: Request, tid: int, conn: sqlite3.Connection = Conn):
     """"Still need it": answers the weekly cleanup's question (asked again only after another month untouched)."""
     task_or_404(conn, tid)
-    conn.execute("UPDATE task SET updated_at = ? WHERE id = ?", (db.now(), tid))
+    conn.execute("UPDATE task SET kept = 1, updated_at = ? WHERE id = ?", (db.now(), tid))
     return back(request, "/tasks?show=old")
 
 
 @router.post("/tasks/{tid}/reopen")
-def task_reopen(request: Request, tid: int, conn: sqlite3.Connection = Conn):
-    task_or_404(conn, tid)
-    conn.execute("UPDATE task SET status = 'open', closed_as = NULL, closed_note = NULL, updated_at = ? WHERE id = ?", (db.now(), tid))
+def task_reopen(request: Request, tid: int, waited: str = Form(""), conn: sqlite3.Connection = Conn):
+    if _already_ticked(task_or_404(conn, tid), False, waited):
+        return back(request, "/tasks")
+    conn.execute("UPDATE task SET status = 'open', closed_as = NULL, closed_note = NULL, kept = 1, updated_at = ? WHERE id = ?", (db.now(), tid))
     return back(request, "/tasks")
 
 
@@ -242,7 +266,7 @@ def task_sure(request: Request, tid: int, conn: sqlite3.Connection = Conn):
     with db.transaction(conn):
         undo.save(conn, "Marked as right", [("task", tid), *(("review_item", r[0]) for r in conn.execute(   # F74: Undo
             "SELECT id FROM review_item WHERE kind = 'inbox' AND ref_id = ? AND status = 'open'", (tid,)))])   # reopens it
-        conn.execute("UPDATE task SET confidence = 1, inbox = 0, updated_at = ? WHERE id = ?", (db.now(), tid))
+        conn.execute("UPDATE task SET confidence = 1, inbox = 0, kept = 1, updated_at = ? WHERE id = ?", (db.now(), tid))
         conn.execute("UPDATE review_item SET status = 'done', resolved_at = ? WHERE kind = 'inbox' AND ref_id = ? "
                      "AND status = 'open'", (db.now(), tid))
     return back(request, "/tasks")
@@ -253,7 +277,7 @@ def task_file(request: Request, tid: int, area: str = Form(""), conn: sqlite3.Co
     """Inbox -> filed: Brian confirms the task (and optionally its area)."""
     task_or_404(conn, tid)
     with db.transaction(conn):
-        conn.execute("UPDATE task SET inbox = 0, area = coalesce(?, area), updated_at = ? WHERE id = ?",
+        conn.execute("UPDATE task SET inbox = 0, kept = 1, area = coalesce(?, area), updated_at = ? WHERE id = ?",
                      (area if area in ("work", "personal", "school", "other") else None, db.now(), tid))
         conn.execute("UPDATE review_item SET status = 'done', resolved_at = ? WHERE kind = 'inbox' AND ref_id = ? "
                      "AND status = 'open'", (db.now(), tid))

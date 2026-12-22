@@ -6,6 +6,7 @@
 # The idle check (nothing new) is one `git ls-remote` and one `git rev-parse`: well under a second, a few MB.
 # It does nothing, and tries again 5 minutes later, when:
 #   - a recording is being processed right now (a job is running in the queue), so a restart can't interrupt it;
+#   - a nightly job is running (a backup cut off half-way leaves a lock behind); one older than 3 hours doesn't count;
 #   - the M14 is hot: Brian's watcher (tools/m14-health/m14 status) shows a 5-minute average of 90 °C or more, or the CPU
 #     slowed below 100%. If the watcher isn't there, or its output can't be read, it carries on;
 #   - another auto-deploy is still running (a lock).
@@ -74,6 +75,20 @@ print(c.execute("SELECT count(*) FROM job WHERE status = ?", ("running",)).fetch
   if [ "${running:-0}" != 0 ]; then
     [ "$(cat "$STATE/waiting" 2>/dev/null)" = "busy $REMOTE" ] || log "wait ${REMOTE:0:7}: a recording is being processed"
     echo "busy $REMOTE" > "$STATE/waiting"; exit 0
+  fi
+fi
+
+# Not during the nightly jobs (export, backup, restore test) either. An older database has no such table: carry on.
+if [ -f "$DB" ]; then
+  nightly=$(python3 -c 'import sqlite3, sys
+from datetime import datetime, timedelta, timezone
+c = sqlite3.connect("file:" + sys.argv[1] + "?mode=ro", uri=True, timeout=5)
+since = datetime.now(timezone.utc) - timedelta(hours=3)
+print(sum(1 for r in c.execute("SELECT last_attempt_at FROM schedule_run WHERE status = ?", ("running",))
+          if r[0] and datetime.fromisoformat(r[0]).astimezone(timezone.utc) > since))' "$DB" 2>/dev/null || echo 0)
+  if [ "${nightly:-0}" != 0 ]; then
+    [ "$(cat "$STATE/waiting" 2>/dev/null)" = "nightly $REMOTE" ] || log "wait ${REMOTE:0:7}: a nightly job (like the backup) is running"
+    echo "nightly $REMOTE" > "$STATE/waiting"; exit 0
   fi
 fi
 

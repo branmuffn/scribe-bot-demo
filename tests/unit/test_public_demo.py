@@ -151,11 +151,11 @@ def test_reading_pane_leaves_the_list_room_at_medium_widths():
     from pathlib import Path
     static = Path(__file__).resolve().parents[2] / "scribe_bot" / "web" / "static"
     css, js = (static / "app.css").read_text(), (static / "ui.js").read_text()
-    assert "--pane-w: clamp(300px, 46vw, calc(100vw - var(--side) - 460px))" in css
+    assert "--pane-w: clamp(300px, 40vw, calc(100vw - var(--side) - 600px))" in css   # Q67 A (12-15): list ~600 px
     assert "clamp(300px, 42vw, min(460px, calc(100vw - var(--side) - 460px)))" in css
     assert js.count("Math.max(300, Math.min(w, innerWidth - sideW() - 460))") == 2
     # at 1024 with the 256 px sidebar: the pane falls back to its 300 px floor, leaving the list 468 px
-    assert 1024 - 256 - max(300, min(0.46 * 1024, 1024 - 256 - 460)) >= 460
+    assert 1024 - 256 - max(300, min(0.40 * 1024, 1024 - 256 - 600)) >= 460
 
 
 def test_ai_settings_show_the_real_all_time_spend(demo):

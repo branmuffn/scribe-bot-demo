@@ -18,10 +18,8 @@ def conv_where(request: Request, person, type, start, end, unsorted) -> tuple[li
     tag = request.query_params.get("tag")
     if tag and tag.isdigit():   # M4: Filter › Tag
         where.append("EXISTS (SELECT 1 FROM conversation_tag ct WHERE ct.conversation_id = c.id AND ct.tag_id = ?)"); args.append(int(tag))
-    if start:
-        where.append("substr(coalesce(c.started_at, c.created_at), 1, 10) >= ?"); args.append(start)
-    if end:
-        where.append("substr(coalesce(c.started_at, c.created_at), 1, 10) <= ?"); args.append(end)
+    for clause, at in day_clauses(start, end):
+        where.append(clause); args.append(at)
     q = like_q(request.query_params.get("q"))
     if q:   # N9: the search box above the list (title, summary or a tag)
         where.append("(c.title LIKE ? ESCAPE '\\' OR coalesce(c.short_title, '') LIKE ? ESCAPE '\\' OR coalesce(c.summary, '') LIKE ? ESCAPE '\\' "
@@ -207,7 +205,7 @@ def person_export(pid: int, fmt: str, conn: sqlite3.Connection = Conn):
 def conversation_opened(cid: int, conn: sqlite3.Connection = Conn):
     """A prefetched talk page was actually shown: now it counts as opened."""
     with db.transaction(conn):
-        conn.execute("UPDATE conversation SET opened_at = ? WHERE id = ? AND status IN ('done', 'transcribed')", (db.now(), cid))
+        conn.execute(f"UPDATE conversation SET opened_at = ? WHERE id = ? AND status IN {READABLE}", (db.now(), cid))
     return Response(status_code=204)
 
 
@@ -215,7 +213,7 @@ def conversation_opened(cid: int, conn: sqlite3.Connection = Conn):
 def conversation_page(request: Request, cid: int, conn: sqlite3.Connection = Conn):
     c = get_conversation(conn, cid)
     unopened = False
-    if c["status"] in ("done", "transcribed") and (c["opened_at"] is None or c["opened_at"] < c["updated_at"]):
+    if c["status"] in READABLE and (c["opened_at"] is None or c["opened_at"] < c["updated_at"]):
         # its "New" badge goes and its Ready ping tidies itself (notify.tidy); no write on ordinary re-visits.
         # A prefetch (the phone loading it the moment a finger touches the row, 2026-11-22) isn't an open: the page
         # itself reports the open if it's actually shown (POST /conversations/{id}/opened).
@@ -405,7 +403,7 @@ def compare_keep(cid: int, which: str = Form(...), conn: sqlite3.Connection = Co
 def edit_summary(request: Request, cid: int, title: str | None = Form(None), summary: str | None = Form(None),
                  takeaways: str | None = Form(None), conn: sqlite3.Connection = Conn):
     """Fix the title, summary or key points in place, one field at a time (key points: one per line).
-    Fields not sent stay as they are. Re-run AI replaces summary and key points again."""
+    Fields not sent stay as they are. What he typed stays when the AI runs again (H3)."""
     c = get_conversation(conn, cid)
     if title is not None and not title.strip():
         raise HTTPException(400, "A title is needed")
@@ -418,8 +416,11 @@ def edit_summary(request: Request, cid: int, title: str | None = Form(None), sum
                      (title.strip() if title is not None else c["title"],
                       (summary.strip() or None) if summary is not None else c["summary"],
                       json.dumps(points) if points is not None else c["takeaways"], db.now(), cid))
+        if summary is not None or points is not None:   # H3: his words stay when the AI runs again
+            conn.execute("UPDATE conversation SET summary_chosen = (coalesce(summary, '') != '') WHERE id = ?", (cid,))
         if title is not None and title.strip() != c["title"]:   # Q5: your own name wins; a long one is shortened again by the AI
-            conn.execute("UPDATE conversation SET short_title = ? WHERE id = ?", (title.strip() if len(title.strip()) <= 40 else None, cid))
+            conn.execute("UPDATE conversation SET title_chosen = 1, short_title = ? WHERE id = ?",
+                         (title.strip() if len(title.strip()) <= 40 else None, cid))
         extract.reindex_ai_text(conn, cid)
     return back(request, f"/conversations/{cid}")
 
@@ -577,7 +578,8 @@ def name_speaker(request: Request, sid: int, person_id: OptId = None, new_name: 
                  conn: sqlite3.Connection = Conn):
     """Name a speaker once; the M2 pipeline then learns their voiceprint so they're recognised next time.
     special: "not" = "Not <name>" (back to its own Speaker N), "idk" = "Don't know" (stop asking) (Brian, 2026-11-22)."""
-    if not conn.execute("SELECT 1 FROM speaker WHERE id = ?", (sid,)).fetchone():
+    sp = conn.execute("SELECT * FROM speaker WHERE id = ?", (sid,)).fetchone()
+    if sp is None:
         raise HTTPException(404, "That speaker isn't here any more")
     if special == "not" and not new_name.strip():
         return unassign_speaker(request, sid, conn)
@@ -586,21 +588,46 @@ def name_speaker(request: Request, sid: int, person_id: OptId = None, new_name: 
     if special == "idk_rest" and not new_name.strip():   # B11: "Don't know: this one and the rest"
         cid = conn.execute("SELECT conversation_id FROM speaker WHERE id = ?", (sid,)).fetchone()[0]
         return speakers_unknown_rest(request, cid, conn)
+    cid, uid = sp["conversation_id"], None
     with db.transaction(conn):
         person_id = person_from_form(conn, person_id, new_name)
+        if sp["person_id"] not in (None, person_id):   # M2: they were called someone else
+            uid = undo.save(conn, "Changed who's speaking", _named_rows(conn, sid, cid))
+            _take_name_off(request, conn, sp, uid)
+            undo.voiceprint(conn, uid, person_id)
         conn.execute("UPDATE speaker SET person_id = ?, confirmed = 1, unknown = 0 WHERE id = ?", (person_id, sid))
         conn.execute("UPDATE review_item SET status = 'done', resolved_at = ? WHERE kind = 'speaker' AND ref_id = ? "
                      "AND status = 'open'", (db.now(), sid))
-    identify.enroll(conn, sid, person_id, cfg=request.app.state.cfg)  # adds their voice to the voiceprint
-    cid = conn.execute("SELECT conversation_id FROM speaker WHERE id = ?", (sid,)).fetchone()[0]
-    merge_same_person(conn, cid, sid, person_id)
+    if not (sp["confirmed"] and sp["person_id"] == person_id):   # M2: the same name again must not count the voice twice
+        identify.enroll(conn, sid, person_id, cfg=request.app.state.cfg)  # adds their voice to the voiceprint
+    merge_same_person(conn, cid, sid, person_id, uid)
     extract.relabel_speakers(conn, cid)
     return back(request, "/review")
 
 
-def merge_same_person(conn: sqlite3.Connection, cid: int, sid: int, person_id: int | None) -> int | None:
+def _named_rows(conn: sqlite3.Connection, sid: int, cid: int) -> list[tuple[str, int]]:
+    """Every row that taking a name off a speaker can change: the names in this talk's AI text and who owns what.
+    (All of the talk's tasks, decisions and notes: the name can be in the text of any of them.)"""
+    return [("speaker", sid), ("conversation", cid),
+            *((t, r[0]) for t in ("task", "decision", "person_fact")
+              for r in conn.execute(f"SELECT id FROM {t} WHERE conversation_id = ?", (cid,)))]
+
+
+def _take_name_off(request: Request, conn: sqlite3.Connection, sp: sqlite3.Row, uid: int) -> None:
+    """The speaker is unnamed again: the voice leaves that person's voiceprint (so it stops matching) and their name
+    leaves this talk's summary, tasks and notes (Brian, 2026-11-23). The caller holds the transaction and the undo."""
+    if sp["person_id"] and sp["confirmed"]:   # an automatic match was never added to the voiceprint
+        undo.voiceprint(conn, uid, sp["person_id"])
+        identify.unenroll(conn, sp["id"], sp["person_id"], cfg=request.app.state.cfg)
+    conn.execute("UPDATE speaker SET person_id = NULL, confirmed = 0, match_score = NULL, unknown = 0 WHERE id = ?", (sp["id"],))
+    if sp["person_id"]:
+        extract.unname_in_text(conn, sp["id"], sp["person_id"])
+
+
+def merge_same_person(conn: sqlite3.Connection, cid: int, sid: int, person_id: int | None, uid: int | None = None) -> int | None:
     """Naming a speaker as someone who already has a speaker in this conversation folds this one into theirs: one
-    chip, one color, combined talk time (Brian, 2026-11-20: two "Alex" chips in different colors). Undo splits them."""
+    chip, one color, combined talk time (Brian, 2026-11-20: two "Alex" chips in different colors). Undo splits them.
+    uid: the undo of the naming itself, so one Undo takes back both."""
     if not person_id:
         return None
     other = conn.execute("SELECT id FROM speaker WHERE conversation_id = ? AND person_id = ? AND id != ? ORDER BY "
@@ -612,9 +639,9 @@ def merge_same_person(conn: sqlite3.Connection, cid: int, sid: int, person_id: i
     into = other[0]
     sp = conn.execute("SELECT talk_seconds FROM speaker WHERE id = ?", (sid,)).fetchone()
     with db.transaction(conn):
-        undo.save(conn, "Merged two speakers named the same",
-                  [("speaker", sid), ("speaker", into),
-                   *(("segment", r[0]) for r in conn.execute("SELECT id FROM segment WHERE speaker_id = ?", (sid,)))])
+        rows = [("speaker", sid), ("speaker", into),
+                *(("segment", r[0]) for r in conn.execute("SELECT id FROM segment WHERE speaker_id = ?", (sid,)))]
+        undo.add(conn, uid, rows) if uid else undo.save(conn, "Merged two speakers named the same", rows)
         conn.execute("UPDATE segment SET speaker_id = ? WHERE speaker_id = ?", (into, sid))
         conn.execute("UPDATE speaker SET talk_seconds = coalesce(talk_seconds, 0) + ? WHERE id = ?",
                      (sp["talk_seconds"] or 0, into))
@@ -629,21 +656,11 @@ def unassign_speaker(request: Request, sid: int, conn: sqlite3.Connection = Conn
     sp = conn.execute("SELECT * FROM speaker WHERE id = ?", (sid,)).fetchone()
     if sp is None:
         raise HTTPException(404, "That speaker isn't here any more")
-    cid, pid = sp["conversation_id"], sp["person_id"]
+    cid = sp["conversation_id"]
     with db.transaction(conn):
-        uid = undo.save(conn, "Name taken off", [
-            ("speaker", sid), ("conversation", cid),
-            *(("task", r[0]) for r in conn.execute("SELECT id FROM task WHERE conversation_id = ? AND owner_person_id = ?", (cid, pid))),
-            *(("person_fact", r[0]) for r in conn.execute("SELECT id FROM person_fact WHERE conversation_id = ? AND person_id = ?",
-                                                          (cid, pid)))])
+        uid = undo.save(conn, "Name taken off", _named_rows(conn, sid, cid))
         stand_in = conn.execute("SELECT id FROM person WHERE stands_for_speaker = ?", (sid,)).fetchone()
-        if pid and sp["confirmed"]:
-            undo.voiceprint(conn, uid, pid)
-        if sp["person_id"] and sp["confirmed"]:   # take this voice back out of their voiceprint, so it stops matching
-            identify.unenroll(conn, sid, sp["person_id"], cfg=request.app.state.cfg)
-        conn.execute("UPDATE speaker SET person_id = NULL, confirmed = 0, match_score = NULL, unknown = 0 WHERE id = ?", (sid,))
-        if sp["person_id"]:   # their name leaves this talk's summary, tasks and notes too (Brian, 2026-11-23)
-            extract.unname_in_text(conn, sid, sp["person_id"])
+        _take_name_off(request, conn, sp, uid)
         if not stand_in and (made := conn.execute("SELECT id FROM person WHERE stands_for_speaker = ?", (sid,)).fetchone()):
             undo.created(conn, uid, "person", made[0])   # the "Speaker N" stand-in their tasks moved to
         if not conn.execute("SELECT 1 FROM review_item WHERE kind = 'speaker' AND ref_id = ? AND status = 'open'",

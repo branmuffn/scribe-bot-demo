@@ -26,7 +26,9 @@ Runner = Callable[..., subprocess.CompletedProcess]
 REPO_FOLDER = "scribe-bot-backup"
 PASSWORD_COMMAND = "security find-generic-password -a brian-personal -s scribe-bot.restic -w"
 STAGING = "backup-staging"
-EXCLUDES = ["scribe-bot.db", "scribe-bot.db-wal", "scribe-bot.db-shm", "tmp", "*.wav"]
+# Under the data folder. Only the working copies in jobs/ are left out, not every .wav: a .wav Brian recorded or uploaded
+# is the original (L4: it wasn't in any backup until it was processed).
+EXCLUDES = ["scribe-bot.db", "scribe-bot.db-wal", "scribe-bot.db-shm", "tmp", "jobs/**/*.wav"]
 KEEP = ["--keep-daily", "7", "--keep-weekly", "5", "--keep-monthly", "24"]
 RESTORE_EVERY_DAYS = 28
 BACKUP_STALE_HOURS = 36
@@ -72,6 +74,13 @@ def _restic(run: Runner, dest: dict, *args: str, check: bool = True) -> subproce
     if check and p.returncode != 0:
         raise BackupError(f"restic {args[0]} failed (exit {p.returncode})")  # stderr may hold paths; not recorded
     return p
+
+
+def _unlock(run: Runner, dest: dict) -> None:
+    """M5: a backup cut off by a restart leaves its lock behind, and "forget" then failed every night until someone
+    removed it by hand. Plain `unlock` only removes stale locks (their process is gone, or over 30 minutes old), never
+    one in use. A new destination has nothing to unlock, so the result doesn't matter."""
+    _restic(run, dest, "unlock", check=False)
 
 
 def snapshot_db(cfg: Settings) -> Path:
@@ -123,18 +132,22 @@ def run_backup(conn: sqlite3.Connection, cfg: Settings, run: Runner = subprocess
     for d in dests:
         run_id = _start(conn, d["nickname"], "backup")
         try:
+            _unlock(run, d)
             if _restic(run, d, "cat", "config", check=False).returncode != 0:
                 _restic(run, d, "init")
-            excludes = [a for e in EXCLUDES for a in ("--exclude", str(cfg.data_dir / e) if "*" not in e else e)]
+            excludes = [a for e in EXCLUDES for a in ("--exclude", str(cfg.data_dir / e))]
             p = _restic(run, d, "backup", "--json", "--tag", "scribe-bot", *excludes, str(cfg.data_dir))
             nbytes = _summary_bytes(p.stdout)
-            _restic(run, d, "forget", *KEEP, *(["--prune"] if at.weekday() == 6 else []))
         except BackupError as e:
             _finish(conn, run_id, f"failed: {e}")
             results.append({"destination": d["nickname"], "ok": False, "error": str(e)})
             continue
         _finish(conn, run_id, "ok", nbytes)
         results.append({"destination": d["nickname"], "ok": True, "bytes": nbytes})
+        try:   # M5: clearing out old copies is its own thing: tonight's backup is safe either way
+            _restic(run, d, "forget", *KEEP, *(["--prune"] if at.weekday() == 6 else []))
+        except BackupError as e:
+            results[-1]["tidy_error"] = str(e)
     return results
 
 
@@ -147,6 +160,7 @@ def restore_test(conn: sqlite3.Connection, cfg: Settings, run: Runner = subproce
         (cfg.data_dir / "tmp").mkdir(parents=True, exist_ok=True)  # tmp/ is excluded from backups
         scratch = Path(tempfile.mkdtemp(prefix="restore-test-", dir=cfg.data_dir / "tmp"))
         try:
+            _unlock(run, d)
             _restic(run, d, "restore", "latest", "--target", str(scratch), "--include", str(staged))
             restored = scratch / staged.relative_to(staged.anchor)
             if not restored.exists():

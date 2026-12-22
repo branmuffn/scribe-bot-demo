@@ -115,6 +115,26 @@ def test_waits_while_a_recording_is_processing_then_deploys(m14):
     assert m14.calls() == [new]
 
 
+def test_waits_while_a_nightly_job_runs(m14):
+    """M5: a deploy at 2 AM restarted the worker in the middle of a backup and left the backup locked."""
+    from datetime import datetime, timedelta
+    new = commit(m14.github, "b")
+    conn = sqlite3.connect(m14.data / "scribe-bot.db")
+    conn.execute("CREATE TABLE job (id INTEGER PRIMARY KEY, kind TEXT, status TEXT)")
+    conn.execute("CREATE TABLE schedule_run (job_name TEXT, last_attempt_at TEXT, status TEXT)")
+    started = lambda h: (datetime.now().astimezone() - timedelta(hours=h)).isoformat()  # noqa: E731
+    conn.execute("INSERT INTO schedule_run VALUES ('backup', ?, 'running')", (started(0.5),))
+    conn.commit()
+    m14.run()
+    m14.run()
+    assert m14.calls() == [] and m14.log().count("a nightly job (like the backup) is running") == 1
+    conn.execute("UPDATE schedule_run SET last_attempt_at = ?", (started(4),))   # cut off long ago: doesn't block for good
+    conn.commit()
+    conn.close()
+    m14.run()
+    assert m14.calls() == [new]
+
+
 # The real output of `m14 status` (Brian, 2026-11-25), and versions of it.
 SAMPLE = """M14 now · 11:33 AM
 🌡 Heat 80 °C (normal under 85)

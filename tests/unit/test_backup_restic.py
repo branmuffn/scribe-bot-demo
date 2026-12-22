@@ -144,3 +144,40 @@ def test_nightly_job_alerts_on_failure_and_no_destinations(tmp_path):
 def test_schedules_exposed():
     assert [(s.name, s.hour, s.minute) for s in jobs.SCHEDULES] == [
         ("export", 1, 30), ("trash-purge", 1, 45), ("backup", 2, 0), ("restore-test", 3, 0)]
+
+
+# --- M5: one interrupted backup must not make every later one "fail" ---
+
+def test_a_left_over_lock_is_cleared_before_the_backup(tmp_path):
+    cfg, conn = setup(tmp_path, n_dest=1)
+    fake = FakeRestic()
+    restic.run_backup(conn, cfg, fake)
+    order = [c for _, c, _ in fake.calls]
+    assert order.index("unlock") < order.index("cat") < order.index("backup")
+    assert next(a for _, c, a in fake.calls if c == "unlock") == ["restic", "unlock"]   # stale locks only, never --remove-all
+    fake.calls.clear()
+    restic.restore_test(conn, cfg, fake)
+    assert [c for _, c, _ in fake.calls] == ["unlock", "restore"]
+
+
+def test_a_failed_clear_out_is_not_a_failed_backup(tmp_path):
+    cfg, conn = setup(tmp_path, n_dest=1)
+    fake = FakeRestic()
+    locked = lambda args, **kw: subprocess.CompletedProcess(args, 1, "", "locked") if args[1] == "forget" else fake(args, **kw)  # noqa: E731
+    for _ in range(4):
+        [r] = jobs.nightly_backup(conn, cfg, locked)
+        assert r["ok"] and r["bytes"] == 4096 and r["tidy_error"] == "restic forget failed (exit 1)"
+    assert {s for _, _, s in runs(conn)} == {"ok"}
+    notes = [n[0] for n in conn.execute("SELECT title FROM notification")]
+    assert len(notes) == 1 and "worked, but clearing out old copies failed two nights in a row" in notes[0]
+    jobs.nightly_backup(conn, cfg, fake)
+    assert conn.execute("SELECT count(*) FROM setting WHERE key LIKE 'backup_untidy:%'").fetchone()[0] == 0
+
+
+def test_wav_recordings_are_backed_up_and_only_working_copies_are_not(tmp_path):
+    cfg, conn = setup(tmp_path, n_dest=1)
+    fake = FakeRestic()
+    restic.run_backup(conn, cfg, fake)
+    args = next(a for _, c, a in fake.calls if c == "backup")
+    wav = [a for a in args if a.endswith(".wav")]
+    assert wav == [str(cfg.jobs_dir / "**" / "*.wav")]

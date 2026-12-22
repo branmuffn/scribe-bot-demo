@@ -144,7 +144,7 @@ def person_page(request: Request, pid: int, n: int = PAGE, conn: sqlite3.Connect
     ca, cargs = area_clause(area_of(request), "c.area")
     open_tasks = ("SELECT t.*, coalesce(nullif(c.short_title, ''), c.title) AS conv_title, (SELECT idx FROM segment g WHERE g.id = t.source_segment_id) AS line "
                   f"FROM task t LEFT JOIN conversation c ON c.id = t.conversation_id WHERE t.status = 'open' AND {LIVE_TASK} AND {{}}" + ta +
-                  " ORDER BY t.due IS NULL, t.due, t.id")
+                  f" ORDER BY {DUE_ORDER}, t.id")
     they_owe = conn.execute(open_tasks.format("t.owner_person_id = ?"), (pid, *targs)).fetchall()
     i_owe = conn.execute(open_tasks.format(f"t.owner_person_id = {ME} AND {I_OWE_THEM}"),
                          (pid, *targs)).fetchall() if pid != ME else []

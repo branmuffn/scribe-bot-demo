@@ -7,15 +7,18 @@
 <meta name="theme-color" content="#1d4ed8">
 <link rel="icon" href="/static/icon.svg">
 <link rel="manifest" href="/manifest.webmanifest">
+<script>/* the Light / Dark choice from the app's settings, before anything is drawn */
+(function () { var t = document.cookie.match(/(?:^|; )theme=(light|dark)(?:;|$)/); if (t) document.documentElement.dataset.theme = t[1]; })();</script>
 <link rel="stylesheet" href="/static/offline.css">
 <script src="/static/offline.js" defer></script>
 <script src="/static/offline-view.js" defer></script>
 </head>
 <body>
 <header class="ov-top" data-off-host>
-  <div class="ov-bar"><a class="ov-brand" href="#/"><img src="/static/icon.svg" alt=""> Scribe Bot</a>
-    <nav class="ov-nav"><a href="#/" data-nav="today">Today</a><a href="#/talks" data-nav="talks">Talks</a><a href="#/tasks" data-nav="tasks">Tasks</a></nav></div>
+  <div class="ov-bar"><a class="ov-brand" href="#/"><img src="/static/icon.svg" alt=""><span class="ov-name">Scribe Bot</span></a>
+    <nav class="ov-nav" aria-label="Saved copy"><a href="#/" data-nav="today">Today</a><a href="#/talks" data-nav="talks">Talks</a><a href="#/tasks" data-nav="tasks">Tasks</a></nav></div>
 </header>
-<main id="ov" class="ov-main" aria-live="polite"></main>
+<main id="ov" class="ov-main"></main>
+<div id="ov-say" class="ov-sr" role="status"></div>
 </body>
 </html>

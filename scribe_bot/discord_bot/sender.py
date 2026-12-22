@@ -28,7 +28,15 @@ TITLE_MAX = 150
 MESSAGE_MAX = 1900               # Discord's limit is 2000 characters
 QUIET_START, QUIET_END = 23, 7   # local hours
 QUIET_CHANNELS = {"bot"}
-WEBHOOK_SERVICES = {"alerts": ["discord"], "bot": ["discord-bot", "discord"]}
+WEBHOOK_SERVICES = {"alerts": ["discord"], "bot": ["discord-bot", "discord"], "log": ["discord-log", "discord-bot", "discord"]}
+# Brian 2026-12-18 (Discord tidy-up): heat pause/resume notices (channel 'bot', link /processing#now) are a quiet
+# record, so they go to #m14-log without a ping and at any hour; #scribe-bot keeps only the recording pings. Routed
+# here by link, so the notification table (channel IN ('bot', 'alerts')) needs no change.
+LOG_LINKS = ("/processing#now",)
+
+
+def route(row) -> str:
+    return "log" if row["channel"] == "bot" and row["link"] in LOG_LINKS else row["channel"]
 
 log = logging.getLogger("scribe_bot.discord")
 Poster = Callable[[str, str], None]          # (webhook url, message text); raises on failure
@@ -43,8 +51,11 @@ def in_quiet_hours(at: datetime) -> bool:
     return at.hour >= QUIET_START or at.hour < QUIET_END
 
 
-def post_webhook(url: str, text: str) -> None:
-    body = json.dumps({"content": text, "allowed_mentions": {"parse": []}}).encode()
+def post_webhook(url: str, text: str, silent: bool = False) -> None:
+    msg = {"content": text, "allowed_mentions": {"parse": []}}
+    if silent:
+        msg["flags"] = 4096   # SUPPRESS_NOTIFICATIONS
+    body = json.dumps(msg).encode()
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Content-Type": "application/json", "User-Agent": "ScribeBot (private, 0.1)"})
     with urllib.request.urlopen(req, timeout=15) as r:
@@ -94,9 +105,9 @@ def send_pending(conn: sqlite3.Connection, at: datetime | None = None, post: Pos
                  f"({','.join('?' * len(DISCORD_CHANNELS))})", DISCORD_CHANNELS)
     rows = conn.execute("SELECT * FROM notification WHERE status IN ('queued', 'held') ORDER BY id").fetchall()
     base = (conn.execute("SELECT value FROM setting WHERE key = 'web_base_url'").fetchone() or [""])[0]
-    for channel in DISCORD_CHANNELS:
+    for channel in (*DISCORD_CHANNELS, "log"):
         ready = []
-        for r in (r for r in rows if r["channel"] == channel):
+        for r in (r for r in rows if route(r) == channel):
             if not title_ok(r["title"]):
                 result["blocked"] += 1
                 if r["status"] != "held":
@@ -119,7 +130,11 @@ def send_pending(conn: sqlite3.Connection, at: datetime | None = None, post: Pos
         chunks = _chunks(ready, base)
         for i, chunk in enumerate(chunks):
             try:
-                post(url, "\n".join(_line(r, base) for r in chunk))
+                text = "\n".join(_line(r, base) for r in chunk)
+                if channel == "log" and post is post_webhook:
+                    post_webhook(url, text, silent=True)
+                else:
+                    post(url, text)
             except (OSError, urllib.error.URLError) as e:
                 waiting = sum(len(c) for c in chunks[i:])
                 result["waiting"] += waiting

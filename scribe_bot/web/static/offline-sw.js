@@ -2,42 +2,46 @@
 // main /sw.js keeps having no fetch handler: 2026-11-22, slow taps on Android). It answers:
 //   /offline/start  the installed app's start address: the M14's answer (a redirect to Today) when it answers within
 //                   4 s, else the offline page.
-//   /offline/...    the offline page and the files it uses: from the M14 when it answers (and kept), else the kept copy.
+//   /offline/...    the offline page and the files it uses: always the copy kept when this worker was installed, so they
+//                   open at once and always belong together (web review, 2026-12-22: each waited up to 4 s for the M14).
+// The version below is the page code's fingerprint, filled in by routes/offline.py: every deploy makes a new worker,
+// which keeps the new files and drops the old ones.
 // The saved data itself (/offline/pack.json) is written by the normal pages into the "sb-off-data" cache.
-const SHELL = "sb-off-shell-v1";
+const SHELL = "sb-off-shell-" + "__ASSET_V__";
 const FILES = ["/offline/", "/static/offline.css", "/static/offline.js", "/static/offline-view.js", "/static/icon.svg"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     for (const k of await caches.keys()) if (k.startsWith("sb-off-shell") && k !== SHELL) await caches.delete(k);
+    // Chrome can ask the M14 while this worker is still waking up. Firefox for Android can't, and doesn't need it.
     if (self.registration.navigationPreload) await self.registration.navigationPreload.enable();
     await self.clients.claim();
   })());
 });
 
-function soon(p, ms) {
-  return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("slow")), ms))]);
+const NOTHING = () => new Response("Scribe Bot is offline and nothing was saved on this phone yet.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+async function kept(path, request) {
+  const r = await (await caches.open(SHELL)).match(path);
+  return r || fetch(request).catch(NOTHING);
 }
-async function fresh(e, key) {   // the M14's copy when it answers in time (kept for next time), else the kept copy
+async function start(e) {   // 4 s in all, whichever way the M14 is asked
+  const answer = Promise.resolve(e.preloadResponse).then((r) => r || fetch(e.request));
+  const slow = new Promise((_, no) => setTimeout(() => no(new Error("slow")), 4000));
   try {
-    const r = await soon((e.preloadResponse && (await e.preloadResponse)) || fetch(e.request), 4000);
-    if (r && (r.ok || r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400))) {
-      if (r.ok && key) (await caches.open(SHELL)).put(key, r.clone());
-      return r;
-    }
-  } catch (_) { /* no connection, or the M14 is too slow: use what's kept */ }
-  const kept = await caches.match(key || e.request, { ignoreSearch: true });
-  return kept || new Response("Scribe Bot is offline and nothing was saved on this phone yet.", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+    const r = await Promise.race([answer, slow]);
+    if (r && (r.ok || r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400))) return r;
+  } catch (_) { /* no connection, or the M14 is too slow: the offline page */ }
+  return (await (await caches.open(SHELL)).match("/offline/")) || NOTHING();
 }
 
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return;
-  if (u.pathname === "/offline/start") e.respondWith(fresh(e, "/offline/").then((r) => r));
-  else if (u.pathname === "/offline/" || u.pathname === "/offline/index.html") e.respondWith(fresh(e, "/offline/"));
+  if (u.pathname === "/offline/start") e.respondWith(start(e));
+  else if (u.pathname === "/offline/" || u.pathname === "/offline/index.html") e.respondWith(kept("/offline/", e.request));
   else if (u.pathname === "/offline/pack.json") e.respondWith(caches.match("/offline/pack.json").then((r) => r || fetch(e.request)));
-  else if (FILES.includes(u.pathname)) e.respondWith(fresh(e, u.pathname));
+  else if (FILES.includes(u.pathname)) e.respondWith(kept(u.pathname, e.request));
 });

@@ -40,6 +40,12 @@ def transaction(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
     conn.execute("COMMIT")
 
 
+def pending(conn: sqlite3.Connection) -> bool:
+    """Is this database older than the code (a migration hasn't run on it yet)?"""
+    done = {r[0] for r in conn.execute("SELECT version FROM schema_migrations")}
+    return any(int(f.name[:4]) not in done for f in MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+
+
 def migrate(conn: sqlite3.Connection) -> list[int]:
     """Apply any migrations not yet applied, in order, each in its own transaction. Returns the versions applied."""
     conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)")

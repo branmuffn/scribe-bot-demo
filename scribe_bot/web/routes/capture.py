@@ -1,23 +1,50 @@
 """Pages and actions: capture (split out of routes.py, P4 2026-11-26)."""
+import os
+import uuid
+
+from scribe_bot.pipeline import paths
 from scribe_bot.web.routes._shared import *  # noqa: F401,F403  (helpers, router, imports)
 
 
 # ---------- Capture ----------
 
+def cant_read(name: str) -> str:
+    """H2: one clear sentence for a recording in a format the M14 can't convert (WebM), instead of "saved"."""
+    kind = Path(name).suffix.lower().lstrip(".")
+    return (f"Scribe Bot can't read {kind or 'these'} files, so “{Path(name).name}” wasn't saved. "
+            f"Use {', '.join(t.lstrip('.') for t in UPLOAD_TYPES[:-1])} or {UPLOAD_TYPES[-1].lstrip('.')}.")
+
+
+def by_real_type(files: list[UploadFile]) -> None:
+    for f in files:
+        if f.filename:
+            f.filename = paths.real_name(f.filename, f.file.read(4))
+            f.file.seek(0)
+
+
 def save_upload(dest_dir: Path, upload: UploadFile, allowed: tuple[str, ...] | None = None) -> Path:
     name = Path(upload.filename or "upload").name  # drop any folders the browser sent
     name = re.sub(r"[^\w .()-]", "_", name).strip() or "upload"
     if allowed and Path(name).suffix.lower() not in allowed:
-        raise HTTPException(400, f"Unsupported file type; use one of {', '.join(allowed)}")
+        raise HTTPException(400, cant_read(name))
     dest_dir.mkdir(parents=True, exist_ok=True)
-    dest, n = dest_dir / name, 1
-    while dest.exists():
-        dest = dest_dir / f"{Path(name).stem} ({n}){Path(name).suffix}"
-        n += 1
-    with dest.open("wb") as f:
-        while chunk := upload.file.read(1 << 20):
-            f.write(chunk)
-    return dest
+    # L8: written under a hidden name first (the worker skips those). A full disk or a crash half-way used to leave a cut-off
+    # file under its real name, and that was processed as a new recording.
+    part = dest_dir / f".{uuid.uuid4().hex}.part"
+    try:
+        with part.open("wb") as f:
+            while chunk := upload.file.read(1 << 20):
+                f.write(chunk)
+        dest, n = dest_dir / name, 1
+        while True:
+            try:
+                os.link(part, dest)   # unlike a rename, never replaces a file that's there
+                return dest
+            except FileExistsError:
+                dest = dest_dir / f"{Path(name).stem} ({n}){Path(name).suffix}"
+                n += 1
+    finally:
+        part.unlink(missing_ok=True)
 
 
 @router.get("/capture", response_class=HTMLResponse)
@@ -71,6 +98,7 @@ def capture_upload(request: Request, file: list[UploadFile] = File(...), ai: str
             return JSONResponse({"results": [{"name": f.filename, "result": "demo"} for f in file if f.filename]})
         return demo_stop(request, "upload", "/capture")
     up, results = request.app.state.cfg.data_dir / "uploads", []
+    by_real_type(file)
     for f in file:
         if not f.filename:
             continue
@@ -79,6 +107,9 @@ def capture_upload(request: Request, file: list[UploadFile] = File(...), ai: str
             up.mkdir(parents=True, exist_ok=True)
             (up / name).write_bytes(f.file.read(2_000_000))
             results.append({"name": f.filename, "result": "transcript"})
+            continue
+        if Path(f.filename).suffix.lower() not in UPLOAD_TYPES and "application/json" in request.headers.get("accept", ""):
+            results.append({"name": f.filename, "result": "badtype", "why": cant_read(f.filename)})
             continue
         saved = save_upload(up, f, UPLOAD_TYPES + TRANSCRIPT_TYPES)
         res = audio_result(request, conn, saved)
@@ -102,6 +133,11 @@ def capture_share(request: Request, title: str = Form(""), text: str = Form(""),
     if any(f.filename and Path(f.filename).suffix.lower() in UPLOAD_TYPES for f in files) and (
             stop := demo_stop(request, "upload", "/capture")):
         return stop
+    by_real_type(files)
+    for f in files:   # H2: a recording it can't read is refused, not put away as a note nobody transcribes
+        ext = Path(f.filename or "").suffix.lower()
+        if f.filename and ext not in UPLOAD_TYPES and (ext == ".webm" or (f.content_type or "").startswith("audio/")):
+            raise HTTPException(400, cant_read(f.filename))
     audio: list[Path] = []
     body = "\n".join(x for x in (title.strip(), text.strip()) if x)
     with db.transaction(conn):
@@ -119,7 +155,7 @@ def capture_share(request: Request, title: str = Form(""), text: str = Form(""),
                 audio.append(save_upload(request.app.state.cfg.data_dir / "uploads", f, UPLOAD_TYPES))
                 continue
             p = save_upload(request.app.state.cfg.data_dir / "captures", f)
-            kind = "image" if (f.content_type or "").startswith("image/") else "voice" if p.suffix.lower() in UPLOAD_TYPES else "text"
+            kind = "image" if (f.content_type or "").startswith("image/") else "text"
             conn.execute("INSERT INTO capture (kind, payload_path, text, created_at) VALUES (?, ?, ?, ?)",
                          (kind, str(p), body or None, db.now()))
     shared = [received_audio(request, conn, p) for p in audio]   # after the transaction: moving one to Review opens its own

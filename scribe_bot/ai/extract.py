@@ -5,8 +5,9 @@ AI per the router/stage rules (never when conversation.private = 1), validates t
 task, decision, person_fact rows (and search_index rows), records the Data Ledger entry, and returns
 {"status": "done" | "skipped_private" | "blocked_cap" | "blocked" | "pending_approval" | "inbox" | "failed",
  "cost_usd": float}.
-It is safe to re-run: the conversation's AI rows are replaced, except items Brian already acted on (done/dropped or
-rated tasks, rated decisions, reviewed facts).
+It is safe to re-run: the conversation's AI rows are replaced, except what Brian already acted on (H3): his talk name
+and summary, tasks he finished, deleted, changed, confirmed or set a reminder on, rated decisions, reviewed facts. When
+the AI finds one of those again, it isn't added a second time.
 """
 from __future__ import annotations
 
@@ -188,7 +189,8 @@ def _patch_text(conn: sqlite3.Connection, cid: int, subs: list[tuple[re.Pattern,
     conn.execute("UPDATE conversation SET title = ?, summary = ?, takeaways = ?, detailed = ? WHERE id = ?",
                  (fix(c["title"]), fix(c["summary"]), json.dumps([fix(t) for t in json.loads(c["takeaways"] or "[]")]),
                   fix(c["detailed"]), cid))
-    for table, col in (("task", "title"), ("decision", "text"), ("person_fact", "value")):
+    for table, col in (("task", "title"), ("decision", "text"), ("person_fact", "value"),
+                       ("task", "ai_text"), ("decision", "ai_text"), ("person_fact", "ai_text")):
         for r in conn.execute(f"SELECT id, {col} FROM {table} WHERE conversation_id = ?", (cid,)).fetchall():
             if fix(r[col]) != r[col]:
                 conn.execute(f"UPDATE {table} SET {col} = ? WHERE id = ?", (fix(r[col]), r["id"]))
@@ -287,66 +289,133 @@ def reindex_ai_text(conn: sqlite3.Connection, cid: int) -> None:
 
 
 def _clear_ai_rows(conn: sqlite3.Connection, cid: int) -> None:
-    conn.execute("DELETE FROM task WHERE conversation_id = ? AND status = 'open' AND rated IS NULL", (cid,))
+    conn.execute("DELETE FROM task WHERE conversation_id = ? AND status = 'open' AND rated IS NULL AND kept = 0 "
+                 "AND remind_at IS NULL", (cid,))
     conn.execute("DELETE FROM decision WHERE conversation_id = ? AND rated IS NULL", (cid,))
     conn.execute("DELETE FROM person_fact WHERE conversation_id = ? AND confirmed IS NULL", (cid,))
-    conn.execute("DELETE FROM review_item WHERE conversation_id = ? AND kind = 'inbox' AND status = 'open'", (cid,))
+    conn.execute("DELETE FROM review_item WHERE conversation_id = ? AND kind = 'inbox' AND status = 'open' "
+                 "AND (ref_id IS NULL OR ref_id NOT IN (SELECT id FROM task))", (cid,))   # a kept task keeps its question
     conn.execute("DELETE FROM search_index WHERE conversation_id = ? AND kind IN ('summary', 'task', 'decision', 'fact')",
                  (cid,))
 
 
-def _write(conn: sqlite3.Connection, conv: sqlite3.Row, data: dict, processed_by: str) -> None:
-    cid, area, t = conv["id"], conv["area"], now()
+_WORDS = re.compile(r"\w+")
+_SMALL = set("a an the to for of and or on in at by with about from up his her their my your our is be".split())
+
+
+def _already_handled(text: str, line: int | None, kept: list[dict]) -> bool:
+    """Is this AI item one Brian already dealt with? The same words, or on the same line (give or take one) nearly the
+    same words: the AI doesn't always phrase it the same way twice."""
+    words = _WORDS.findall(text.casefold())
+    main = set(words) - _SMALL
+    for k in kept:
+        for old in k["texts"]:
+            old_words = _WORDS.findall(old.casefold())
+            if words == old_words:
+                return True
+            old_main = set(old_words) - _SMALL
+            small = min(len(main), len(old_main))
+            if line is not None and k["line"] is not None and abs(line - k["line"]) <= 1 and small >= 2 \
+                    and len(main & old_main) / small >= 0.75:
+                return True
+    return False
+
+
+def _kept(conn: sqlite3.Connection, cid: int, table: str, col: str) -> list[dict]:
+    """What's left of a talk's tasks, decisions or notes once the AI's own are cleared: their wording and line."""
+    return [{"texts": [x for x in (r["now"], r["ai_text"]) if x], "line": r["line"]} for r in conn.execute(
+        f"SELECT x.{col} AS now, x.ai_text, (SELECT idx FROM segment g WHERE g.id = x.source_segment_id) AS line "
+        f"FROM {table} x WHERE x.conversation_id = ?", (cid,))]
+
+
+def _write(conn: sqlite3.Connection, cid: int, data: dict, processed_by: str, replace_summary: bool = False) -> None:
+    """replace_summary: Brian picked this version himself (Compare), so it also replaces a summary he typed."""
+    with transaction(conn):
+        _write_rows(conn, cid, data, processed_by, replace_summary)
+        reindex_ai_text(conn, cid)
+
+
+def _write_rows(conn: sqlite3.Connection, cid: int, data: dict, processed_by: str, replace_summary: bool) -> None:
+    conv = conn.execute("SELECT * FROM conversation WHERE id = ?", (cid,)).fetchone()   # as it is now: the AI took a while
+    if conv is None:   # deleted for good meanwhile
+        return
+    area, t = conv["area"], now()
     guess = data.get("area")
     if area is None and guess and (data.get("area_confidence") or 0) >= AREA_SURE:   # auto-file; Brian's choice always wins
         area = guess
     seg = {r["idx"]: r["id"] for r in conn.execute("SELECT idx, id FROM segment WHERE conversation_id = ?", (cid,))}
-    index = [("summary", cid, data["summary"])]
-    if data.get("title"):  # indexed as a 'summary' row so search finds it and "mark private" removes it with the rest
-        index.append(("summary", cid, data["title"]))
-    with transaction(conn):
-        _clear_ai_rows(conn, cid)
-        # The AI topic title replaces the fallback; recording.title keeps the original Recorder name.
-        if data.get("learning") is True:  # the AI spotted a talk/class (only asked when Brian didn't pick the type)
-            conn.execute("UPDATE conversation SET type = 'learning' WHERE id = ? AND type_chosen = 0", (cid,))
-        conn.execute("UPDATE conversation SET title = coalesce(?, title), short_title = ?, summary = ?, takeaways = '[]', processed_by = ?, "
-                     "status = 'extracted', summary_type = type, updated_at = ? WHERE id = ?",
-                     (data.get("title"), data.get("short_title"), data["summary"], processed_by, t, cid))
-        if data.get("detailed"):   # 30 min or longer: detailed notes came in the same reply
-            conn.execute("UPDATE conversation SET detailed = ?, detailed_at = ? WHERE id = ?", (data["detailed"], t, cid))
-        if conv["area"] is None:
-            conn.execute("UPDATE conversation SET area = ?, area_confidence = ?, area_guess = ? WHERE id = ?",
-                         (area, data.get("area_confidence"), guess, cid))
-        from scribe_bot.core import tags as tags_svc   # M4: the AI's picks from existing tags (never new ones)
-        conn.execute("DELETE FROM conversation_tag WHERE conversation_id = ? AND by_ai = 1", (cid,))
-        for name in data.get("tags") or []:
-            tags_svc.add(conn, cid, name, by_ai=True)
-        for item in data["tasks"] + data["waiting_on"]:
-            owner = _person_id(conn, item["owner"], area, conv=conv, title=data.get("title")) or ME
-            confidence = item.get("confidence")
-            inbox = int(confidence is not None and confidence < INBOX_BELOW)
-            tid = conn.execute(
-                "INSERT INTO task (conversation_id, title, short_title, owner_person_id, due, area, confidence, inbox, "
-                "source_segment_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (cid, item["title"].strip(), prompts._short(item.get("short"), prompts.TASK_SHORT_MAX), owner, prompts.clean_due(item.get("due")),
-                 area, confidence, inbox, seg.get(item.get("line")), t, t)).lastrowid
-            if inbox:
-                conn.execute("INSERT INTO review_item (kind, conversation_id, ref_id, payload, created_at) "
-                             "VALUES ('inbox', ?, ?, ?, ?)", (cid, tid, json.dumps({"reason": "low confidence"}), t))
-            index.append(("task", tid, item["title"]))
-        for d in data["decisions"]:
-            did = conn.execute("INSERT INTO decision (conversation_id, text, source_segment_id, created_at) "
-                               "VALUES (?, ?, ?, ?)", (cid, d["text"].strip(), seg.get(d.get("line")), t)).lastrowid
-            index.append(("decision", did, d["text"]))
-        for f in data["people_facts"]:
+    _clear_ai_rows(conn, cid)
+    if data.get("learning") is True:  # the AI spotted a talk/class (only asked when Brian didn't pick the type)
+        conn.execute("UPDATE conversation SET type = 'learning' WHERE id = ? AND type_chosen = 0", (cid,))
+    # The AI topic title replaces the fallback; recording.title keeps the original Recorder name.
+    if not conv["title_chosen"]:
+        conn.execute("UPDATE conversation SET title = coalesce(?, title), short_title = ? WHERE id = ?",
+                     (data.get("title"), data.get("short_title"), cid))
+    if replace_summary or not conv["summary_chosen"]:
+        conn.execute("UPDATE conversation SET summary = ?, takeaways = '[]', summary_chosen = 0 WHERE id = ?", (data["summary"], cid))
+    conn.execute("UPDATE conversation SET processed_by = ?, status = 'extracted', summary_type = type, updated_at = ? WHERE id = ?",
+                 (processed_by, t, cid))
+    if data.get("detailed"):   # 30 min or longer: detailed notes came in the same reply
+        conn.execute("UPDATE conversation SET detailed = ?, detailed_at = ? WHERE id = ?", (data["detailed"], t, cid))
+    if conv["area"] is None:
+        conn.execute("UPDATE conversation SET area = ?, area_confidence = ?, area_guess = ? WHERE id = ?",
+                     (area, data.get("area_confidence"), guess, cid))
+    from scribe_bot.core import tags as tags_svc   # M4: the AI's picks from existing tags (never new ones)
+    conn.execute("DELETE FROM conversation_tag WHERE conversation_id = ? AND by_ai = 1", (cid,))
+    for name in data.get("tags") or []:
+        tags_svc.add(conn, cid, name, by_ai=True)
+    kept = _kept(conn, cid, "task", "title")
+    for item in data["tasks"] + data["waiting_on"]:
+        title = item["title"].strip()
+        if _already_handled(title, item.get("line"), kept):
+            continue
+        owner = _person_id(conn, item["owner"], area, conv=conv, title=data.get("title")) or ME
+        confidence = item.get("confidence")
+        inbox = int(confidence is not None and confidence < INBOX_BELOW)
+        tid = conn.execute(
+            "INSERT INTO task (conversation_id, title, ai_text, short_title, owner_person_id, due, area, confidence, inbox, "
+            "source_segment_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (cid, title, title, prompts._short(item.get("short"), prompts.TASK_SHORT_MAX), owner, prompts.clean_due(item.get("due")),
+             area, confidence, inbox, seg.get(item.get("line")), t, t)).lastrowid
+        if inbox:
+            conn.execute("INSERT INTO review_item (kind, conversation_id, ref_id, payload, created_at) "
+                         "VALUES ('inbox', ?, ?, ?, ?)", (cid, tid, json.dumps({"reason": "low confidence"}), t))
+    kept = _kept(conn, cid, "decision", "text")
+    for d in data["decisions"]:
+        text = d["text"].strip()
+        if not _already_handled(text, d.get("line"), kept):
+            conn.execute("INSERT INTO decision (conversation_id, text, ai_text, source_segment_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                         (cid, text, text, seg.get(d.get("line")), t))
+    kept = _kept(conn, cid, "person_fact", "value")
+    for f in data["people_facts"]:
+        value = f["fact"].strip()
+        if not _already_handled(value, f.get("line"), kept):
             pid = _person_id(conn, f["person"], area, create=False, conv=conv)
-            fid = conn.execute(
-                "INSERT INTO person_fact (person_id, person_name, conversation_id, value, source_segment_id, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)", (pid, f["person"].strip(), cid, f["fact"].strip(), seg.get(f.get("line")),
-                                               t)).lastrowid
-            index.append(("fact", fid, f"{f['person']}: {f['fact']}"))
-        conn.executemany("INSERT INTO search_index (kind, ref_id, conversation_id, text) VALUES (?, ?, ?, ?)",
-                         [(k, rid, cid, text) for k, rid, text in index])
+            conn.execute("INSERT INTO person_fact (person_id, person_name, conversation_id, value, ai_text, source_segment_id, created_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?)", (pid, f["person"].strip(), cid, value, value, seg.get(f.get("line")), t))
+
+
+PROBLEMS = {"rerun": "AI notes", "compare": "The other model's version", "detail": "Detailed notes"}   # what, by its page
+
+
+def report_problem(conn: sqlite3.Connection, cid: int, what: str, why: str) -> None:
+    """M1: AI work that didn't happen gets an item under Needs you with Try again (which shows the cost first), instead of
+    looking finished. One open item per talk and kind."""
+    with transaction(conn):
+        add_problem(conn, cid, what, why)
+
+
+def add_problem(conn: sqlite3.Connection, cid: int, what: str, why: str) -> None:
+    """report_problem for a caller that holds the transaction."""
+    clear_problem(conn, cid, what)
+    conn.execute("INSERT INTO review_item (kind, conversation_id, payload, created_at) VALUES ('inbox', ?, ?, ?)",
+                 (cid, json.dumps({"title": f"{PROBLEMS[what]} didn't work", "reason": why[:200], "problem": what,
+                                   "again": f"/conversations/{cid}/{what}/confirm"}), now()))
+
+
+def clear_problem(conn: sqlite3.Connection, cid: int, what: str) -> None:
+    conn.execute("UPDATE review_item SET status = 'done', resolved_at = ? WHERE conversation_id = ? AND kind = 'inbox' AND status = 'open' "
+                 "AND ref_id IS NULL AND json_extract(payload, '$.problem') = ?", (now(), cid, what))
 
 
 def extract_conversation(conn: sqlite3.Connection, conversation_id: int, *, approved: bool = False,
@@ -372,7 +441,7 @@ def extract_conversation(conn: sqlite3.Connection, conversation_id: int, *, appr
         except router.Blocked as e:
             return {"status": "blocked_cap" if e.kind == "cap" else "blocked", "cost_usd": spent, "error": str(e)}
         except router.CallFailed as e:
-            return {"status": "failed", "cost_usd": spent, "error": str(e)}
+            return {"status": "failed", "cost_usd": spent, "error": str(e), "retry": e.retryable}
         spent += call.cost_usd
         if call.stop_reason == "refusal":
             last_error = "the model declined"
@@ -388,12 +457,10 @@ def extract_conversation(conn: sqlite3.Connection, conversation_id: int, *, appr
                              (COMPARE_KEY.format(conversation_id), json.dumps(
                                  {"by": f"{call.account_nickname}:{call.model}", "data": data, "cost_usd": round(spent, 6), "at": now()})))
             return {"status": "compared", "cost_usd": round(spent, 6)}
-        _write(conn, conv, data, f"{call.account_nickname}:{call.model}")
+        _write(conn, conversation_id, data, f"{call.account_nickname}:{call.model}")
         return {"status": "done", "cost_usd": round(spent, 6)}
 
-    with transaction(conn):
-        conn.execute("INSERT INTO review_item (kind, conversation_id, payload, created_at) VALUES ('inbox', ?, ?, ?)",
-                     (conversation_id, json.dumps({"reason": f"AI extraction failed: {last_error}"}), now()))
+    report_problem(conn, conversation_id, "rerun" if keep else "compare", f"The AI's answer couldn't be used: {last_error}")
     return {"status": "inbox", "cost_usd": round(spent, 6), "error": last_error}
 
 
@@ -429,8 +496,7 @@ def keep_compared(conn: sqlite3.Connection, conversation_id: int, which: str) ->
     """which='other': the compared version replaces the current notes; 'current': the compared one is thrown away."""
     other = compared(conn, conversation_id)
     if other and which == "other":
-        conv = conn.execute("SELECT * FROM conversation WHERE id = ?", (conversation_id,)).fetchone()
-        _write(conn, conv, other["data"], other["by"])
+        _write(conn, conversation_id, other["data"], other["by"], replace_summary=True)
     with transaction(conn):
         conn.execute("DELETE FROM setting WHERE key = ?", (COMPARE_KEY.format(conversation_id),))
 
@@ -464,7 +530,7 @@ def detail_conversation(conn: sqlite3.Connection, conversation_id: int, *, appro
                           conversation_id=conversation_id, area=conv["area"], approved=approved, factory=factory, chain=chain,
                           max_tokens=6000)
     except (router.NeedsApproval, router.Blocked, router.CallFailed) as e:
-        return {"status": "failed", "error": str(e)}
+        return {"status": "failed", "error": str(e), "retry": getattr(e, "retryable", False)}
     text = prompts.clean_detail(call.text)
     if not text:
         return {"status": "failed", "error": "empty notes", "cost_usd": call.cost_usd}

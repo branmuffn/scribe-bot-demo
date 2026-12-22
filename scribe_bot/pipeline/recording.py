@@ -286,7 +286,8 @@ def ai_extract(ctx: StageContext) -> str:
         return "skipped_transcript_only"
     if ctx.conn.execute("SELECT private FROM conversation WHERE id = ?", (conv_id,)).fetchone()[0]:
         return "skipped_private"  # Private meetings never leave the M14
-    from scribe_bot.ai.extract import extract_conversation
+    from scribe_bot.ai import jobs as ai_jobs
+    from scribe_bot.ai.extract import extract_conversation, report_problem
 
     try:
         result = extract_conversation(ctx.conn, conv_id)
@@ -297,17 +298,37 @@ def ai_extract(ctx: StageContext) -> str:
             (conv_id,)).fetchone() is None:
         ctx.conn.execute("INSERT INTO review_item (kind, conversation_id, payload, created_at) VALUES ('approval', ?, ?, ?)",
                          (conv_id, json.dumps({"estimate": result.get("estimate")}), now()))
+    if result.get("status") in ai_jobs.PROBLEM:   # M1: the recording is finished either way; the notes follow, or it says why not
+        if result.get("retry"):
+            ai_jobs.queue_rerun(ctx.conn, conv_id, late=True)
+        else:
+            report_problem(ctx.conn, conv_id, "rerun", result.get("error") or "no reason given")
     return json.dumps(result)
+
+
+def _ai_note(ctx: StageContext) -> str:
+    """What the Ready ping adds when AI notes were asked for but aren't there: '' if they are, or weren't wanted."""
+    try:
+        result = json.loads(ctx.outputs.get("ai_extract") or "{}")
+    except ValueError:   # "skipped_transcript_only", "not_available"
+        return ""
+    if result.get("status") not in ("failed", "blocked", "blocked_cap", "inbox"):
+        return ""
+    return "AI notes will follow" if result.get("retry") else "AI notes didn't work, see Needs you"
 
 
 def notify_stage(ctx: StageContext) -> str:
     conv_id = _conversation_id(ctx)
-    conv = ctx.conn.execute("SELECT title, private FROM conversation WHERE id = ?", (conv_id,)).fetchone()
+    conv = ctx.conn.execute("SELECT title, private, created_at FROM conversation WHERE id = ?", (conv_id,)).fetchone()
     link = f"/conversations/{conv_id}"
-    if ctx.conn.execute("SELECT 1 FROM notification WHERE link = ? AND channel = 'bot'", (link,)).fetchone() is None:
+    # M7: a note from before this talk existed belongs to a deleted talk that had the same number
+    if ctx.conn.execute("SELECT 1 FROM notification WHERE link = ? AND channel = 'bot' AND created_at >= ?",
+                        (link, conv["created_at"])).fetchone() is None:
         unknown = ctx.conn.execute("SELECT count(*) FROM review_item WHERE conversation_id = ? AND kind = 'speaker' "
                                    "AND status = 'open'", (conv_id,)).fetchone()[0]
-        title = "🔒 Private recording ready" if conv["private"] else f"Ready: {conv['title']}"
+        late = _ai_note(ctx)
+        title = "🔒 Private recording ready" if conv["private"] else \
+            f"Transcript ready: {conv['title']} · {late}" if late else f"Ready: {conv['title']}"
         mine, theirs, unsure = ctx.conn.execute(
             "SELECT coalesce(sum(owner_person_id = 1 AND inbox = 0), 0), coalesce(sum(owner_person_id != 1 AND inbox = 0), 0), "
             "coalesce(sum(inbox = 1 OR coalesce(confidence, 1) < 0.6), 0) FROM task WHERE conversation_id = ? AND status = 'open'",
@@ -354,7 +375,8 @@ def rerun(conn: sqlite3.Connection, conversation_id: int, speakers: int | None =
 
 def reconcile(conn: sqlite3.Connection, cfg: settings.Settings | None = None) -> dict:
     """Nightly: anything in the inbound folder that isn't in the database is queued, and any queued recording that
-    lost its job gets one. Reports counts only."""
+    lost its job gets one. A recording that waits for Brian but isn't in the Inbox (cancelled before H1 was fixed) goes back
+    there. Reports counts only."""
     cfg = cfg or settings.load()
     new = ingest.scan_inbound(conn, cfg, full=True)
     orphans = [r["id"] for r in conn.execute(
@@ -362,10 +384,19 @@ def reconcile(conn: sqlite3.Connection, cfg: settings.Settings | None = None) ->
         "(SELECT 1 FROM job j WHERE j.recording_id = r.id AND j.kind = 'recording')")]
     for rec_id in orphans:
         queue.enqueue(conn, "recording", rec_id)
+    lost = [r["id"] for r in conn.execute(
+        "SELECT r.id FROM recording r WHERE r.status = 'awaiting_approval' AND r.audio_deleted_at IS NULL AND NOT EXISTS "
+        "(SELECT 1 FROM review_item i WHERE i.kind = 'approval' AND i.ref_id = r.id AND i.status = 'open')")]
+    for rec_id in lost:
+        with transaction(conn):
+            ingest.reopen_approval(conn, rec_id)
+    if lost:
+        notify.enqueue(conn, "alerts", f"{len(lost)} recording{'s' if len(lost) > 1 else ''} waiting for you "
+                                       f"{'were' if len(lost) > 1 else 'was'} missing from the Inbox; now back there", "/inbox")
     found = len(new) + len(orphans)
     if found:
         notify.enqueue(conn, "alerts", f"Reconcile found {found} missed recording{'s' if found > 1 else ''}; now queued", "/")
-    return {"new": len(new), "requeued": len(orphans)}
+    return {"new": len(new), "requeued": len(orphans), "back_in_inbox": len(lost)}
 
 
 def cleanup_originals(conn: sqlite3.Connection, cfg: settings.Settings | None = None,

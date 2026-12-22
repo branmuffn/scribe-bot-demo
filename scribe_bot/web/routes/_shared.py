@@ -19,9 +19,10 @@ from scribe_bot.backup.trash import TRASH_DAYS, purge_due as trash_purge_due
 from scribe_bot.core.names import first_name
 from scribe_bot.core import cleanup, cleanup_devices, db, queue, machine, people as people_svc, progress, tags as tags_svc, talk
 from scribe_bot.discord_bot import notify, sender
-from scribe_bot.pipeline import control, identify, ingest, merge as merge_svc, pace, peek, voicememo
+from scribe_bot.pipeline import control, identify, ingest, merge as merge_svc, pace, peek, recorder_names, voicememo
 from scribe_bot.web import export, inbox as inbox_svc, undo
-from scribe_bot.web.app import area_of, local_date, local_datetime, me_label, public_demo, templates, worker_status
+from scribe_bot.web.app import (READABLE, area_of, iso_day, local_date, local_datetime, me_label, public_demo, templates,
+                                 worker_status)
 
 # Second look (2026-12-16): the machine's name and the demo's shorter names, the same as the pages use (see app.py)
 machine_label = templates.env.globals["machine_label"]
@@ -54,8 +55,8 @@ OptId = Annotated[int | None, Form(), BeforeValidator(_id_or_none)]   # a form f
 router = APIRouter()
 ME = 1
 AUDIO_TYPES = {".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".opus": "audio/ogg",
-               ".ogg": "audio/ogg", ".webm": "audio/webm", ".aac": "audio/aac", ".flac": "audio/flac"}
-UPLOAD_TYPES = tuple(AUDIO_TYPES)
+               ".ogg": "audio/ogg", ".aac": "audio/aac", ".flac": "audio/flac"}
+UPLOAD_TYPES = tuple(AUDIO_TYPES)   # the same types the pipeline picks up (paths.AUDIO_EXTS), so nothing is saved and then ignored
 DEFAULT_CAP_USD = 10.0
 
 
@@ -171,6 +172,21 @@ REMIND_DUE = "t.status = 'open' AND t.remind_at <= ?"   # a task reminder whose 
 AREA_PAGES = {"today.html", "conversations.html", "tasks.html", "people.html", "person.html", "review.html", "search.html"}
 
 
+def day_clauses(start: str | None, end: str | None) -> list[tuple[str, str]]:
+    """The From / To date filters as (SQL on conversation c, value). M10: the days are Brian's own (the M14's clock), as
+    every list shows them; times are stored in UTC, so an 8:30 PM talk was only found on the next day. A date that isn't
+    one is ignored."""
+    out = []
+    for day, extra, op in ((start, 0, ">="), (end, 1, "<")):
+        try:
+            midnight = datetime.combine(date.fromisoformat((day or "")[:10]) + timedelta(days=extra), datetime.min.time())
+            out.append((f"datetime(coalesce(c.started_at, c.created_at)) {op} ?",
+                        midnight.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")))
+        except (ValueError, OverflowError):
+            continue
+    return out
+
+
 def render(request: Request, name: str, nav: str, conn: sqlite3.Connection | None = None, **ctx) -> HTMLResponse:
     area = area_of(request)
     page = {"nav": nav, "area": area, "area_used": name in AREA_PAGES and not ctx.get("trash"), "today": date.today().isoformat(), "now_iso": db.now(),
@@ -178,7 +194,7 @@ def render(request: Request, name: str, nav: str, conn: sqlite3.Connection | Non
     if conn:   # the header, tab bar and sidebar counts every page shows
         m14 = machine.needs_attention(conn)
         notify.tidy(conn)   # done things leave the bell before its count is read
-        trash_purge_due(conn)
+        trash_purge_due(conn, request.app.state.cfg)
         n_older = conn.execute("SELECT count(*) FROM recording WHERE status = 'backlog'").fetchone()[0]
         page.update(undo=undo.latest(conn), needs_count=needs_total(conn, area, m14), head_alert=bool(m14),
                     ring=status_ring(conn, bool(m14)), n_older=n_older, bell_new=bell_new(conn),
@@ -331,7 +347,7 @@ def notifications_test(request: Request, conn: sqlite3.Connection = Conn):
     if stop := demo_stop(request, "send", "/notifications"):
         return stop
     with db.transaction(conn):
-        for channel, name in (("bot", "#scribe-bot"), ("alerts", "#scribe-alerts")):
+        for channel, name in (("bot", "#scribe-bot"), ("alerts", "#alerts")):
             notify.enqueue(conn, channel, f"🔔 Test notification from Scribe Bot ({name})", "/notifications")
     return RedirectResponse("/notifications?sent=1", status_code=303)
 
@@ -386,6 +402,7 @@ def live(alias: str) -> str:
 
 
 LIVE_TASK = live("t")
+DUE_ORDER = "t.due IS NULL, t.due NOT LIKE '____-__-__%', t.due"   # real dates first, then dates said in words, then none
 
 
 def setting(conn: sqlite3.Connection, key: str, default: str | None = None) -> str | None:
@@ -592,7 +609,7 @@ def tour_conversation(conn: sqlite3.Connection) -> int | None:
     "what matters first" and "Speakers" pointed at a half-loaded page. None (no finished talk yet) = the tour skips
     those two steps."""
     row = conn.execute(f"SELECT c.id FROM conversation c WHERE c.deleted_at IS NULL AND {FINISHED} ORDER BY "
-                       "c.title LIKE 'DEMO:%' DESC, c.status = 'done' DESC, "
+                       "c.title LIKE 'DEMO:%' DESC, c.status != 'transcribed' DESC, "
                        "EXISTS (SELECT 1 FROM speaker s WHERE s.conversation_id = c.id) DESC, "
                        "coalesce(c.started_at, c.created_at) DESC LIMIT 1").fetchone()
     return row[0] if row else None
@@ -604,12 +621,13 @@ def like_q(raw: str | None) -> str:
     """A list's search box (N9, Brian picked ⭐ 2026-11-25): the words as a LIKE pattern, % and _ taken literally."""
     q = (raw or "").strip()[:100]
     return "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" if q else ""
-# Finished talks: 'done' (AI notes) or 'transcribed' once its processing is over (Transcript only stays 'transcribed' for
+# Finished talks: 'extracted' (AI notes; 'done' in older and demo talks: H5, it only looked for 'done', which the pipeline
+# never writes, so talks with AI notes were never "Not sorted" nor marked opened) or 'transcribed' once its processing is over (Transcript only stays 'transcribed' for
 # good; it only checked 'done', so transcript-only talks were never "Not sorted", never on Today's recent list and showed
 # under every area filter). 'transcribed' while the AI step still runs is not finished yet.
 # P3-01 (2026-11-26): a talk merged from parts where one had no audio has no recording at all (recording_id NULL), so it
 # never counted as finished (every area filter, never "Not sorted"). No recording = nothing left to process = finished.
-FINISHED = ("(c.status = 'done' OR (c.status = 'transcribed' AND (c.recording_id IS NULL OR EXISTS (SELECT 1 FROM recording fr "
+FINISHED = ("(c.status IN ('extracted', 'done') OR (c.status = 'transcribed' AND (c.recording_id IS NULL OR EXISTS (SELECT 1 FROM recording fr "
             "WHERE fr.id = c.recording_id AND fr.status = 'done'))))")
 
 
@@ -630,10 +648,7 @@ def _unskip_rows(conn: sqlite3.Connection, rids: list[int]) -> list[tuple[str, i
 def _unskip(conn: sqlite3.Connection, rid: int) -> None:
     if conn.execute("UPDATE recording SET status = 'awaiting_approval' WHERE id = ? AND status = 'declined' "
                     "AND audio_deleted_at IS NULL", (rid,)).rowcount:
-        item = conn.execute("SELECT id FROM review_item WHERE kind = 'approval' AND ref_id = ? ORDER BY id DESC LIMIT 1",
-                            (rid,)).fetchone()
-        if item:
-            conn.execute("UPDATE review_item SET status = 'open', resolved_at = NULL WHERE id = ?", (item[0],))
+        ingest.reopen_approval(conn, rid)
 
 
 # ---------- Confirm before spending (two steps on the server: the first tap only shows the cost) ----------
@@ -726,34 +741,20 @@ OLD_PERSON_COLORS = {"#ea580c": "#c2410c", "#16a34a": "#15803d", "#0891b2": "#0e
 
 # ---------- Review ----------
 
-# "Oct 23 at 09_07", also at the end of a renamed one ("Intro with Sam - Oct 14 at 11_30", or 11-30 / 11:30)
-# F10: a phone on a 12-hour clock adds AM/PM ("Nov 12 at 2_15 PM"), which read as 2:15 in the morning
-RECORDER_NAME = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}) at (\d{1,2})[_:\-](\d{2})\b(?:\s?([AaPp])\.?[Mm]\b\.?)?")
-
-
 def recorded_at(title: str | None, received_at: str | None) -> datetime:
     """When a recording was made, for sorting (Brian, 2026-11-20: the waiting list looked random because files
-    synced together share one received time). Google Recorder names files "Oct 23 at 09_07" (phone time, no year);
-    anything else falls back to when it arrived."""
+    synced together share one received time). The date in its name, read the way the pipeline reads it (H4: one set of
+    rules for years, weekdays, AM/PM and phones in a zone ahead); anything else falls back to when it arrived."""
     try:
         got = datetime.fromisoformat(received_at) if received_at else datetime.now(timezone.utc)
     except ValueError:
         got = datetime.now(timezone.utc)
     if got.tzinfo is None:
         got = got.replace(tzinfo=timezone.utc)
-    m = RECORDER_NAME.search((title or "").strip())
-    if not m:
-        return voicememo.name_date(title) or got   # Apple Voice Memos: "20261113 201200"
-    try:
-        hour = int(m[3])
-        if m[5] and 1 <= hour <= 12:
-            hour = hour % 12 + (12 if m[5] in "Pp" else 0)
-        when = datetime.strptime(f"{m[1]} {m[2]} {got.astimezone().year} {hour}:{m[4]}", "%b %d %Y %H:%M").astimezone()
-    except ValueError:
-        return got
-    if when > got + timedelta(days=2):   # "Dec 30" that arrived in January: last year
-        when = when.replace(year=when.year - 1)
-    return when
+    if not received_at:   # no arrival time to compare with: a name with its full date still says when
+        return voicememo.name_date(title) or got
+    named = recorder_names.parse_recorder_datetime(title or "", got.timestamp())
+    return named.astimezone() if named else got
 
 
 def review_data(conn: sqlite3.Connection, area: str = "all", snoozed: bool = False) -> dict:

@@ -335,7 +335,7 @@ def test_b18_speed_log_times_back(env):
     client, _, cfg = env
     app_js, ui_js = client.get("/static/app.js").text, client.get("/static/ui.js").text
     assert 'n.type === "back_forward" ? "back" : "page"' in app_js and 'k: "bfc"' in app_js
-    assert "B18: the speed log times Back" in ui_js
+    assert 'sessionStorage.setItem("sbTap", JSON.stringify({ p: ref.pathname + ref.search' in ui_js   # the tap on Back is timed too
     client.post("/perf", content='[{"k":"bfc","p":"/conversations","total":42}]')
     assert "bfc /conversations total=42" in (cfg.data_dir / "logs" / "speed.log").read_text()
 

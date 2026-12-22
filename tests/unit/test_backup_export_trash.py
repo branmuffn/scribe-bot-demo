@@ -1,3 +1,4 @@
+import json
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -206,3 +207,92 @@ def test_purged_audio_goes_on_the_device_cleanup_list(conn, tmp_path):
     assert len(cleanup_devices.checklist(conn)) == 2
     trash.purge(conn, now, cfg=cfg)   # nothing new: no second note
     assert conn.execute("SELECT count(*) FROM notification WHERE link = '/cleanup'").fetchone()[0] == 1
+
+
+# ---------- Delete forever leaves nothing of the talk behind (review of 2026-12-22: M7, M8) ----------
+
+def _private_talk(conn, cfg, word="Zebra", merged_into=None):
+    """A trashed talk with everything Scribe Bot keeps about one: voice samples, undo steps, Compare, preview, notes."""
+    old_at = "2026-10-01T00:00:00+00:00"
+    files = _rec(conn, cfg.data_dir, 1, "done")
+    cid = conversation(conn, f"{word} talk", deleted_at=old_at)
+    conn.execute("UPDATE conversation SET recording_id = 1 WHERE id = ?", (cid,))
+    clips = cfg.data_dir / "clips" / str(cid)
+    clips.mkdir(parents=True)
+    (clips / "0.m4a").write_bytes(b"voice"); (clips / "embeddings.json").write_text("{}")
+    sid = conn.execute("INSERT INTO speaker (conversation_id, cluster, clip_path) VALUES (?, 5, ?)", (cid, str(clips / "0.m4a"))).lastrowid
+    conn.execute("INSERT INTO person (name, stands_for_speaker, created_at) VALUES (?, ?, ?)", (f"Speaker 2 from {word} talk", sid, T))
+    tid = conn.execute("INSERT INTO task (conversation_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)", (cid, f"{word} task", T, T)).lastrowid
+    conn.execute("INSERT INTO notification (channel, title, link, created_at) VALUES ('bot', ?, ?, ?)", (f"Ready: {word} talk", f"/conversations/{cid}", T))
+    conn.execute("INSERT INTO setting (key, value) VALUES (?, ?)", (f"compare:{cid}", json.dumps({"summary": f"{word} summary"})))
+    conn.execute("INSERT INTO recording_peek (recording_id, text, made_at) VALUES (1, ?, ?)", (f"{word} first words", T))
+    conn.execute("INSERT INTO job (kind, payload, status, created_at, updated_at) VALUES ('ai_rerun', ?, 'pending', ?, ?)", (json.dumps({"conversation_id": cid}), T, T))
+    (cfg.data_dir / "uploads").mkdir(exist_ok=True)
+    (cfg.data_dir / "uploads" / "r1.txt").write_text(f"{word} words")
+    for snap, removed in (([{"table": "task", "id": tid, "before": {"title": f"{word} task"}}], []),
+                          ([{"table": "conversation", "id": cid, "before": {"summary": f"{word} summary"}}, {"table": "task", "id": 9999, "before": {"title": "A task elsewhere"}}], []),
+                          ([], [{"table": "transcript", "cid": cid, "rows": [{"id": 1, "text": f"{word} line"}]}])):
+        conn.execute("INSERT INTO undo_action (label, snapshot, removed, created_at) VALUES ('Edited', ?, ?, ?)", (json.dumps(snap), json.dumps(removed), T))
+    return cid, files, clips
+
+
+def _everything(conn) -> str:
+    tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'search_index_%'")]
+    return "\n".join(str(tuple(r)) for t in tables for r in conn.execute(f"SELECT * FROM {t}"))
+
+
+def test_nothing_of_a_purged_talk_stays(conn, tmp_path):
+    cfg = Settings(tmp_path)
+    cid, files, clips = _private_talk(conn, cfg)
+    assert "Zebra" in _everything(conn)
+    trash.purge(conn, datetime(2026, 11, 30, tzinfo=timezone.utc), cfg=cfg)
+    assert "Zebra" not in _everything(conn)
+    assert not clips.exists() and not (tmp_path / "uploads" / "r1.txt").exists() and not any(f.exists() for f in files)
+    assert "A task elsewhere" in _everything(conn)                       # an undo step shared with another talk keeps its half
+    assert conn.execute("SELECT count(*) FROM job WHERE kind = 'ai_rerun'").fetchone()[0] == 0
+
+
+def test_a_merged_talk_keeps_the_voice_samples_it_borrowed(conn, tmp_path):
+    cfg = Settings(tmp_path)
+    cid, _, clips = _private_talk(conn, cfg)
+    merged = conversation(conn, "Merged")
+    conn.execute("INSERT INTO speaker (conversation_id, cluster, clip_path) VALUES (?, 7, ?)", (merged, str(clips / "0.m4a")))
+    trash.purge(conn, datetime(2026, 11, 30, tzinfo=timezone.utc), cfg=cfg)
+    assert (clips / "0.m4a").exists() and not (clips / "embeddings.json").exists()
+    conn.execute("UPDATE conversation SET deleted_at = '2026-10-02T00:00:00+00:00' WHERE id = ?", (merged,))
+    trash.purge(conn, datetime(2026, 11, 30, tzinfo=timezone.utc), cfg=cfg)
+    assert not clips.exists()                                            # the last talk that used it takes it along
+
+
+def test_a_failed_recordings_audio_goes_with_its_talk(conn, tmp_path):
+    cfg = Settings(tmp_path)
+    now = datetime(2026, 11, 30, tzinfo=timezone.utc)
+    gone, never = _rec(conn, tmp_path, 1, "queued"), _rec(conn, tmp_path, 2, "queued")
+    for rid in (1, 2):
+        conn.execute("INSERT INTO job (kind, recording_id, status, created_at, updated_at) VALUES ('recording', ?, 'failed', ?, ?)", (rid, T, T))
+    cid = conversation(conn, "Half done", deleted_at="2026-10-01T00:00:00+00:00")
+    conn.execute("UPDATE conversation SET recording_id = 1 WHERE id = ?", (cid,))
+    trash.purge(conn, now, cfg=cfg)
+    assert not any(f.exists() for f in gone)
+    assert all(f.exists() for f in never)      # failed before it became a talk: Brian never deleted it
+
+
+def test_a_new_talk_with_a_deleted_talks_number_starts_clean(conn, tmp_path):
+    """M7: SQLite gives the newest talk's number out again after Delete forever."""
+    from types import SimpleNamespace
+    from scribe_bot.pipeline import recording
+    cfg = Settings(tmp_path)
+    cid, _, _ = _private_talk(conn, cfg)
+    trash.purge(conn, datetime(2026, 11, 30, tzinfo=timezone.utc), cfg=cfg)
+    _rec(conn, tmp_path, 2, "queued")
+    new = conn.execute("INSERT INTO conversation (recording_id, title, status, created_at, updated_at) VALUES (2, 'New one', 'transcribed', ?, ?)",
+                       ("2026-12-01T00:00:00+00:00",) * 2).lastrowid
+    assert new == cid
+    # even with a note from before this fix still there (its talk was deleted earlier)
+    conn.execute("INSERT INTO notification (channel, title, link, created_at) VALUES ('bot', 'Ready: Old one', ?, ?)", (f"/conversations/{cid}", T))
+    ctx = SimpleNamespace(conn=conn, job_id=1, recording_id=2, payload={}, outputs={})
+    for _ in range(2):   # said once
+        recording.notify_stage(ctx)
+    titles = [r[0] for r in conn.execute("SELECT title FROM notification WHERE link = ? ORDER BY id", (f"/conversations/{cid}",))]
+    assert titles[0] == "Ready: Old one" and len(titles) == 2 and titles[1].startswith("Ready: New one")
+    assert conn.execute("SELECT 1 FROM setting WHERE key LIKE 'compare:%'").fetchone() is None

@@ -47,8 +47,26 @@ def _row(conn: sqlite3.Connection, name: str) -> sqlite3.Row | None:
     return conn.execute("SELECT * FROM schedule_run WHERE job_name = ?", (name,)).fetchone()
 
 
+# L5: a schedule that fails (or takes the worker down with it) used to start again every 30 seconds, silently.
+RETRY_MINUTES = (5, 15, 60)     # after the 1st, 2nd, 3rd... failure in a row (then every hour)
+TELL_AFTER = 3
+
+
+def _tries(conn: sqlite3.Connection, name: str) -> int:
+    """Tries in a row that didn't finish. Counted when a try starts, so one that was cut off counts too."""
+    row = conn.execute("SELECT value FROM setting WHERE key = ?", (f"schedule_tries:{name}",)).fetchone()
+    return int(row[0]) if row else 0
+
+
+def _too_soon(row: sqlite3.Row, tries: int, now: datetime) -> bool:
+    if not tries or not row["last_attempt_at"]:
+        return False
+    waited = now - datetime.fromisoformat(row["last_attempt_at"])
+    return timedelta(0) <= waited < timedelta(minutes=RETRY_MINUTES[min(tries, len(RETRY_MINUTES)) - 1])
+
+
 def run_due(conn: sqlite3.Connection, schedules: list[Schedule], now: datetime) -> list[tuple[str, Missed]]:
-    """Run each schedule that is due, once. Returns what ran. A failed run stays due and is retried next check."""
+    """Run each schedule that is due, once. Returns what ran. A failed run stays due and is retried after a wait."""
     ran = []
     for s in schedules:
         row = _row(conn, s.name)
@@ -60,7 +78,14 @@ def run_due(conn: sqlite3.Connection, schedules: list[Schedule], now: datetime) 
         missed = s.times_between(since, now)
         if not missed:
             continue
+        tries = _tries(conn, s.name)
+        if _too_soon(row, tries, now):
+            continue
+        if tries == TELL_AFTER:
+            from scribe_bot.discord_bot import notify
+            notify.enqueue(conn, "alerts", f"🔴 The nightly job “{s.name}” failed {tries} times in a row. Trying again every hour", "/settings/backups")
         info = Missed(since=since, count=len(missed))
+        conn.execute("INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)", (f"schedule_tries:{s.name}", str(tries + 1)))
         conn.execute("UPDATE schedule_run SET last_attempt_at = ?, status = 'running' WHERE job_name = ?",
                      (now.isoformat(), s.name))
         try:
@@ -70,5 +95,6 @@ def run_due(conn: sqlite3.Connection, schedules: list[Schedule], now: datetime) 
             continue
         conn.execute("UPDATE schedule_run SET last_success_at = ?, status = 'ok' WHERE job_name = ?",
                      (now.isoformat(), s.name))
+        conn.execute("DELETE FROM setting WHERE key = ?", (f"schedule_tries:{s.name}",))
         ran.append((s.name, info))
     return ran

@@ -175,7 +175,7 @@ def test_page_version_covers_every_static_file(env):
     from scribe_bot.web import app as web_app
     client, _, _ = env
     static = web_app.WEB / "static"
-    want = hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in sorted(static.iterdir()) if f.is_file())).hexdigest()[:10]
+    want = hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in [*sorted(static.iterdir()), web_app.WEB / "lean.py"] if f.is_file())).hexdigest()[:10]
     r = client.get("/")
     assert f"/static/icon.svg?v={want}" in r.text and f"/static/app.js?v={want}" in r.text
 

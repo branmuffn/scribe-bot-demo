@@ -264,3 +264,15 @@ def test_a_failed_bulk_button_on_inbox_says_why():
     code = (STATIC / "app.js").read_text(); i = code.index('fetch("/inbox/bulk"')
     after = code[i:i + 700]
     assert "sbFail(0)" in after and 'classList.remove("busy")' in after and "Try again" not in after
+
+
+# ---------- Second look, 2026-12-23: an offline tick never lands on another task ----------
+
+def test_a_tick_kept_offline_is_refused_when_its_task_was_replaced(env):  # noqa: F811
+    client, conn, _ = env
+    old = conn.execute("SELECT max(id) FROM task").fetchone()[0]
+    conn.execute("DELETE FROM task WHERE id = ?", (old,))   # the AI ran again on that talk: its tasks are replaced
+    conn.execute("INSERT INTO task (title, confidence, created_at, updated_at) VALUES ('Email the landlord', 1, 'x', 'x')"); conn.commit()
+    r = client.post(f"/tasks/{old}/done", data={"waited": "3600"}, headers={"X-Quick": "1"})
+    assert r.status_code == 404 and "isn't here any more" in r.json()["detail"]
+    assert conn.execute("SELECT status FROM task WHERE title = 'Email the landlord'").fetchone()[0] == "open"

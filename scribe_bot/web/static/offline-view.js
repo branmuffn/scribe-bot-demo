@@ -93,24 +93,24 @@
   }
 
   // ---- People: who they are in the saved copy, what they owe, and their talks
-  function people() { return pack.people || []; }
-  function person(id) { return people().filter(function (p) { return String(p.id) === String(id); })[0]; }
-  function withPerson(id) { return pack.talks.filter(function (c) { return (c.voices || []).some(function (v) { return String(v[1]) === String(id); }); }); }
+  function people() { return (pack.people || []).filter(function (p) { return p.area === "both" || inArea(p); }); }   // Work / Home counts here too, like in the app (12-23)
+  function person(id) { return (pack.people || []).filter(function (p) { return String(p.id) === String(id); })[0]; }
+  function withPerson(id) { return pack.talks.filter(inArea).filter(function (c) { return (c.voices || []).some(function (v) { return String(v[1]) === String(id); }); }); }
   function personRow(p) {
     var n = withPerson(p.id).length;
     return '<a class="ov-row" href="#/person/' + p.id + '"><div><div class="t">' + esc(p.name) + '</div><div class="m">' + n + (n === 1 ? " talk" : " talks") + "</div></div></a>";
   }
   function viewPeople() {
     nav("talks");
-    return '<a class="ov-back" href="#/talks">‹ Talks</a><h1>People</h1>' + card(people().map(personRow), "No people saved.");
+    return '<a class="ov-back" href="#/talks">‹ Talks</a><h1>People</h1>' + card(people().map(personRow), "No people saved" + where() + ".");
   }
   function viewPerson(id) {
     nav("talks");
     var p = person(id), back = '<a class="ov-back" href="#/people">‹ People</a>';
     if (!p) return back + "<p class=\"ov-empty\">This person isn't in the copy saved on this phone.</p>";
-    var owes = pack.tasks.filter(function (t) { return here(t) && String(t.pid) === String(p.id); });
+    var owes = pack.tasks.filter(function (t) { return here(t) && inArea(t) && String(t.pid) === String(p.id); });
     return back + "<h1>" + esc(p.name) + "</h1>" + (owes.length ? "<h2>Owed to you</h2>" + card(owes.map(function (t) { return taskRow(t, talk(t)); }), "") : "") +
-      "<h2>Talks</h2>" + card(withPerson(p.id).map(function (c) { return talkRow(c); }), "No talks saved.") +
+      "<h2>Talks</h2>" + card(withPerson(p.id).map(function (c) { return talkRow(c); }), "No talks saved" + where() + ".") +
       (p.facts.length ? "<h2>Known about them</h2><div class=\"ov-text\">" + p.facts.map(function (x) { return "• " + esc(x); }).join("\n") + "</div>" : "");
   }
 

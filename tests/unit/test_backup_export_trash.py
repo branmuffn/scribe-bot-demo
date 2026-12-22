@@ -278,16 +278,18 @@ def test_a_failed_recordings_audio_goes_with_its_talk(conn, tmp_path):
 
 
 def test_a_new_talk_with_a_deleted_talks_number_starts_clean(conn, tmp_path):
-    """M7: SQLite gives the newest talk's number out again after Delete forever."""
+    """M7: SQLite gave the newest talk's number out again after Delete forever (until 0043, 2026-12-23)."""
     from types import SimpleNamespace
     from scribe_bot.pipeline import recording
     cfg = Settings(tmp_path)
     cid, _, _ = _private_talk(conn, cfg)
     trash.purge(conn, datetime(2026, 11, 30, tzinfo=timezone.utc), cfg=cfg)
     _rec(conn, tmp_path, 2, "queued")
-    new = conn.execute("INSERT INTO conversation (recording_id, title, status, created_at, updated_at) VALUES (2, 'New one', 'transcribed', ?, ?)",
-                       ("2026-12-01T00:00:00+00:00",) * 2).lastrowid
-    assert new == cid
+    add = "INSERT INTO conversation (recording_id, title, status, created_at, updated_at, id) VALUES (2, 'New one', 'transcribed', ?, ?, ?)"
+    new = conn.execute(add, ("2026-12-01T00:00:00+00:00",) * 2 + (None,)).lastrowid
+    assert new == cid + 1   # since 0043 a number is used once
+    conn.execute("DELETE FROM conversation WHERE id = ?", (new,))
+    conn.execute(add, ("2026-12-01T00:00:00+00:00",) * 2 + (cid,))   # as it was given out before 0043
     # even with a note from before this fix still there (its talk was deleted earlier)
     conn.execute("INSERT INTO notification (channel, title, link, created_at) VALUES ('bot', 'Ready: Old one', ?, ?)", (f"/conversations/{cid}", T))
     ctx = SimpleNamespace(conn=conn, job_id=1, recording_id=2, payload={}, outputs={})

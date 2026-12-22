@@ -52,7 +52,9 @@ def _offline_lines(conn: sqlite3.Connection, cid: int) -> dict:
 
 def offline_copy(conn: sqlite3.Connection) -> dict:
     who = templates.env.filters["who"]   # "Speaker 2 from <talk>…" -> "Speaker 2", like the task lists
-    full = dict(conn.execute("SELECT id, name FROM person").fetchall())
+    full, areas = {}, {}
+    for p in conn.execute("SELECT id, name, area FROM person"):
+        full[p["id"]], areas[p["id"]] = p["name"], p["area"]
     names = {pid: who(name) for pid, name in full.items()}
     rows = conn.execute("SELECT * FROM conversation WHERE deleted_at IS NULL ORDER BY coalesce(started_at, created_at) DESC LIMIT ?",
                         (OFFLINE_MAX_TALKS,)).fetchall()
@@ -92,7 +94,7 @@ def offline_copy(conn: sqlite3.Connection) -> dict:
     for f in conn.execute("SELECT f.person_id, f.value FROM person_fact f WHERE f.person_id IS NOT NULL AND coalesce(f.confirmed, 1) != 0 "
                           f"AND {live('f')} ORDER BY coalesce(f.date, f.created_at) DESC"):
         known.setdefault(f[0], []).append(f[1])
-    people = [{"id": pid, "name": name, "facts": known.get(pid, [])} for pid, name in names.items()   # not the unnamed voices
+    people = [{"id": pid, "name": name, "area": areas[pid], "facts": known.get(pid, [])} for pid, name in names.items()   # not the unnamed voices
               if pid != ME and name == full[pid] and (pid in seen or pid in known)]
     people.sort(key=lambda p: p["name"].lower())
     return {"v": OFFLINE_FORMAT, "saved_at": datetime.now(timezone.utc).isoformat(), "talks": talks, "tasks": open_tasks, "people": people}

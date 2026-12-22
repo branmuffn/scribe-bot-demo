@@ -125,3 +125,17 @@ def test_a_tap_right_after_coming_back_waits_for_the_answer_instead_of_the_brows
     assert back == {"first": [0, 0], "live": 1, "went": []}      # there: the tap goes on by itself, once
     short = run(go, PAGE=page, AWAY=5000, UP=True)
     assert short["first"] == [1, 0]                              # only a moment away: nothing waits
+
+
+def test_people_follow_the_work_home_choice_too():
+    """Second look, 2026-12-23: the lists did, but the People pages showed everyone's Home talks and tasks under Work."""
+    pack = {**FULL, "people": [{"id": 5, "name": "José Rivera", "area": "both", "facts": []}, {"id": 6, "name": "Uncle Bo", "area": "personal", "facts": []}],
+            "talks": [FULL["talks"][0], {**FULL["talks"][1], "voices": [["José Rivera", 5]]}],
+            "tasks": [*FULL["tasks"], {**ME_T, "id": 9, "title": "Bring the ladder", "area": "personal", "mine": False, "who": "José Rivera", "pid": 5}]}
+    r = run(LINES + """const out = {}; const p = copy("#/person/5"); await W.run(10);
+      for (const a of ["work", "all"]) { p.document.cookie = "area=" + a; for (const h of ["#/person/5", "#/people"]) { p.location.hash = "#/tasks"; await W.run(10); p.location.hash = h; await W.run(10); out[a + h] = text(p); } }
+      return out;""", pack=pack)
+    assert "Launch planning" in r["work#/person/5"] and "Kitchen repair" not in r["work#/person/5"]
+    assert "Send the photos" in r["work#/person/5"] and "Bring the ladder" not in r["work#/person/5"]
+    assert "José Rivera" in r["work#/people"] and "1 talk" in r["work#/people"] and "Uncle Bo" not in r["work#/people"]
+    assert "Kitchen repair" in r["all#/person/5"] and "Bring the ladder" in r["all#/person/5"] and "Uncle Bo" in r["all#/people"]

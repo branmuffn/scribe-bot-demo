@@ -4,6 +4,8 @@ EXTRACT_V2 is the prompt Brian rated 28/28 on recording #3 (benchmarks/llm_bench
 re-score the benchmark set after any change. v2.1 (2026-10-19) adds only a topic title; the v2 text is unchanged.
 v2.2 (2026-10-20) adds only area + area_confidence (auto-file). Not re-scored, by Brian's DECISION: his older-recording
 tests after the rev 2 deploy are the check; revert this if those pages are worse.
+v2.3 (2026-12-23, Brian's yes after 16 talks were checked against their transcripts) adds two rules: only real promises are
+tasks, and one item per action with the latest details. Checked on 8 of those talks, before and after.
 Glossary fixes are applied in code, never by the AI.
 """
 from __future__ import annotations
@@ -21,12 +23,18 @@ Rules:
 - Who a fact is about: when a speaker says "I ...", the fact is about THAT speaker, not about {me}. Check the speaker name on the line.
 - Owner: "I'll send it" said by Alex means owner Alex. Never move another person's commitment into {me}'s tasks.
 - Skip things that were completed during the meeting (e.g. "I just emailed you the file").
+- Only a real promise to {me} or to this group is a task or waiting_on item. An offer to a whole room, advice or instructions
+  to an audience, someone's own private plans and news (about other people, or work already under way) are not, and they are
+  not decisions either.
+- One item per action. Before answering, merge items about the same action, in tasks and waiting_on together. Then check each
+  one against the lines after it: if it was done, arranged or dropped by the end, leave it out; if it changed (a new date),
+  use the latest. The summary and decisions use the latest too: something settled later is not "to be confirmed".
 - due: copy the time phrase exactly as said ("before November 15th", "later next week"), or null. Never invent a date.
 - Be thorough: a real item with lower confidence is better than a missing item. A 30-minute 1:1 usually has several of each.
 - summary: 3 to 6 sentences, naming who will do what.
 - line: the transcript line number where it was said."""
 
-PROMPT_VERSION = "v2.2"
+PROMPT_VERSION = "v2.3"
 TITLE_RULE = ("\n- title: 3 to 8 words saying what the conversation was about (its topic). No date, and no names unless "
               "the topic needs them.")
 TITLE_MAX = 80
@@ -78,7 +86,7 @@ TEMPLATES = {
 # The type wasn't picked by Brian: let the same AI call notice a talk/class and switch to the Learning rules
 # (about 150 more input tokens, ~$0.0005; no second run). Brian's own pick is never overridden.
 LEARNING_DETECT = ('\n- If this is clearly not a meeting but a talk, class, sermon, training or podcast {me} is listening to, '
-                   'add "learning": true and follow these rules instead of the meeting type above: {rules}')
+                   'set "learning": true and follow these rules instead of the meeting type above (else false): {rules}')
 
 
 TAG_RULE = ('\n- tags: up to 3 of these existing tags that clearly fit, else []. Use them exactly as written and never '
@@ -95,6 +103,8 @@ def extract_system(me: str = "Brian", meeting_type: str | None = None, template:
     tag_rule = TAG_RULE.format(tags=json.dumps(tags[:200])) if tags else ""   # M4: the AI only picks existing tags
     schema = SCHEMA_TEXT.replace('"summary": str,', '"short_title": str, "summary": str,' + (' "detailed": str,' if detailed else ''))
     schema = schema.replace('"title": str, "owner": str,', '"title": str, "short": str, "owner": str,')
+    if detect_learning and meeting_type != "learning":   # in the shape too: Haiku followed the rules but left the mark out
+        schema = schema.replace('{"title": str, "area"', '{"learning": bool, "title": str, "area"', 1)
     return (EXTRACT_V2.format(me=me) + extra + TITLE_RULE + SHORT_RULE + (DETAIL_RULE if detailed else "")
             + AREA_RULE.format(me=me) + tag_rule + SPEAKER_NOTE + schema)
 
@@ -172,6 +182,7 @@ def parse_extract(text: str) -> dict:
         "tags": [t.strip() for t in (data.get("tags") or [])[:3] if isinstance(t, str) and t.strip()]
         if isinstance(data.get("tags"), list) else [],
         "short_title": _short(data.get("short_title"), SHORT_MAX),
+        "learning": data.get("learning") is True,   # a talk or class (LEARNING_DETECT); was dropped here until 2026-12-23
         "detailed": clean_detail(data["detailed"]) if isinstance(data.get("detailed"), str) and data["detailed"].strip() else None,
     }
 

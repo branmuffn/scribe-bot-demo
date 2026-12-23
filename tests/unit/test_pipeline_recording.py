@@ -272,3 +272,26 @@ def test_long_lines_split_at_sentence_ends():
     seg = {"tokens": [w for w, _ in words], "token_times": [t for _, t in words]}
     lines = speaker_lines([seg], [{"start": 0, "end": 40, "speaker": 0}])
     assert [x["text"] for x in lines] == ["One. Two three.", "Four five six.", "Seven"]   # never mid-sentence
+
+
+def test_a_weak_voice_match_is_a_guess_not_a_name(conn, cfg):
+    """2026-12-23: a 0.5 to 0.65 match put a name on the voice, and the AI wrote that name into the notes. The 3 such matches
+    Brian had checked were all someone else. Now it stays "Speaker N" and is only offered under Needs you."""
+    seed_brian(conn)
+    sam = conn.execute("INSERT INTO person (name, created_at) VALUES ('Sam', ?)", (now(),)).lastrowid
+    conn.execute("INSERT INTO voiceprint (person_id, embedding, updated_at) VALUES (?, ?, ?)", (sam, identify.to_blob(GUEST_VOICE), now()))
+    for name, share, named in (("weak", 0.60, None), ("fair", 0.72, sam)):
+        voice = identify.normalise([g * share + t * (1 - share ** 2) ** 0.5 for g, t in zip(GUEST_VOICE, THIRD_VOICE)])
+        assert abs(identify.cosine(voice, GUEST_VOICE) - share) < 0.01
+        speech.set_engine(FakeEngine([segment(words(1, 30, "brian") + words(31, 60, "sam"))],
+                                     turns((0, 30, 0), (30, 60, 1)), {0: BRIAN_VOICE, 1: voice}))
+        if name == "weak":
+            conv = record(conn, cfg, f"{name}.m4a", name.encode())[0]["id"]
+        else:
+            drop_file(paths.inbound(cfg), f"{name}.m4a", name.encode())
+            ingest.scan_inbound(conn, cfg)
+            queue.run_next(conn, PIPELINES, cfg.jobs_dir)
+            conv = conn.execute("SELECT max(id) FROM conversation").fetchone()[0]
+        assert [r[1] for r in segment_people(conn, conv)] == [1, named], name
+        item = conn.execute("SELECT payload FROM review_item WHERE conversation_id = ? AND kind = 'speaker' AND status = 'open'", (conv,)).fetchone()
+        assert json.loads(item[0])["guess_id"] == sam, name                          # asked about either way, with the guess

@@ -6,9 +6,37 @@ from scribe_bot.ai import extract, prompts
 
 def test_prompt_v21_keeps_v2_and_asks_for_a_title():
     system = prompts.extract_system("Brian")
-    assert prompts.PROMPT_VERSION == "v2.2"
+    assert prompts.PROMPT_VERSION == "v2.3"
     assert system.startswith(prompts.EXTRACT_V2.format(me="Brian"))  # v2 wording unchanged
     assert "- title: 3 to 8 words" in system and '"title": str' in system
+
+
+def test_v23_asks_for_real_promises_once_each():
+    system = prompts.extract_system("Brian")
+    assert "Only a real promise to Brian or to this group" in system and "One item per action." in system
+
+
+def test_the_mark_for_a_talk_survives_the_whole_way(conn):
+    """2026-12-23: the AI's "learning" mark was dropped by parse_extract, so a talk it recognised stayed a 1:1."""
+    assert '{"learning": bool, "title": str' in prompts.extract_system("Brian", "1:1", detect_learning=True)
+    assert "learning" not in prompts.extract_system("Brian", "1:1")               # Brian picked the type: not asked
+    for mark, want in ((True, "learning"), (False, "1:1"), ("yes", "1:1")):
+        cid, _ = make_conversation(conn)
+        conn.execute("UPDATE conversation SET type = '1:1', type_chosen = 0 WHERE id = ?", (cid,))
+        assert extract.extract_conversation(conn, cid, factory=factory([{**GOOD, "learning": mark}]))["status"] == "done"
+        assert conn.execute("SELECT type FROM conversation WHERE id = ?", (cid,)).fetchone()[0] == want
+
+
+def test_a_note_about_speaker_2_with_a_name_in_brackets_is_theirs(conn):
+    cid, _ = make_conversation(conn)
+    sid = [r[0] for r in conn.execute("SELECT id FROM speaker WHERE conversation_id = ? ORDER BY id", (cid,))][1]
+    conn.execute("UPDATE speaker SET person_id = NULL WHERE id = ?", (sid,))
+    fact = {"person": "Speaker 2 (Robin)", "fact": "Keeps bees.", "line": 1}
+    assert extract.extract_conversation(conn, cid, factory=factory([{**GOOD, "people_facts": [fact]}]))["status"] == "done"
+    who = conn.execute("INSERT INTO person (name, created_at) VALUES ('Robin Hill', 'x')").lastrowid
+    conn.execute("UPDATE speaker SET person_id = ? WHERE id = ?", (who, sid))
+    extract.relabel_speakers(conn, cid)
+    assert tuple(conn.execute("SELECT person_id, person_name FROM person_fact WHERE value = 'Keeps bees.'").fetchone()) == (who, "Robin Hill")
 
 
 def test_clean_title():

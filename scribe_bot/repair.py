@@ -1,4 +1,4 @@
-"""One-time repairs for data saved before the fixes of 2026-12-22 (the review of the backend).
+"""One-time repairs for data saved before the fixes of 2026-12-22 (the review of the backend) and 2026-12-23 (Q3).
 
     python -m scribe_bot.repair                 look only: prints how many of each it would fix (changes nothing)
     python -m scribe_bot.repair --apply         fix them, after saving a copy of the database to go back to
@@ -22,7 +22,7 @@ from pathlib import Path
 
 from scribe_bot.ai import extract
 from scribe_bot.backup import trash
-from scribe_bot.core import db, settings
+from scribe_bot.core import db, names, settings
 from scribe_bot.pipeline import identify, ingest, merge, paths
 
 
@@ -33,6 +33,74 @@ class Repair:
         self.conn, self.cfg, self.files = conn, cfg, files
 
     # ---------- always part of --apply ----------
+
+    def unsure_names(self) -> int:
+        """Q3 (2026-12-23): names put on a voice by a match under NAME_FROM that Brian never confirmed. They go back to
+        "Speaker N", in the AI's text too; the match stays as a guess under Needs you."""
+        rows = self.conn.execute("SELECT id, conversation_id AS cid, person_id AS pid FROM speaker WHERE confirmed = 0 AND person_id > ? "
+                                 "AND match_score < ?", (identify.ME, identify.NAME_FROM)).fetchall()
+        for r in rows:
+            before = {x[0] for x in self.conn.execute("SELECT id FROM person WHERE stands_for_speaker = ?", (r["id"],))}
+            self.conn.execute("UPDATE speaker SET person_id = NULL, match_score = NULL WHERE id = ?", (r["id"],))
+            extract.unname_in_text(self.conn, r["id"], r["pid"])
+            # the "Speaker N" stand-in is only needed when it owns something
+            self.conn.execute(
+                "DELETE FROM person WHERE stands_for_speaker = ? AND id NOT IN (SELECT value FROM json_each(?)) "
+                "AND NOT EXISTS (SELECT 1 FROM task t WHERE t.owner_person_id = person.id) "
+                "AND NOT EXISTS (SELECT 1 FROM person_fact f WHERE f.person_id = person.id)", (r["id"], json.dumps(list(before))))
+        return len(rows)
+
+    def corrected_names(self) -> int:
+        """Q3: Brian said "that's someone else" before 2026-11-23, when the first name still stayed in the AI's text and
+        notes of that talk. Only when the first name isn't also a voice there, or said aloud."""
+        n = 0
+        for r in self.conn.execute(
+                "SELECT s.conversation_id AS cid, s.person_id AS pid, json_extract(i.payload, '$.guess_id') AS old FROM review_item i "
+                "JOIN speaker s ON s.id = i.ref_id WHERE i.kind = 'speaker' AND i.status = 'done' AND s.confirmed = 1 "
+                "AND json_extract(i.payload, '$.guess_id') IS NOT NULL AND json_extract(i.payload, '$.guess_id') != s.person_id").fetchall():
+            old, new = (self.conn.execute("SELECT name FROM person WHERE id = ?", (p,)).fetchone() for p in (r["old"], r["pid"]))
+            if not old or not new or self.conn.execute("SELECT 1 FROM speaker WHERE conversation_id = ? AND person_id = ?",
+                                                       (r["cid"], r["old"])).fetchone():
+                continue
+            pat = {k: re.compile(rf"(?<![\w-]){re.escape(k)}(?![\w-])") for k in (old[0], names.first_name(old[0]))}
+            said = " ".join(x[0] or "" for x in self.conn.execute("SELECT text FROM segment WHERE conversation_id = ?", (r["cid"],)))
+            if any(p.search(said) for p in pat.values()):
+                continue
+            text = self._ai_text(r["cid"])
+            extract._patch_text(self.conn, r["cid"], [(pat[old[0]], new[0]), (pat[names.first_name(old[0])], names.first_name(new[0]))])
+            moved = self.conn.execute("UPDATE person_fact SET person_id = ?, person_name = ? WHERE conversation_id = ? AND person_id = ?",
+                                      (r["pid"], new[0], r["cid"], r["old"])).rowcount
+            moved += self.conn.execute("UPDATE task SET owner_person_id = ? WHERE conversation_id = ? AND owner_person_id = ?",
+                                       (r["pid"], r["cid"], r["old"])).rowcount
+            if moved or self._ai_text(r["cid"]) != text:
+                extract.reindex_ai_text(self.conn, r["cid"])
+                n += 1
+        return n
+
+    def _ai_text(self, cid: int) -> list:
+        return [tuple(x) for x in self.conn.execute(
+            "SELECT title, short_title, summary, takeaways, detailed FROM conversation WHERE id = ? UNION ALL "
+            "SELECT title, short_title, ai_text, '', '' FROM task WHERE conversation_id = ? UNION ALL "
+            "SELECT text, ai_text, '', '', '' FROM decision WHERE conversation_id = ? UNION ALL "
+            "SELECT value, ai_text, '', '', '' FROM person_fact WHERE conversation_id = ?", (cid,) * 4)]
+
+    def speaker_notes(self) -> int:
+        """Q3: notes the AI filed under "Speaker 2 (Alex)", so they were on nobody's page."""
+        n = 0
+        for f in self.conn.execute("SELECT id, conversation_id AS cid, person_name FROM person_fact WHERE person_id IS NULL "
+                                   "AND person_name LIKE 'speaker % (%'").fetchall():
+            m = extract.SPEAKER_N.fullmatch(f["person_name"].strip())
+            if not m:
+                continue
+            num = int(m.group(1))
+            sid = {v: k for k, v in extract.speaker_numbers(self.conn, f["cid"]).items()}.get(num)
+            who = self.conn.execute("SELECT s.person_id, p.name FROM speaker s LEFT JOIN person p ON p.id = s.person_id WHERE s.id = ?",
+                                    (sid,)).fetchone()
+            self.conn.execute("UPDATE person_fact SET person_id = ?, person_name = ? WHERE id = ?",
+                              (who["person_id"] if who else None, (who["name"] if who else None) or f"Speaker {num}", f["id"]))
+            extract.reindex_ai_text(self.conn, f["cid"])
+            n += 1
+        return n
 
     def inbox(self) -> int:
         """H1: waiting recordings that are on no list (cancelled while processing)."""
@@ -325,7 +393,10 @@ STEPS = (("H1", "inbox", "waiting recordings missing from the Inbox: back in it"
          ("M6", "merged_audio", "merged talks sharing one audio file: each its own copy"),
          ("M6", "merged_notes", "tasks, decisions and notes left in Trash by a merge: copied to the merged talk"),
          ("H3", "doubled_tasks", "open tasks that repeat a finished or removed one word for word: removed"),
-         ("M1", "silent_ai", "talks whose AI notes failed silently: an item under Needs you with Try again"))
+         ("M1", "silent_ai", "talks whose AI notes failed silently: an item under Needs you with Try again"),
+         ("Q3", "corrected_names", "talks whose notes still had a name Brian had corrected: the right name"),
+         ("Q3", "unsure_names", "names from a weak voice match, never confirmed: back to Speaker N"),
+         ("Q3", "speaker_notes", "notes filed under \"Speaker 2\" plus a name in brackets: on that speaker"))
 ASKED = {"voices": ("M2", "voiceprints with more voices than confirmed names: rebuilt"),
          "leftovers": ("M8", "leftovers of talks already deleted for good: deleted")}
 COUNTS = (("H2", "real_webm", "real .webm recordings (need converting on another computer)"),

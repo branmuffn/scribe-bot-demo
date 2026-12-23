@@ -91,6 +91,20 @@ def old(tmp_path, monkeypatch):
     conn.execute("INSERT INTO speaker (conversation_id, cluster, person_id, confirmed) VALUES (?, 3, ?, 1)", (ids["dup"], alex))
     identify.save_embeddings(cfg, ids["dup"], {3: [1.0, 0.0]})
     conn.execute("INSERT INTO voiceprint (person_id, embedding, sample_count, updated_at) VALUES (?, ?, 2, ?)", (alex, identify.to_blob([0.7071, 0.7071]), T))
+    # Q3: a weak voice match nobody confirmed; a corrected name still in the notes; notes under "Speaker 2 (Robin)"
+    dana, eli, fay = (conn.execute("INSERT INTO person (name, created_at) VALUES (?, ?)", (n, T)).lastrowid for n in ("Dana Quill", "Eli Moss", "Fay Reed"))
+    ids.update(dana=dana, eli=eli, fay=fay)
+    ids["weak"] = talk("Seeds with Dana", summary="Dana Quill will bring seeds. Dana likes peas.")
+    ids["weak_sp"] = conn.execute("INSERT INTO speaker (conversation_id, cluster, person_id, match_score) VALUES (?, 0, ?, 0.51)", (ids["weak"], dana)).lastrowid
+    conn.execute("INSERT INTO speaker (conversation_id, cluster, person_id, match_score) VALUES (?, 1, ?, 0.72)", (ids["weak"], eli))   # strong enough
+    ids["weak_task"] = task(ids["weak"], "Bring seeds", owner_person_id=dana)
+    ids["fixed"] = talk("Corrected", summary="Fay said the shed is done.")
+    sp = conn.execute("INSERT INTO speaker (conversation_id, cluster, person_id, match_score, confirmed) VALUES (?, 0, ?, 0.58, 1)", (ids["fixed"], eli)).lastrowid
+    conn.execute("INSERT INTO segment (conversation_id, idx, start_s, end_s, speaker_id, text) VALUES (?, 0, 0, 1, ?, 'The shed is done, Fayette.')", (ids["fixed"], sp))
+    conn.execute("INSERT INTO review_item (kind, conversation_id, ref_id, status, payload, created_at) VALUES ('speaker', ?, ?, 'done', ?, ?)",
+                 (ids["fixed"], sp, json.dumps({"guess_id": fay, "score": 0.58}), T))
+    conn.execute("INSERT INTO person_fact (person_id, person_name, conversation_id, value, created_at) VALUES (?, 'Fay Reed', ?, 'Has a shed.', ?)", (fay, ids["fixed"], T))
+    conn.execute("INSERT INTO person_fact (person_name, conversation_id, value, created_at) VALUES ('Speaker 2 (Eli)', ?, 'Grows peas.', ?)", (ids["weak"], T))
     # M7, M8: what a talk deleted for good left behind
     (data / "clips" / "9999").mkdir(parents=True); (data / "clips" / "9999" / "0.m4a").write_bytes(b"voice")
     conn.execute("INSERT INTO notification (channel, title, link, created_at) VALUES ('bot', 'Ready: Zebra', '/conversations/9999', ?)", (T,))
@@ -106,7 +120,7 @@ def old(tmp_path, monkeypatch):
 
 
 WANT = {"inbox": 1, "firefox_notes": 1, "utc_times": 1, "no_date": 1, "wrong_dates": 2, "merged_audio": 1, "merged_notes": 3, "doubled_tasks": 1,
-        "silent_ai": 1}
+        "silent_ai": 1, "corrected_names": 1, "unsure_names": 1, "speaker_notes": 1}
 
 
 def snapshot(cfg):
@@ -155,6 +169,14 @@ def test_apply_fixes_them_once(old, capsys):
     assert tasks("orig") == {("Speaker 1 calls the vet", "open"), ("Buy seeds", "done")}    # the original keeps its own
     paths = [r[0] for r in conn.execute("SELECT archive_path FROM recording WHERE source = 'merge'")]
     assert len(set(paths)) == 2 and all(open(p, "rb").read() == b"joined" for p in paths)
+    # Q3: the weak name is off (text, task, speaker), the 72% one stays; the corrected name is right everywhere
+    assert one("SELECT summary FROM conversation WHERE id = ?", ids["weak"]) == "Speaker 1 will bring seeds. Speaker 1 likes peas."
+    assert one("SELECT person_id FROM speaker WHERE id = ?", ids["weak_sp"]) is None
+    assert one("SELECT p.stands_for_speaker FROM task t JOIN person p ON p.id = t.owner_person_id WHERE t.id = ?", ids["weak_task"]) == ids["weak_sp"]
+    assert one("SELECT count(*) FROM speaker WHERE conversation_id = ? AND person_id = ?", ids["weak"], ids["eli"]) == 1
+    assert one("SELECT summary FROM conversation WHERE id = ?", ids["fixed"]) == "Eli said the shed is done."
+    assert one("SELECT person_name FROM person_fact WHERE value = 'Has a shed.' AND person_id = ?", ids["eli"]) == "Eli Moss"
+    assert one("SELECT person_id FROM person_fact WHERE value = 'Grows peas.'") == ids["eli"]
     # not asked for, so not touched
     assert one("SELECT sample_count FROM voiceprint") == 2 and (cfg.data_dir / "clips" / "9999" / "0.m4a").exists()
     assert one("SELECT count(*) FROM undo_action") == leftovers

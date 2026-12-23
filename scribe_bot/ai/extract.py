@@ -85,7 +85,7 @@ def estimate_cost(conn: sqlite3.Connection, conversation_id: int, ending_private
             "tokens_in_est": est["tokens_in"], "cost_usd_est": est["cost_usd"], "blocked": blocked}
 
 
-SPEAKER_N = re.compile(r"speaker (\d+)", re.IGNORECASE)
+SPEAKER_N = re.compile(r"speaker (\d+)(?:\s*\([^)]*\))?", re.IGNORECASE)   # "Speaker 2 (Alex)" too: the AI adds a name it heard
 
 
 def placeholder_name(n: int, title: str | None, started_at: str | None) -> str:
@@ -391,6 +391,8 @@ def _write_rows(conn: sqlite3.Connection, cid: int, data: dict, processed_by: st
         value = f["fact"].strip()
         if not _already_handled(value, f.get("line"), kept):
             pid = _person_id(conn, f["person"], area, create=False, conv=conv)
+            if m := SPEAKER_N.fullmatch(f["person"].strip()):
+                f = {**f, "person": f"Speaker {m.group(1)}"}   # the plain form, so naming them later finds the note
             conn.execute("INSERT INTO person_fact (person_id, person_name, conversation_id, value, ai_text, source_segment_id, created_at) "
                          "VALUES (?, ?, ?, ?, ?, ?, ?)", (pid, f["person"].strip(), cid, value, value, seg.get(f.get("line")), t))
 

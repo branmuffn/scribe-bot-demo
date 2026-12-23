@@ -18,6 +18,8 @@ from scribe_bot.pipeline import paths
 ME = 1                       # person id of Brian
 MATCH_THRESHOLD = 0.5        # M0 #3: Brian 0.87 vs other speaker 0.07
 CONFIRM_BELOW = 0.85         # weaker voice matches keep the name but ask Brian to confirm it (F7, 2026-10-20)
+NAME_FROM = 0.65             # below this it stays "Speaker N" and the match is only a guess under Needs you (Brian, 2026-12-23:
+#                              the 3 such matches he had checked were all someone else, and the AI wrote the wrong name into its notes)
 ONE_ON_ONE_SHARE = 0.95      # DECISIONS 2026-10-19 option A (#3 measured 98%)
 MERGE_MIN, MERGE_MARGIN = 0.3, 0.05  # 1:1 fast path: voice match must be clear, else go by time (check on the M14)
 

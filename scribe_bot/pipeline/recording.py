@@ -200,12 +200,15 @@ def identify_stage(ctx: StageContext) -> str:
         ctx.conn.execute("DELETE FROM speaker WHERE conversation_id = ?", (conv_id,))
         for cluster in sorted(talk):
             pid, score = matches.get(cluster, (None, None))
+            guess = pid
+            if pid not in (None, identify.ME) and score < identify.NAME_FROM:   # too weak for a name: "Speaker N"
+                pid = score = None
             sid = ctx.conn.execute(
                 "INSERT INTO speaker (conversation_id, cluster, person_id, match_score, talk_seconds) VALUES (?, ?, ?, ?, ?)",
                 (conv_id, cluster, pid, score, round(talk[cluster], 1)),
             ).lastrowid
             if pid is None:
-                unknown.append((sid, cluster, None))
+                unknown.append((sid, cluster, guess))
             elif pid != identify.ME and score < identify.CONFIRM_BELOW:  # a weak match: keep the name, ask to confirm
                 unknown.append((sid, cluster, pid))
         picked = ctx.payload.get("type")  # Brian's pick when he approved it
@@ -219,7 +222,8 @@ def identify_stage(ctx: StageContext) -> str:
         clip = clip_dir / f"speaker{cluster}.wav"
         eng.write_clip(samples, longest["start"], min(longest["end"], longest["start"] + CLIP_SECONDS), clip)
         ctx.conn.execute("UPDATE speaker SET clip_path = ? WHERE id = ?", (str(clip), sid))  # the Review page plays it
-        if guess is None and len(talk) >= BIG_TALK_SPEAKERS and talk[cluster] < BIG_TALK_MIN_S:
+        named = guess is not None and matches[cluster][1] >= identify.NAME_FROM
+        if not named and len(talk) >= BIG_TALK_SPEAKERS and talk[cluster] < BIG_TALK_MIN_S:
             # Big events (Brian, 2026-11-22): only voices that talked 2+ minutes are asked about; the rest are
             # "Don't know" from the start (still nameable on the talk page)
             ctx.conn.execute("UPDATE speaker SET unknown = 1 WHERE id = ?", (sid,))

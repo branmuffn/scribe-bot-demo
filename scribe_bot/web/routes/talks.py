@@ -217,7 +217,7 @@ def conversation_page(request: Request, cid: int, conn: sqlite3.Connection = Con
         # its "New" badge goes and its Ready ping tidies itself (notify.tidy); no write on ordinary re-visits.
         # A prefetch (the phone loading it the moment a finger touches the row, 2026-11-22) isn't an open: the page
         # itself reports the open if it's actually shown (POST /conversations/{id}/opened).
-        if "prefetch" in request.headers.get("sec-purpose", ""):
+        if "prefetch" in request.headers.get("sec-purpose", "") or request.headers.get("x-ahead"):   # or fast.js did
             unopened = True
         else:
             with db.transaction(conn):

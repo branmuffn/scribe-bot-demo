@@ -16,6 +16,7 @@ import shutil
 import sqlite3
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -288,15 +289,19 @@ def wifi(run: Runner = subprocess.run) -> int | None:
 
 
 def fast(run: Runner = subprocess.run, now: float | None = None) -> dict:
-    """Everything except Wi-Fi (about 1 s, mostly top's 1-second CPU sample)."""
-    smart = parse_smart(_out(run, ["diskutil", "info", "disk0"]) or "")
-    return {**cpu(run), **memory(run), **thermal(run),
-            "battery": parse_battery(_out(run, ["ioreg", "-rn", "AppleSmartBattery"]) or ""),
+    """Everything except Wi-Fi (about 1.5 s, mostly top's CPU sample). Asked at the same time (2026-12-24): one after the
+    other took 4.5 s, while the Status page waited."""
+    asks = (lambda: cpu(run), lambda: memory(run), lambda: thermal(run),
+            lambda: _out(run, ["diskutil", "info", "disk0"]), lambda: _out(run, ["ioreg", "-rn", "AppleSmartBattery"]),
+            lambda: _out(run, ["sysctl", "-n", "kern.boottime"]), lambda: _out(run, ["ps", "-Ao", "pid,pcpu,rss,command"]))
+    with ThreadPoolExecutor(len(asks)) as pool:
+        load, mem, heat, disk, battery, boot, procs = [f.result() for f in [pool.submit(a) for a in asks]]
+    smart = parse_smart(disk or "")
+    return {**load, **mem, **heat, "battery": parse_battery(battery or ""),
             # macOS answers "Not Supported" now and then on this disk (about 1 reading in 5 since Nov 17); that's no
             # reading, not a bad disk (Brian 2026-11-19: alert/all-clear pairs kept coming). Only a real verdict counts.
             "smart": smart, "smart_ok": None if smart is None or smart == "Not Supported" else smart == "Verified",
-            "uptime_s": parse_boottime(_out(run, ["sysctl", "-n", "kern.boottime"]) or "", now or time.time()),
-            "procs": parse_procs(_out(run, ["ps", "-Ao", "pid,pcpu,rss,command"]) or ""),
+            "uptime_s": parse_boottime(boot or "", now or time.time()), "procs": parse_procs(procs or ""),
             "disk_used_pct": _disk_pct()}
 
 

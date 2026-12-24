@@ -305,7 +305,7 @@
       return Promise.all(now.map(function (t) {   // stored under the code the M14 gave with it; changed meanwhile: the next copy asks again
         var g = got[t.id]; if (g) return c.put(lineKey({ id: t.id, lv: g.lv }), new Response(JSON.stringify(g.lines), { headers: { "content-type": "application/json" } }));
       }));
-    }).then(function () { return some(c, talks.slice(AT_ONCE)); });
+    }).then(window.sbQuiet).then(function () { return some(c, talks.slice(AT_ONCE)); });   // taps first (fast.js)
   }
 
   // ---- Keep the saved copy (Brian, 2026-12-22)
@@ -411,7 +411,7 @@
       if (VERSION && r.update && get(BUILT) !== VERSION) return r.update().then(function () { set(BUILT, VERSION); });
     }).catch(function () {});
     var later = window.requestIdleCallback || function (f) { setTimeout(f, 1500); };
-    setTimeout(function () { later(save); worker(); }, 3000);
+    setTimeout(function () { worker(); (window.sbQuiet ? window.sbQuiet() : Promise.resolve()).then(function () { later(save); }); }, 3000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

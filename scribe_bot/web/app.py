@@ -522,7 +522,8 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
     app.add_middleware(TextGZip)
     app.add_middleware(DropEmptyQuery)
 
-    from scribe_bot.web import undo
+    from scribe_bot.web import ahead, undo
+    rev = app.state.rev = ahead.Rev(cfg.db_path)
 
     def _drop_noop_undos(made: list[int]) -> None:
         try:
@@ -571,6 +572,8 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
             await run_in_threadpool(_drop_noop_undos, made)
         if request.headers.get("x-quick") == "1" and response.status_code in (302, 303):   # F138
             response = await run_in_threadpool(_quick_reply, made, response.headers.get("location", ""))
+        elif request.method == "POST" and request.headers.get("hx-request") and response.status_code in (302, 303):
+            response = await ahead.follow(app, request, response)   # one trip instead of two (ahead.py)
         # Speed log (Brian, 2026-11-22: "still not loading quickly"): the phone reads this to split M14 time from network
         response.headers["Server-Timing"] = f"app;dur={(time.perf_counter() - t0) * 1000:.0f}"
         if request.url.path.startswith("/static/") and "v=" in request.url.query and response.status_code == 200:
@@ -587,6 +590,14 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
         a = request.query_params.get("area")
         if a in AREAS:
             response.set_cookie("area", a, max_age=365 * 86400, samesite="lax")
+        if not request.url.path.startswith(("/static/", "/audio")):   # what this browser kept counts until something changes
+            if request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400 and request.url.path != "/perf":
+                rev.tapped()
+            now = await run_in_threadpool(rev.now)
+            if ahead.wanted(request):
+                ahead.keep(request, response)
+            if request.cookies.get(ahead.COOKIE) != now:
+                response.set_cookie(ahead.COOKIE, now, samesite="lax")
         return response
 
     def status() -> dict:

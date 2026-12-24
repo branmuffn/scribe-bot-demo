@@ -2764,6 +2764,12 @@ details.card.pad[open] > summary { margin-bottom: var(--s3) }
   border-right-color: transparent; border-radius: 50%; vertical-align: -.08em; animation: busy-spin .8s linear infinite; box-sizing: border-box }
 @keyframes busy-spin { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) { .busy::before { animation: none; border-right-color: currentColor; border-style: dotted } }
+/* A button that waits for the M14 (fast.js): the same ring, in the middle of the button, which keeps its size */
+.waiting { color: transparent !important; pointer-events: none }
+.waiting > * { visibility: hidden }
+.waiting::after { content: ""; position: absolute; inset: 0; margin: auto; width: 1em; height: 1em; box-sizing: border-box; border: 2px solid var(--ring, var(--ink-2));
+  border-right-color: transparent; border-radius: 50%; animation: busy-spin .8s linear infinite; visibility: visible }
+@media (prefers-reduced-motion: reduce) { .waiting::after { animation: none; border-style: dotted; border-color: var(--ring, var(--ink-2)) } }
 /* P3-09 (2026-11-26): drawn icons replaced the typed ❚❚ ▶ ☾ ✕ ✓ ↺ ↶ ＋ on buttons; they sit centred at text size */
 .sb-ring.paused > b .icon { width: 10px; height: 10px; stroke-width: 3 }
 .chart-head .chev .icon { width: 14px; height: 14px }
@@ -3099,3 +3105,11 @@ i[style*="--sc"] { background-color: var(--sc) }
   :root:not([data-theme="light"]) .off-strip.off-ok { background: #0f2e1c; color: #bbf7d0; border-color: #16a34a } }
 :root[data-theme="dark"] .off-strip { background: #3a2c0a; color: #fde7a6; border-color: #b8860b }
 :root[data-theme="dark"] .off-strip.off-ok { background: #0f2e1c; color: #bbf7d0; border-color: #16a34a }
+
+/* Small targets are easy to hit with a finger (Brian, 2026-12-24: "the buttons are quite slow and unresponsive"): beside the 24 px
+   circle a tap opened the task instead of ticking it off. Same look, 44 px to tap; "All tasks" and the ⓘ folds get 9 px more above and below. */
+@media (pointer: coarse) {
+  .tick::after { content: "" !important; position: absolute; inset: -12px; border-radius: 50%; background: none }
+  .section-head > .aside, :is(.fx-info, .steps, .teach) > summary { position: relative }
+  .section-head > .aside::after, :is(.fx-info, .steps, .teach) > summary::before { content: ""; position: absolute; inset: -9px -4px }
+}

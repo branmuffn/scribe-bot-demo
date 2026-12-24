@@ -90,7 +90,8 @@ def test_your_day_in_time_order(env):
     assert '<span class="tl-time">Today</span>' in tl
     assert f'<span class="tl-time">{today + timedelta(days=2):%a}</span>' in tl
     assert "In twenty days thing" not in tl and "Words due thing" not in tl          # due today + the next 2 only
-    assert "9:00 AM" not in tl and "5:00 AM" not in tl
+    others = re.sub(r"(?s)<a[^>]*>(?:(?!</a>).)*Weekly sync with Alex.*?</a>", "", tl)   # that one was recorded now, which may be 9:00
+    assert "Weekly sync" in tl and "9:00 AM" not in others and "5:00 AM" not in others
     assert tl.count("Overdue · ") == 0                                               # the label says it once, not twice
 
 

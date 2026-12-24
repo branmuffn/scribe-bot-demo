@@ -122,7 +122,7 @@ def test_tasks_tabs_fit_under_360_px():
 
 def test_demo_welcome_buttons_wrap_on_phones_and_win_over_the_tour_row_rule():
     import re
-    assert "@media (max-width: 520px) { .tour.demo-welcome .row { flex-wrap: wrap } }" in CSS
+    assert "@media (max-width: 520px) {\n  .tour.demo-welcome .row { flex-wrap: wrap;" in CSS
     # the fix must come after (and be more specific than) the rule that undid the older one
-    assert CSS.rindex(".tour.demo-welcome .row { flex-wrap: wrap }") > CSS.rindex(".tour .row { flex-wrap: nowrap")
+    assert CSS.rindex(".tour.demo-welcome .row { flex-wrap: wrap;") > CSS.rindex(".tour .row { flex-wrap: nowrap")
     assert re.search(r"\.tour \.row \{ flex-wrap: nowrap", CSS)

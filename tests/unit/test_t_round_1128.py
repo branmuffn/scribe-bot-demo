@@ -116,7 +116,7 @@ def test_t07_pinned_bars_follow_the_top_bar():
 
 # T10: tour: the ring sat under the bars; Next wrapped; the page scrolled under it
 def test_t10_tour_stays_put_and_rings_inside_the_visible_area():
-    assert "function tourZone()" in APP and "top = Math.max(r.top - pad, z.top), bot = Math.min(r.bottom + pad, z.bot)" in APP
+    assert "function tourZone()" in APP and "top = Math.max(r.top - pad.y, z.top), bot = Math.min(r.bottom + pad.y, z.bot)" in APP
     assert "tourSpot.scrollIntoView" not in APP
     assert "html.tour-on { overflow: hidden" in CSS and ".tour .row { flex-wrap: nowrap }" in CSS
 

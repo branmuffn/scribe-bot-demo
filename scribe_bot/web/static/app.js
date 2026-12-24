@@ -406,7 +406,7 @@ window.sbSmooth = (function () {
     { path: "/inbox", spot: "#inbox-list .in-row|#inbox-list .item|.page-head", title: "Inbox: recordings waiting for a choice",
       text: "Each recording from your phone shows up here within seconds. Summarize = AI notes and tasks (the cost shows first). Transcribe = free, done on " + sbMachine() + ".",
       // T3 sweep (2026-12-08): with automatic processing (the default) new recordings don't wait here, so say so
-      textAuto: "New recordings from your phone are transcribed on their own (free, on " + sbMachine() + "), so this list is often empty. Anything that still needs a choice waits here: Summarize = AI notes and tasks (the cost shows first)." },
+      textAuto: "New recordings from your phone are transcribed on their own (free, on " + sbMachine() + "). Only the ones that still need a choice wait here: Summarize = AI notes and tasks (the cost shows first)." },
     { path: "/conversations", spot: "#conv-list .item|.page-head", title: "Talks: everything you recorded",
       text: "Every talk, newest first. Search, Filter and Sort sit on top; Select picks several and the bin is Trash. Tap a talk to open it." },
     { path: "conv", spot: "#check-strip|.conv-head", title: "A talk: what matters first",
@@ -444,13 +444,25 @@ window.sbSmooth = (function () {
     var card = document.getElementById("tour"), bot = card && !card.hidden ? card.getBoundingClientRect().top - 10 : innerHeight;
     return { top: Math.max(0, top), bot: bot };
   }
+  // The ring keeps 6 px of air around its spot, but never reaches into what stands next to it (2026-12-24: it cut off
+  // the bottom of the speaker bar above the counts, and the top of the next row in the lists).
+  function tourPad(r) {
+    var pad = { x: 9, y: 9 };
+    for (var n = tourSpot; n && n.parentElement && n.id !== "content" && !n.matches(".topbar, .dtop"); n = n.parentElement)
+      [].forEach.call(n.parentElement.children, function (el) {
+        var s = el.getBoundingClientRect(); if (el === n || !s.width || !s.height) return;
+        if (s.left < r.right && s.right > r.left) { if (s.bottom <= r.top + 1) pad.y = Math.min(pad.y, r.top - s.bottom); else if (s.top >= r.bottom - 1) pad.y = Math.min(pad.y, s.top - r.bottom); }
+        if (s.top < r.bottom && s.bottom > r.top) { if (s.right <= r.left + 1) pad.x = Math.min(pad.x, r.left - s.right); else if (s.left >= r.right - 1) pad.x = Math.min(pad.x, s.left - r.right); }
+      });
+    return { x: Math.max(0, Math.min(6, pad.x - 3)), y: Math.max(0, Math.min(6, pad.y - 3)) };   // 3 = the ring itself
+  }
   function placeHole() {
     var hole = document.getElementById("tour-hole"); if (!hole) return;
     if (!tourSpot || !tourState()) { hole.hidden = true; return; }
-    var z = tourZone(), r = tourSpot.getBoundingClientRect(), pad = 6, top = Math.max(r.top - pad, z.top), bot = Math.min(r.bottom + pad, z.bot);
+    var z = tourZone(), r = tourSpot.getBoundingClientRect(), pad = tourPad(r), top = Math.max(r.top - pad.y, z.top), bot = Math.min(r.bottom + pad.y, z.bot);
     hole.hidden = false;
-    hole.style.left = (r.left - pad) + "px"; hole.style.top = top + "px";
-    hole.style.width = (r.width + pad * 2) + "px"; hole.style.height = Math.max(bot - top, 0) + "px";
+    hole.style.left = (r.left - pad.x) + "px"; hole.style.top = top + "px";
+    hole.style.width = (r.width + pad.x * 2) + "px"; hole.style.height = Math.max(bot - top, 0) + "px";
   }
   addEventListener("scroll", placeHole, { passive: true }); addEventListener("resize", placeHole);
   /* SB-10 (a11y, 2026-12-08): the tour card and the welcome card take the focus when they show (the card itself, with
@@ -482,7 +494,8 @@ window.sbSmooth = (function () {
     document.documentElement.classList.remove("bars-away");
     if (tourSpot) { tourSpot.classList.add("tour-spot");
       var z = tourZone(), r = tourSpot.getBoundingClientRect();
-      window.scrollTo({ top: Math.max(0, scrollY + r.top - z.top - 14), behavior: "instant" }); }
+      var y = scrollY + r.top, fits = y - 14 >= z.top && y + r.height + 14 <= z.bot;   // in view from the page's top = no scroll, so nothing above it is cut
+      window.scrollTo({ top: fits ? 0 : Math.max(0, y - z.top - 14), behavior: "instant" }); }
     placeHole(); setTimeout(placeHole, 60); setTimeout(placeHole, 350);
     takeFocus(card);
   }

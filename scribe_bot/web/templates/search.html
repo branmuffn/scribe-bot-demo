@@ -8,7 +8,7 @@
 {% elif h.cid %}{% set href = "/conversations/" ~ h.cid ~ ('?tx=1#L' ~ h.line if h.line is defined and h.line is number else '#sec-summary' if h.kind == 'summary' else '') %}
 {% else %}{% set href = "/tasks" %}{% endif %}
 <div class="item tap-row hit"><div class="item-main">
-  <a class="item-link snip" href="{{ href }}">{{ h.snip|demo_names|e|replace('[[', '<mark>'|safe)|replace(']]', '</mark>'|safe) }}</a>
+  <a class="item-link snip" href="{{ href }}">{{ h.snip|demo_names|near_hit|e|replace('[[', '<mark>'|safe)|replace(']]', '</mark>'|safe) }}</a>
   <div class="item-sub"><span class="badge badge-outline">{{ kinds.get(h.kind, h.kind|capitalize) }}</span>
     {% if title %}<span>{{ title }}</span>{% endif %}{% if h.said_by %}<span>{{ h.said_by }}</span>{% endif %}
     {% if h.line is defined and h.line is number %}<span>line {{ h.line + 1 }}</span>{% endif %}</div>

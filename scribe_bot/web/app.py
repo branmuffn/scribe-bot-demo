@@ -85,6 +85,24 @@ templates.env.filters["demo_names"] = lambda v: settings.demo_display(v, _demo_n
 # Every static file counts (2026-11-25: only the CSS/JS did, so a new logo alone would have kept the old cached one).
 templates.env.globals["asset_v"] = hashlib.sha256(b"".join(
     f.name.encode() + f.read_bytes() for f in [*sorted((WEB / "static").iterdir()), WEB / "lean.py"] if f.is_file())).hexdigest()[:10]
+
+
+HIT_LEAD = 24            # letters kept in front of the found word: a result is one line, and on a phone the word itself was cut off
+
+
+def near_hit(snip: str | None) -> str:
+    """The snippet with the found word near its start: a long run-up is cut at a word."""
+    text = snip or ""
+    at = text.find("[[")
+    if at <= HIT_LEAD:
+        return text
+    lead = text[at - HIT_LEAD:at]
+    if not text[at - HIT_LEAD - 1].isspace():   # began inside a word: leave that piece out
+        lead = lead.split(" ", 1)[-1] if " " in lead else ""
+    return "… " + lead.lstrip(" …") + text[at:]
+
+
+templates.env.filters["near_hit"] = near_hit
 templates.env.filters["duration"] = progress.duration_label
 
 

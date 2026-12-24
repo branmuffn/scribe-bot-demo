@@ -17,7 +17,7 @@ TALKED = "(SELECT coalesce(sum(s.talk_seconds), 0) FROM speaker s WHERE s.person
 # Brian, 2026-11-26 ("filter pills for all search bars"): People gets the same Filter pill as the other lists
 PEOPLE_HAS = {"open": ("Open items with you", f"EXISTS (SELECT 1 FROM task t WHERE t.status = 'open' AND {LIVE_TASK} AND "
                        f"(t.owner_person_id = p.id OR (t.owner_person_id = {ME} AND {I_OWE_THEM.replace('?', 'p.id')})))"),
-              "notes": ("Has notes", "EXISTS (SELECT 1 FROM person_fact f WHERE f.person_id = p.id)")}
+              "notes": ("Has notes", f"EXISTS (SELECT 1 FROM person_fact f WHERE f.person_id = p.id AND coalesce(f.confirmed, 1) != 0 AND {live('f')})")}
 PEOPLE_WHEN = {"7": ("Last 7 days", 7), "30": ("Last 30 days", 30), "older": ("Not in 30 days", -30)}
 
 
@@ -70,7 +70,7 @@ def unnamed_voices(conn: sqlite3.Connection) -> list[sqlite3.Row]:
         "SELECT p.id AS pid, s.id AS sid, s.clip_path, s.talk_seconds, c.id AS cid, "
         "coalesce(nullif(c.short_title, ''), c.title) AS conv_title, coalesce(c.started_at, c.created_at) AS at, "
         f"(SELECT count(*) FROM task t WHERE t.owner_person_id = p.id AND t.status = 'open' AND {LIVE_TASK}) AS n_tasks, "
-        "(SELECT count(*) FROM person_fact f WHERE f.person_id = p.id) AS n_facts, "
+        "(SELECT count(*) FROM person_fact f WHERE f.person_id = p.id AND coalesce(f.confirmed, 1) != 0) AS n_facts, "
         "(SELECT count(*) FROM speaker x WHERE x.conversation_id = c.id AND x.id <= s.id) AS num "
         "FROM person p JOIN speaker s ON s.id = p.stands_for_speaker JOIN conversation c ON c.id = s.conversation_id "
         "WHERE c.deleted_at IS NULL ORDER BY at DESC").fetchall()
@@ -154,7 +154,7 @@ def person_page(request: Request, pid: int, n: int = PAGE, conn: sqlite3.Connect
     voice = conn.execute("SELECT sum(sample_count) FROM voiceprint WHERE person_id = ?", (pid,)).fetchone()[0]
     return render(request, "person.html", "people", conn, ai_busy=ai_jobs.pending_ids(conn), p=p, facts=facts, they_owe=they_owe, i_owe=i_owe, convs=convs, n_convs=n_convs,
                   talk_time=talk.with_person(conn, pid) if pid != ME else None,
-                  speaking={d: talk.speaking_trend(conn, d) for d in (7, 30)} if pid == ME else None,
+                  speaking=talk.speaking_trends(conn, (7, 30)) if pid == ME else None,
                   aliases=", ".join(json.loads(p["aliases"] or "[]")), voice=voice, people=people(conn))
 
 
@@ -360,11 +360,13 @@ def fact_kind(request: Request, fid: int, kind: str = Form(...), conn: sqlite3.C
 def fact_person(request: Request, fid: int, person_id: OptId = None, new_name: str = Form(""),
                 conn: sqlite3.Connection = Conn):
     """Change person on a people note (the AI attached it to the wrong person). The note stays kept."""
-    if not conn.execute("SELECT 1 FROM person_fact WHERE id = ?", (fid,)).fetchone():
+    f = conn.execute("SELECT value, conversation_id FROM person_fact WHERE id = ?", (fid,)).fetchone()
+    if f is None:
         raise HTTPException(404, "That note isn't here any more")
     with db.transaction(conn):
         pid = person_from_form(conn, person_id, new_name)
         name = conn.execute("SELECT name FROM person WHERE id = ?", (pid,)).fetchone()[0]
         undo.save(conn, f"Moved a note to {name}", [("person_fact", fid)])
         conn.execute("UPDATE person_fact SET person_id = ?, person_name = ? WHERE id = ?", (pid, name, fid))
+        index(conn, "fact", fid, f["conversation_id"], f"{name}: {f['value']}")   # search says the new name too
     return back(request)

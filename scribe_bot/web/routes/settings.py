@@ -188,8 +188,10 @@ def costs_page(request: Request, conn: sqlite3.Connection = Conn):
 def costs_match_console(spent: str = Form(...), credits: str = Form(""), conn: sqlite3.Connection = Conn):
     """Brian typed what the Anthropic console shows; this month's spend now matches it (see costs.match_console)."""
     try:
-        amount = float(spent.strip().lstrip("$"))
-        left = float(credits.strip().lstrip("$")) if credits.strip() else None
+        amount = float(spent.strip().lstrip("$").replace(",", ""))
+        left = float(credits.strip().lstrip("$").replace(",", "")) if credits.strip() else None
+        if not all(abs(x) < 1e9 for x in (amount, left or 0)):   # "nan" and "inf" are numbers to Python
+            raise ValueError
     except ValueError:
         return RedirectResponse("/costs?matched=bad#console", status_code=303)
     gap = costs.match_console(conn, amount, left)

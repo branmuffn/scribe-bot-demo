@@ -334,7 +334,7 @@
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState !== "visible") { away = Date.now(); return; }
     if (!onOffline && !down && away && Date.now() - away > 60000) checking = probe().then(function () {
-      var a = tapped; checking = tapped = null;
+      var a = tapped; checking = tapped = null; busyLine(false);
       if (a && document.contains(a)) a.click();
     });
     away = 0;
@@ -342,8 +342,9 @@
   document.addEventListener("click", function (e) {
     var a = checking && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.target.closest && e.target.closest("a[href]");
     if (!a || a.target || a.hasAttribute("download") || a.getAttribute("href").charAt(0) === "#" || new URL(a.href, location.href).origin !== location.origin) return;
-    e.preventDefault(); e.stopImmediatePropagation(); tapped = a;
+    e.preventDefault(); e.stopImmediatePropagation(); tapped = a; busyLine(true);
   }, true);
+  function busyLine(on) { var p = document.querySelector(".progress"); if (p) p.classList.toggle("htmx-request", on); }   // the tap is seen at once
 
   // ---- Links and forms with no connection
   var NAMES = { inbox: "Inbox", search: "Search", settings: "Settings", capture: "Add recording", review: "Review", status: "Status",

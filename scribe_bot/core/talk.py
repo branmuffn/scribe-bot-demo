@@ -82,19 +82,20 @@ def _speaking_from(rows: list[sqlite3.Row], person_id: int) -> dict | None:
             "counts": counts, "top_fillers": sorted(counts.items(), key=lambda kv: -kv[1])[:3]}
 
 
-def _lines(conn: sqlite3.Connection, where: str, args: tuple) -> dict[int, list]:
+def _lines(conn: sqlite3.Connection, person_id: int, where: str, args: tuple) -> dict[int, list]:
+    """Every line with its speaker; the words only of this person (nobody else's are counted)."""
     out: dict[int, list] = {}
     for r in conn.execute(
-            "SELECT g.conversation_id, g.start_s, g.end_s, g.text, s.person_id FROM segment g "
+            "SELECT g.conversation_id, g.start_s, g.end_s, CASE WHEN s.person_id = ? THEN g.text END AS text, s.person_id FROM segment g "
             "LEFT JOIN speaker s ON s.id = g.speaker_id JOIN conversation c ON c.id = g.conversation_id "
-            f"WHERE c.deleted_at IS NULL AND {where} ORDER BY g.conversation_id, g.idx", args):
+            f"WHERE c.deleted_at IS NULL AND {where} ORDER BY g.conversation_id, g.idx", (person_id, *args)):
         out.setdefault(r["conversation_id"], []).append(r)
     return out
 
 
 def speaking(conn: sqlite3.Connection, conversation_id: int, person_id: int = ME) -> dict | None:
     """Brian's speaking stats for one conversation: pace, longest stretch, questions, filler words."""
-    return _speaking_from(_lines(conn, "g.conversation_id = ?", (conversation_id,)).get(conversation_id, []), person_id)
+    return _speaking_from(_lines(conn, person_id, "g.conversation_id = ?", (conversation_id,)).get(conversation_id, []), person_id)
 
 
 def pace_by_speaker(conn: sqlite3.Connection, conversation_id: int) -> dict[int, float]:
@@ -109,9 +110,20 @@ def pace_by_speaker(conn: sqlite3.Connection, conversation_id: int) -> dict[int,
 
 def speaking_trend(conn: sqlite3.Connection, days: int, person_id: int = ME) -> dict | None:
     """The same stats combined across conversations from the last `days` days."""
-    since = (date.today() - timedelta(days=days)).isoformat()
-    per = [s for rows in _lines(conn, "coalesce(c.started_at, c.created_at) >= ?", (since,)).values()
-           if (s := _speaking_from(rows, person_id))]
+    return speaking_trends(conn, (days,), person_id)[days]
+
+
+def speaking_trends(conn: sqlite3.Connection, periods: tuple[int, ...], person_id: int = ME) -> dict[int, dict | None]:
+    """The trend for several periods, from one read: the longest one holds the others."""
+    since = {d: (date.today() - timedelta(days=d)).isoformat() for d in periods}
+    first = since[max(periods)]
+    at = dict(conn.execute("SELECT id, coalesce(started_at, created_at) FROM conversation WHERE coalesce(started_at, created_at) >= ?", (first,)).fetchall())
+    per = {cid: s for cid, rows in _lines(conn, person_id, "coalesce(c.started_at, c.created_at) >= ?", (first,)).items()
+           if (s := _speaking_from(rows, person_id))}
+    return {d: _together([s for cid, s in per.items() if at[cid] >= since[d]]) for d in periods}
+
+
+def _together(per: list[dict]) -> dict | None:
     if not per:
         return None
     seconds = sum(s["seconds"] for s in per)

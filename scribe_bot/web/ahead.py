@@ -17,12 +17,15 @@ import re
 import sqlite3
 import threading
 import time
+from datetime import date, datetime, timedelta, timezone
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from starlette.requests import Request
 from starlette.responses import Response
+
+from scribe_bot.core import machine
 
 KEEP_S = 300
 PAGES = re.compile(r"/|/(inbox|conversations|people|tasks)|/conversations/\d+")
@@ -31,7 +34,7 @@ COOKIE = "rev"
 
 # Housekeeping no list or talk shows (the worker's heartbeat alone is saved every few seconds), and the long texts, which
 # only change together with a row of another table or through a tap (`tapped`).
-QUIET = re.compile(r"(machine_sample|schedule_run|stage_run|backup_run|schema_migrations|segment|voiceprint|recording_peek|undo_action|search_\w+|sqlite_\w+)")
+QUIET = re.compile(r"(machine_sample|schedule_run|stage_run|backup_run|schema_migrations|segment|voiceprint|undo_action|search_\w+|sqlite_\w+)")
 
 
 class Rev:
@@ -60,10 +63,24 @@ class Rev:
                 seen = self.conn.execute("PRAGMA data_version").fetchone()[0]
                 if seen != self.seen:
                     self.mark, self.seen = self._read(), seen
-                return f"{self.start}.{self.taps}.{file:x}.{self.mark}"
+                return f"{self.start}.{self.taps}.{file:x}.{self.mark}.{self._clock()}"
             except (OSError, sqlite3.Error):
                 self.conn = None
                 return f"{self.start}.x{time.time_ns()}"   # can't tell: nothing kept counts
+
+    def _clock(self) -> str:
+        """What the pages show that changes without a counted table changing: the day, a reminder or snooze whose time
+        has come, a worker gone silent, and the M14 line (read from the quiet machine_sample)."""
+        t = datetime.now(timezone.utc)
+        late = self.conn.execute(
+            "SELECT (SELECT count(*) FROM review_item WHERE snoozed_until <= ?1), (SELECT count(*) FROM task WHERE remind_at <= ?1), "
+            "(SELECT count(*) FROM setting WHERE key LIKE 'later:%' AND value <= ?1), "
+            "(SELECT count(*) FROM setting WHERE key = 'worker_heartbeat' AND value < ?2)",
+            (t.isoformat(timespec="seconds"), (t - timedelta(seconds=180)).isoformat(timespec="seconds"))).fetchone()
+        rows = self.conn.cursor()
+        rows.row_factory = sqlite3.Row
+        said = repr((date.today(), late, machine.needs_attention(rows)))
+        return hashlib.blake2b(said.encode(), digest_size=3).hexdigest()
 
     def _read(self) -> str:
         h = hashlib.blake2b(digest_size=6)

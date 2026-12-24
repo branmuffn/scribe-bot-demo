@@ -33,13 +33,13 @@
     return out.filter(function (h) { return h !== here() && !good(h) && !now[h]; });
   }
   function load(h) {
-    var c = new AbortController(), v = rev();
+    var c = new AbortController(), v = rev(), t = setTimeout(function () { c.abort(); }, 30000);
     now[h] = { stop: function () { c.abort(); }, done: fetch(h, { headers: { "X-Ahead": "1" }, credentials: "same-origin", cache: "reload", priority: "low", signal: c.signal })
       .then(function (r) { return r.text().then(function () { return r.ok && /max-age/.test(r.headers.get("cache-control") || ""); }); })
       .then(function (ok) {
         if (ok && v && rev() === v) { ready[h] = { v: v, at: Date.now() }; try { sessionStorage.setItem("sbReady", JSON.stringify(ready)); } catch (_) {} }
         return ok;
-      }, function () { return false; }).then(function (ok) { delete now[h]; return ok; }) };
+      }, function () { return false; }).then(function (ok) { clearTimeout(t); delete now[h]; return ok; }) };
     return now[h].done;
   }
   function round() {
@@ -63,19 +63,19 @@
   };
 
   // ---- 2. Every tap answers at once
-  var bar = document.querySelector(".progress"), lit = null, by = null;
+  var bar = document.querySelector(".progress"), lit = null, by = null, turn = 0, still = 0;
   function going(a) {
-    leaving = Date.now(); if (bar) bar.classList.add("htmx-request");
+    leaving = Date.now(); turn++; unlight(); if (bar) bar.classList.add("htmx-request");
     var nav = a && a.closest(".tabbar, .navlist");
     if (nav && !a.classList.contains("on")) {
       lit = { was: nav.querySelector("a.on"), a: a }; if (lit.was) lit.was.classList.remove("on"); a.classList.add("on");
     }
-    setTimeout(stay, 12000);
+    clearTimeout(still); still = setTimeout(stay, 12000);
   }
+  function unlight() { if (lit) { lit.a.classList.remove("on"); if (lit.was) lit.was.classList.add("on"); lit = null; } }
   function hush(but) { Object.keys(now).forEach(function (k) { if (k !== but) now[k].stop(); }); }   // the line is for this tap now
   function stay() {   // still here (the page came back from the browser's memory, or it was a download)
-    leaving = 0; if (bar) bar.classList.remove("htmx-request");
-    if (lit) { lit.a.classList.remove("on"); if (lit.was) lit.was.classList.add("on"); lit = null; }
+    leaving = 0; turn++; clearTimeout(still); unlight(); if (bar) bar.classList.remove("htmx-request");
     document.querySelectorAll(".waiting").forEach(unwait);
   }
   function wait(b) {
@@ -86,6 +86,7 @@
   }
   function unwait(b) { if (!b) return; b.classList.remove("waiting"); b.removeAttribute("aria-busy"); b.style.removeProperty("--ring"); if (b._rel) { b.style.position = ""; delete b._rel; } }
   addEventListener("pageshow", function (e) { if (e.persisted) stay(); });
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState !== "visible") hush(); });   // the line may be dead when he comes back: a tap would wait for it
   window.addEventListener("click", function (e) {
     var a = e.target.closest && e.target.closest("a[href]");
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.hasAttribute("download") || a.matches("[hx-get], [hx-post]")) return;
@@ -94,18 +95,18 @@
     going(a);
     hush(h);
     if (!now[h]) return;
-    e.preventDefault();   // it is on its way already: use that one
-    Promise.race([now[h].done, new Promise(function (go) { setTimeout(go, 4000); })]).then(function () { location.assign(u.href); });
+    var t = turn; e.preventDefault();   // it is on its way already: use that one
+    Promise.race([now[h].done, new Promise(function (go) { setTimeout(go, 4000); })]).then(function () { if (t === turn) location.assign(u.href); });   // unless he tapped something else since
   });
   document.addEventListener("submit", function (e) { by = e.submitter; }, true);
   document.addEventListener("htmx:beforeRequest", function (e) {   // a form the page sends by itself
     var f = e.detail.elt; if (!f || f.tagName !== "FORM" || f.hasAttribute("data-quick") || !by || !f.contains(by) && by.form !== f) return;
-    var b = by; wait(b); hush(); f.addEventListener("htmx:afterRequest", function () { unwait(b); }, { once: true });
+    var b = by; if (leaving) stay(); wait(b); hush(); f.addEventListener("htmx:afterRequest", function () { unwait(b); }, { once: true });
   });
 
   // ---- 3. Plain forms, in place
   var LIST = /^\/($|(tasks|conversations|inbox|people|notifications|cleanup|processing|search)$|people\/\d+$)/, TALK = /^\/conversations\/\d+$/;
-  var PILLS = /^\/conversations\/\d+\/(area|type|tags(\/\d+\/(keep|remove))?)$/, at = null;
+  var PILLS = /^\/conversations\/\d+\/(area|type|tags(\/\d+\/(keep|remove))?)$/, at = null, line = [];
   function place(f, act) {
     if (LIST.test(location.pathname) && f.closest("#content, #undo-bar")) return "content";
     return TALK.test(location.pathname) && PILLS.test(act) && f.closest("#tags") ? "tags" : "";
@@ -113,24 +114,42 @@
   window.addEventListener("submit", function (e) {
     var f = e.target, b = e.submitter, act = f.getAttribute && f.getAttribute("action") || "";
     if (e.defaultPrevented || !f.getAttribute || (f.getAttribute("method") || "").toLowerCase() !== "post" || f.target) return;
-    if (at) { e.preventDefault(); return; }   // one at a time: the page is about to change
+    var id = act.charAt(0) === "/" && f.enctype !== "multipart/form-data" && window.htmx && place(f, act), t = { f: f, b: b, act: act, id: id, v: values(f, b) };
+    if (at) {   // one at a time, because the page is about to change: this one goes right after
+      e.preventDefault(); if (f === at.f) return;
+      delete f.dataset.sentAt; wait(b);
+      if (!line.some(function (x) { return x.f === f || (x.act === act && x.v === t.v); })) line.push(t);
+      return;
+    }
+    if (leaving) stay();
     wait(b); hush();
-    var id = act.charAt(0) === "/" && f.enctype !== "multipart/form-data" && window.htmx && place(f, act);
-    if (!id || !document.getElementById(id)) { leaving = Date.now(); if (bar) bar.classList.add("htmx-request"); setTimeout(stay, 12000); return; }
-    e.preventDefault();
-    var v = {}, s = document.createElement("span"), fd;
+    if (!id || !document.getElementById(id)) { leaving = Date.now(); if (bar) bar.classList.add("htmx-request"); clearTimeout(still); still = setTimeout(stay, 12000); return; }
+    e.preventDefault(); send(t);
+  });
+  function values(f, b) {
+    var v = {}, fd;
     try { fd = new FormData(f, b || undefined); } catch (_) { fd = new FormData(f); if (b && b.name) fd.append(b.name, b.value); }
     fd.forEach(function (x, k) { v[k] = k in v ? [].concat(v[k], x) : x; });
-    var set = { "hx-post": act, "hx-vals": JSON.stringify(v), "hx-trigger": "sb-go", "hx-target": "#" + id, "hx-select": "#" + id, "hx-swap": "outerHTML",
+    return JSON.stringify(v);
+  }
+  function send(t) {
+    var f = t.f, b = t.b, act = t.act, id = t.id, s = document.createElement("span");
+    var set = { "hx-post": act, "hx-vals": t.v, "hx-trigger": "sb-go", "hx-target": "#" + id, "hx-select": "#" + id, "hx-swap": "outerHTML",
                 "hx-select-oob": "#undo-bar", "hx-push-url": "false" };
     s.hidden = true; Object.keys(set).forEach(function (k) { s.setAttribute(k, set[k]); });
     at = { s: s, f: f, b: b, act: act, keys: f.contains(document.activeElement), y: scrollY };
     s.addEventListener("htmx:afterRequest", function () {
       var was = at; unwait(b); delete f.dataset.sentAt;
-      setTimeout(function () { if (at === was) at = null; s.remove(); }, 200);   // the new parts settle first
+      setTimeout(function () { if (at === was) at = null; s.remove(); next(); }, 200);   // the new parts settle first
     });
     document.body.appendChild(s); htmx.process(s); htmx.trigger(s, "sb-go");
-  });
+  }
+  function next() {
+    var t = !at && !leaving && line.shift(); if (!t) return;
+    if (t.id && document.getElementById(t.id)) { send(t); return; }
+    unwait(t.b); if (!t.f.isConnected) return;
+    t.f.dataset.asked = "1"; t.f.requestSubmit(t.b || undefined); delete t.f.dataset.asked;   // he already said yes to its question
+  }
   function mine(e) { var c = e.detail && e.detail.requestConfig; return !!at && !!c && c.elt === at.s; }
   document.addEventListener("htmx:beforeSwap", function (e) {
     if (!mine(e) || !e.detail.shouldSwap) return;

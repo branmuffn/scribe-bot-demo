@@ -316,7 +316,10 @@ def iso_day(due) -> str | None:
     """The due date when it's a real one. A due the AI wrote in words ("2 weeks") has none, so it can't be compared:
     as text it sorts before "2026-…" and showed as "Overdue · 2 wks" (web review, 2026-12-22)."""
     d = str(due or "")[:10]
-    return d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) else None
+    try:   # "2026-11-31" looks like a date but isn't one: it broke the Today page
+        return d if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d) and datetime.strptime(d, "%Y-%m-%d") else None
+    except ValueError:
+        return None
 
 
 templates.env.filters["iso_day"] = iso_day

@@ -16,7 +16,7 @@ def conv_where(request: Request, person, type, start, end, unsorted) -> tuple[li
     if type:
         where.append("c.type = ?"); args.append(type)
     tag = request.query_params.get("tag")
-    if tag and tag.isdigit():   # M4: Filter › Tag
+    if tag and tag.isdecimal():   # M4: Filter › Tag
         where.append("EXISTS (SELECT 1 FROM conversation_tag ct WHERE ct.conversation_id = c.id AND ct.tag_id = ?)"); args.append(int(tag))
     for clause, at in day_clauses(start, end):
         where.append(clause); args.append(at)
@@ -68,7 +68,7 @@ def conversations_page(request: Request, person: int | None = None, type: str | 
     where, args = conv_where(request, person, type, start, end, unsorted)
     night_q = request.query_params.get("night", "")
     try:   # F70: a date that can't be (2026-02-30, from a mangled link) crashed the list; it's ignored now
-        day = date.today() if night_q == "1" else date.fromisoformat(night_q) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", night_q) else None
+        day = date.today() if night_q == "1" else date.fromisoformat(night_q) if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", night_q) else None
     except ValueError:
         day = None
     night = day is not None
@@ -89,7 +89,7 @@ def conversations_page(request: Request, person: int | None = None, type: str | 
                   unsorted=unsorted, n_unsorted=n_unsorted, all_tags=tags_svc.counts(conn), jobs=now_jobs, night=night,
                   ai_busy=ai_jobs.pending_ids(conn), night_label=("last night" if not night or day == date.today() else "the night before " + day.strftime("%b %-d")),
                   orders=CONV_ORDERS, f={"person": person, "type": type or "", "start": start or "", "end": end or "",
-                                         "order": order if order in CONV_ORDERS else "newest", "tag": tag if tag.isdigit() else "",
+                                         "order": order if order in CONV_ORDERS else "newest", "tag": tag if tag.isdecimal() else "",
                                          "q": (request.query_params.get("q") or "").strip()[:100]})
 
 

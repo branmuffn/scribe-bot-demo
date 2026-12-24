@@ -19,7 +19,7 @@ def names(conn: sqlite3.Connection) -> list[str]:
 
 def counts(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in conn.execute(
-        "SELECT t.id, t.name, count(ct.conversation_id) AS n FROM tag t LEFT JOIN conversation_tag ct ON ct.tag_id = t.id "
+        "SELECT t.id, t.name, count(c.id) AS n FROM tag t LEFT JOIN conversation_tag ct ON ct.tag_id = t.id "
         "LEFT JOIN conversation c ON c.id = ct.conversation_id AND c.deleted_at IS NULL GROUP BY t.id ORDER BY t.name COLLATE NOCASE")]
 
 

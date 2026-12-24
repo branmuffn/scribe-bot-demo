@@ -68,7 +68,7 @@ def add_task(request: Request, title: str = Form(...), owner: str = Form(""), du
              conn: sqlite3.Connection = Conn):
     if not title.strip():
         raise HTTPException(400, "Title needed")
-    if not owner.isdigit() or not conn.execute("SELECT 1 FROM person WHERE id = ?", (int(owner),)).fetchone():
+    if not owner.isdecimal() or not conn.execute("SELECT 1 FROM person WHERE id = ?", (int(owner),)).fetchone():
         raise HTTPException(400, "Pick who it's for")
     owner = int(owner)
     t = db.now()
@@ -144,7 +144,7 @@ def task_keep(request: Request, tid: int, conn: sqlite3.Connection = Conn):
 def task_reopen(request: Request, tid: int, waited: str = Form(""), conn: sqlite3.Connection = Conn):
     if _already_ticked(task_or_404(conn, tid), False, waited):
         return back(request, "/tasks")
-    conn.execute("UPDATE task SET status = 'open', closed_as = NULL, closed_note = NULL, kept = 1, updated_at = ? WHERE id = ?", (db.now(), tid))
+    conn.execute("UPDATE task SET status = 'open', closed_as = NULL, closed_note = NULL, archived_at = NULL, kept = 1, updated_at = ? WHERE id = ?", (db.now(), tid))
     return back(request, "/tasks")
 
 
@@ -152,6 +152,8 @@ def task_reopen(request: Request, tid: int, waited: str = Form(""), conn: sqlite
 def task_edit(request: Request, tid: int, title: str = Form(...), owner: int = Form(ME), due: str = Form(""),
               conn: sqlite3.Connection = Conn):
     t = task_or_404(conn, tid)
+    if not title.strip():
+        raise HTTPException(400, "A task needs a title")
     if not conn.execute("SELECT 1 FROM person WHERE id = ?", (owner,)).fetchone():   # R5-03: merged/deleted elsewhere
         raise HTTPException(409, "That person was merged or removed on another device. Reload and pick again.")
     changed = (title.strip(), owner, due or None) != (t["title"], t["owner_person_id"], t["due"])
@@ -233,8 +235,8 @@ def trash_bulk(request: Request, what: str, ids: str = Form(...), conn: sqlite3.
     talks out of Trash at once and deletes them for good once the Undo time is over (trash.purge_due; their audio goes
     in the nightly clean-up)."""
     picked = [x.strip() for x in ids.split(",")]
-    cids = [int(x[1:]) for x in picked if x[:1] == "c" and x[1:].isdigit()]
-    rids = [int(x[1:]) for x in picked if x[:1] == "r" and x[1:].isdigit()]
+    cids = [int(x[1:]) for x in picked if x[:1] == "c" and x[1:].isdecimal()]
+    rids = [int(x[1:]) for x in picked if x[:1] == "r" and x[1:].isdecimal()]
     cids = [c for c in dict.fromkeys(cids) if conn.execute(
         "SELECT 1 FROM conversation WHERE id = ? AND deleted_at IS NOT NULL AND purge_at IS NULL", (c,)).fetchone()]
     if what == "restore":

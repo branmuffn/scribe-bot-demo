@@ -19,9 +19,11 @@ def week(request: Request, conn: sqlite3.Connection) -> dict:
     since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
     a, args = area_clause(area_of(request), "c.area")
     ta, targs = area_clause(area_of(request), "t.area")
-    return {"since": (date.today() - timedelta(days=7)).isoformat(), "speaking": talk.speaking_trend(conn, 7),
+    first = (date.today() - timedelta(days=7)).isoformat()
+    from_day, at = day_clauses(first, None)[0]   # the same whole days as the list the tile opens
+    return {"since": first, "speaking": talk.speaking_trend(conn, 7),
             "conversations": conn.execute("SELECT count(*) FROM conversation c WHERE c.deleted_at IS NULL "
-                                          f"AND coalesce(c.started_at, c.created_at) >= ?{a}", [since, *args]).fetchone()[0],
+                                          f"AND {from_day}{a}", [at, *args]).fetchone()[0],
             "done": conn.execute(f"SELECT count(*) FROM task t WHERE t.status = 'done' AND t.closed_as IS NULL AND t.owner_person_id = {ME} "
                                  f"AND t.updated_at >= ? AND {LIVE_TASK}{ta}", [since, *targs]).fetchone()[0]}
 
@@ -94,7 +96,7 @@ def your_day(conn: sqlite3.Connection, area: str, overdue_theirs: list[dict], no
 @router.get("/speaking", response_class=HTMLResponse)
 def speaking_page(request: Request, conn: sqlite3.Connection = Conn):
     """Your speaking: pace, longest stretch, questions and fillers over the last 7 and 30 days (no AI)."""
-    return render(request, "speaking.html", "more", conn, speaking={d: talk.speaking_trend(conn, d) for d in (7, 30)})
+    return render(request, "speaking.html", "more", conn, speaking=talk.speaking_trends(conn, (7, 30)))
 
 
 @router.post("/overnight/dismiss")

@@ -20,7 +20,7 @@ from scribe_bot.core.names import first_name
 from scribe_bot.core import cleanup, cleanup_devices, db, queue, machine, people as people_svc, progress, tags as tags_svc, talk
 from scribe_bot.discord_bot import notify, sender
 from scribe_bot.pipeline import control, identify, ingest, merge as merge_svc, pace, peek, recorder_names, voicememo
-from scribe_bot.web import export, inbox as inbox_svc, undo
+from scribe_bot.web import ahead, export, inbox as inbox_svc, undo
 from scribe_bot.web.app import (READABLE, area_of, iso_day, local_date, local_datetime, me_label, public_demo, templates,
                                  worker_status)
 
@@ -42,7 +42,7 @@ def _id_or_none(v):
 
 def _id_list(raw: str) -> list[int]:
     """Ids from a form's "3,5,8" list, in order; anything that isn't a whole number is skipped."""
-    return [int(x) for x in raw.split(",") if x.strip().isdigit()]
+    return [int(x) for x in raw.split(",") if x.strip().isdecimal()]
 
 
 def _ids(raw: str) -> list[int]:
@@ -130,7 +130,9 @@ def review_scope(area: str) -> tuple[str, list]:
     """The review items that count (Needs you, the Today tab, /review): not from a conversation in Trash, speakers that
     still exist, and the Work/Home toggle (an item uses its conversation's area; unfiled or none: shows under both)."""
     a, args = area_clause(area, "c.area")
-    return f"{live('r')} AND (r.kind != 'speaker' OR EXISTS (SELECT 1 FROM speaker s WHERE s.id = r.ref_id)){a}", args
+    return (f"{live('r')} AND (r.kind != 'speaker' OR EXISTS (SELECT 1 FROM speaker s WHERE s.id = r.ref_id)) "
+            "AND (r.kind != 'inbox' OR r.status != 'open' OR NOT EXISTS (SELECT 1 FROM task x WHERE x.id = r.ref_id AND x.status != 'open'))"
+            f"{a}"), args
 
 
 def put_off(conn: sqlite3.Connection, what: str) -> bool:
@@ -196,9 +198,12 @@ def render(request: Request, name: str, nav: str, conn: sqlite3.Connection | Non
         notify.tidy(conn)   # done things leave the bell before its count is read
         trash_purge_due(conn, request.app.state.cfg)
         n_older = conn.execute("SELECT count(*) FROM recording WHERE status = 'backlog'").fetchone()[0]
-        page.update(undo=undo.latest(conn), needs_count=needs_total(conn, area, m14), head_alert=bool(m14),
+        page.update(undo=None if ahead.wanted(request) else undo.latest(conn),   # a kept page may open minutes later
+                     needs_count=needs_total(conn, area, m14), head_alert=bool(m14),
                     ring=status_ring(conn, bool(m14)), n_older=n_older, bell_new=bell_new(conn),
-                    n_trash=conn.execute("SELECT count(*) FROM conversation WHERE deleted_at IS NOT NULL AND purge_at IS NULL"
+                    n_trash=conn.execute("SELECT (SELECT count(*) FROM conversation WHERE deleted_at IS NOT NULL AND purge_at IS NULL) + "   # and deleted Inbox recordings
+                                         "(SELECT count(*) FROM recording r WHERE r.status = 'declined' AND r.audio_deleted_at IS NULL AND EXISTS "
+                                         "(SELECT 1 FROM review_item i WHERE i.kind = 'approval' AND i.ref_id = r.id AND i.status = 'dismissed'))"
                                          ).fetchone()[0],
                     demo_tour=tour_conversation(conn) if public_demo() else None, ask_first=ingest.ask_first(conn),
                     inbox_count=inbox_count(conn, n_older), gone_mark=gone_mark(conn))

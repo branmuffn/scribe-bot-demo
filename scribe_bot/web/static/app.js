@@ -1057,11 +1057,13 @@ window.sbSmooth = (function () {
   // B16 (2026-11-25): this block called openTranscript(), which lives in another block, so a page opened at "#L6" stopped
   // with "openTranscript is not defined" and the transcript never loaded. It has its own copy now.
   function openTranscript() { var d = document.getElementById("transcript"); if (d) d.open = true; }
-  function show() {
+  var shown = "";
+  function show(e) {
     if (!location.hash || !document.getElementById("conv")) return;
+    if (e && e.type === "htmx:afterSettle" && shown === location.hash) return;   // once: the status button refreshes itself every 20 s, and each time the page jumped back here
     var el = document.getElementById(location.hash.slice(1));   // "#transcript" etc. arrives opened, not folded
     if (!el && /^#(L\d+|part-\d+)$/.test(location.hash)) { openTranscript(); return; }   // a line: load the transcript first, then this runs again
-    if (el) { for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true; el.scrollIntoView({ block: "start" }); }
+    if (el) { for (var d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true; shown = location.hash; el.scrollIntoView({ block: "start" }); }
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show); else show();
   window.addEventListener("hashchange", show);
@@ -1920,7 +1922,7 @@ function holdBackup(rowSel) {
   document.addEventListener("contextmenu", function (e) { if (e.target.closest && e.target.closest("#conv-list .item")) e.preventDefault(); });
   document.addEventListener("htmx:afterSettle", function () {   // "Show more" swaps the list in: keep the ticks
     var l = list(), bar = document.getElementById("pick-bar");
-    if (l && bar && !bar.hidden && !l.classList.contains("picking")) l.classList.add("picking");
+    if (l && (n() || (bar && !bar.hidden)) && !l.classList.contains("picking")) l.classList.add("picking");   // n(): an Undo swaps the whole page in, bar and all
     if (!l) picked = {};
     paint();
   });
@@ -2036,7 +2038,7 @@ function holdBackup(rowSel) {
   var held0 = [0, 0], hbIn = holdBackup("#inbox-list .in-row > summary");
   ["pointerup", "pointercancel", "pointermove"].forEach(function (ev) { document.addEventListener(ev, function (e) { if (held && (ev !== "pointermove" || Math.hypot(e.clientX - held0[0], e.clientY - held0[1]) > 8)) { clearTimeout(held); held = null; } }); });
   document.addEventListener("contextmenu", function (e) { if (e.target.closest && e.target.closest("#inbox-list .in-row")) e.preventDefault(); });
-  document.addEventListener("htmx:afterSettle", function () { if (!bar()) { picking = false; picked = {}; } });
+  document.addEventListener("htmx:afterSettle", function () { if (!bar()) { picking = false; picked = {}; } else if (picking) paint(); });
 })();
 
 /* Inbox sheet: the Type pick applies to "Transcript only" too. */
@@ -2511,12 +2513,17 @@ document.addEventListener("click", function (e) {
     void row.offsetHeight;
     [row, L].forEach(function (el) { if (!el) return; el.classList.add("sw-fold"); el.style.height = "0px"; });
   }
+  function twin(f) {   // the same form in the new list: same address and same values (Inbox rows share one address)
+    function key(x) { return x.getAttribute("action") + [].map.call(x.querySelectorAll("input"), function (i) { return "|" + i.name + "=" + i.value; }).join(""); }
+    return [].filter.call(document.querySelectorAll("form[action]"), function (x) { return key(x) === key(f); })[0];
+  }
   function fire(row, sel, sign, v) {
     var f = row.querySelector(sel);
     if (f && f.hasAttribute("data-sw-keep")) { close(row, v); setTimeout(function () { f.requestSubmit(); }, 120); return; }   // Summarize: the row stays, its cost page opens
     row.dataset.swJust = Date.now();
     flyOff(row, sign, v, function () {
       fold(row);
+      if (f && !f.isConnected) f = twin(f);   // the list was refreshed while the row flew off
       if (f) f.requestSubmit();
       setTimeout(function () { if (row.isConnected) { row.classList.remove("sw-fold"); row.style.height = row.style.overflow = ""; cleanup(row); } }, 1500);   // a row that stays comes back
     });
@@ -2666,6 +2673,12 @@ document.addEventListener("click", function (e) {
   document.addEventListener("DOMContentLoaded", function () { ready = true; load(); });
   if (ready) load();
   document.addEventListener("htmx:afterSettle", load);
+  // No answer (a slow or lost line): the request goes only once, so opening the section again did nothing until a reload.
+  // A fresh copy of the empty box may ask again.
+  document.addEventListener("htmx:afterRequest", function (e) {
+    var b = e.detail && e.detail.elt; if (!b || b.id !== "tx-body" || e.detail.successful || !b.isConnected) return;
+    var n = b.cloneNode(true); delete n.dataset.req; b.replaceWith(n); htmx.process(n);
+  });
   // Once the lines arrive, show the line the link asked for (#L6) and mark it.
   document.addEventListener("htmx:afterSettle", function (e) {
     if (!e.target || !e.target.querySelector || !/^#L\d+$/.test(location.hash)) return;
@@ -3060,7 +3073,7 @@ document.addEventListener("click", function (e) {
 /* Talks "See more" (Brian, 2026-11-23): a date group with lots of talks (19 memos in one week) shows the first 5 and
    "See 14 more"; tapping it shows the rest ("Hide" folds them again). */
 (function () {
-  var KEEP = 5;
+  var KEEP = 5, opened = {};   // by the group's heading: what he opened stays open when a part of the page refreshes itself
   function fold(list) {
     if (!list || !list.hasAttribute("data-fold-groups")) return;
     list.querySelectorAll(".grp-toggle").forEach(function (b) { b.remove(); });
@@ -3071,10 +3084,10 @@ document.addEventListener("click", function (e) {
     });
     groups.forEach(function (g) {
       if (g.rows.length <= KEEP + 1) return;
-      var extra = g.rows.slice(KEEP), open = false;
+      var extra = g.rows.slice(KEEP), name = g.head.textContent.trim(), open = !!opened[name];
       var b = document.createElement("button"); b.type = "button"; b.className = "item show-more grp-toggle";
       function paint() { extra.forEach(function (r) { r.hidden = !open; }); b.textContent = open ? "Hide" : "See " + extra.length + " more"; }
-      b.addEventListener("click", function () { open = !open; paint(); if (!open) g.head.scrollIntoView({ block: "nearest" }); });
+      b.addEventListener("click", function () { open = opened[name] = !open; paint(); if (!open) g.head.scrollIntoView({ block: "nearest" }); });
       extra[extra.length - 1].after(b); paint();
     });
   }

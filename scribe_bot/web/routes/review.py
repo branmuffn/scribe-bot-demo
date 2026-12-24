@@ -48,8 +48,8 @@ def inbox_page(request: Request, sort: str = "newest", show: str = "all", has: s
     data = review_data(conn, "all")
     items = inbox_items(request, conn, data)
     # M3 A (Brian picked, 2026-11-20): length from/to (slider + number boxes) and recorded from/to dates
-    lo = int(min_m) if min_m.isdigit() else None
-    hi = int(max_m) if max_m.isdigit() else None
+    lo = int(min_m) if min_m.isdecimal() else None
+    hi = int(max_m) if max_m.isdecimal() else None
     start = start if re.fullmatch(r"\d{4}-\d{2}-\d{2}", start or "") else ""
     end = end if re.fullmatch(r"\d{4}-\d{2}-\d{2}", end or "") else ""
 
@@ -321,7 +321,7 @@ def inbox_bulk(request: Request, ids: str = Form(...), what: str = Form(...), me
     if what not in ("ai", "local", "skip"):
         raise HTTPException(400, "Pick Summarize, Transcribe or Delete")
     if what == "ai" and not confirmed(confirm):
-        return RedirectResponse(f"/inbox-bulk/ai?ids={','.join(x.strip() for x in ids.split(',') if x.strip().isdigit())}", status_code=303)
+        return RedirectResponse(f"/inbox-bulk/ai?ids={','.join(x.strip() for x in ids.split(',') if x.strip().isdecimal())}", status_code=303)
     if what != "skip" and (stop := demo_stop(request, "run", "/inbox")):
         return stop
     for rec_id in _id_list(ids):

@@ -77,6 +77,8 @@ def inbox_page(request: Request, sort: str = "newest", show: str = "all", has: s
         chips.append((f"{lo or 0}–{hi if hi is not None else '∞'} min", url(min_m="", max_m="")))
     if start or end:
         chips.append((f"{start or '…'} to {end or 'now'}", url(start="", end="")))
+    if sort != "newest":   # Sort sits inside the search field now (S2), so another order shows as a chip too
+        chips.append((f"Sort: {inbox_svc.SORTS[sort]}", url(sort="newest")))
     longest = max([int((x["duration_s"] or 0) / 60) + 1 for x in items] or [60])
     return render(request, "inbox.html", "inbox", conn, items=shown, total=len(items), counts=counts, sort=sort,
                   rng=rng, longest=longest, n_on=len(chosen) + (lo is not None or hi is not None) + bool(start or end),

@@ -89,12 +89,6 @@ def test_t06_firefox_long_press_copies_the_line():
     assert 'document.addEventListener("contextmenu"' in part and 'copy(txt, "Line")' in part and "e.preventDefault()" in part
 
 
-# T02 / T03: Select on its own row on Talks (Firefox draws Sort wider); the page jumped when it hid
-def test_t03_talks_bar_wraps_by_smallest_sizes():
-    assert ".lbar.tb-a select.fx-sort { box-sizing: border-box; flex: 1 1 0 !important;" in CSS
-    assert '<span class="fx-word">Filter</span>' in (TPL / "macros.html").read_text()
-
-
 # T04: sheets rose half see-through; "…" after Due / Who / Remind me
 def test_t04_sheets_rise_solid():
     for kf in ("sheet-up", "sheet-up-quick", "pp-up"):

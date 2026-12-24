@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}{{ c.title }} · Scribe Bot{% endblock %}
+{% block bar %}Talk{% endblock %}
 {% block main_class %} wide{% endblock %}
 {% block back %}{% endblock %}
 {% block body %}
@@ -42,13 +43,10 @@
     {% endcall %}
   </div>
   <div class="editable-row"><h1 class="conv-title" {{ m.editable("/conversations/" ~ c.id ~ "/summary", "title", c.title, "title", "conv", single=True) }}>{{ c.title }}</h1>{{ m.pencil("title") }}</div>
-  <div class="conv-meta">
-    <span>{{ (c.started_at or c.created_at)|short_when }}{% if c.duration_s %} · {{ c.duration_s|mins }}{% endif %}{% if parts %} · {{ parts|length }} parts{% endif %}</span>
-    <span class="badges">{{ m.status_badge(c.status) }}</span>
-  </div>
-
-  {# Area, meeting type and tags on one line; "+N" shows the rest, "Less" folds them again (app.js, data-pill-fold) #}
+  {# S4 (Brian, 2026-12-24): date and length first, then area, meeting type and tags, all on one line (the time is under ⋯); "+N" shows the rest, "Less" folds them again (app.js, data-pill-fold) #}
   <div class="cv-pills" id="tags" data-pill-fold>
+    <span class="cv-when">{{ (c.started_at or c.created_at)|local_date }}{% if c.duration_s %} · {{ c.duration_s|mins }}{% endif %}{% if parts %} · {{ parts|length }} parts{% endif %}</span>
+    {{ m.status_badge(c.status) }}
     <form method="post" action="/conversations/{{ c.id }}/area" class="pill-form">
       {% set guess = (c.area_confidence is not none and c.area_confidence < 1) or (c.area is none and c.area_guess) %}
       <select name="area" aria-label="Area" class="pill-sel{{ ' guess' if guess }}" onchange="this.form.requestSubmit()"{% if guess %} title="The AI picked this. Pick another to change it."{% endif %}>
@@ -145,16 +143,6 @@
 <div class="notice ok" role="status">{{ m.icon("check-circle") }}<div>AI re-run queued. Results appear here in a minute or two.</div></div>
 {% endif %}
 
-<nav class="check-strip" id="check-strip" aria-label="What to check">
-  <span class="check-label">What to check</span>
-  {# Brian, 2026-11-23 (less low-value space): only counts above zero #}
-  {% if check.mine %}<a href="#sec-owe">{{ check.mine }} you owe</a>{% endif %}
-  {% if check.theirs %}<a href="#sec-owe">{{ check.theirs }} they owe you</a>{% endif %}
-  {% if check.notes %}<a href="#sec-facts">{{ check.notes }} note{{ 's' if check.notes != 1 }}</a>{% endif %}
-  {% if check.unsure %}<a class="warn" href="#sec-owe">{{ check.unsure }} unsure</a>{% endif %}
-  {# speakers to name: the "N to name" chip beside the speaker bar #}
-</nav>
-
 {% set learning = c.type == 'learning' %}{# Learning: key ideas only, no tasks or decisions (Brian 2026-10-21) #}
 {{ m.jump_bar(([("sec-plain", "About")] if bare else [("sec-summary", "Summary")] + ([] if learning else ([("sec-mine", "You owe")] if mine else []) + ([("sec-theirs", "They owe you")] if theirs else []) + ([("sec-decisions", "Decisions")] if decisions else []))
               + ([("sec-facts", "People notes")] if n_facts else [])) + ([("sec-speaking", "Your speaking")] if speaking else [])
@@ -162,7 +150,7 @@
 <div class="conv-grid">
 <div class="conv-items">
 {% if processing and not processing.done %}{# still processing: the live card, refreshed every 5 s (S1) #}
-<div id="conv-progress" hx-get="{{ request.url.path }}" hx-trigger="every 5s" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
+<div id="conv-progress" data-proc hx-get="{{ request.url.path }}" hx-trigger="every 5s" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
   <section class="section"><div class="card">{{ m.progress_item(processing, here=True) }}</div><div class="live-row">{{ m.live_pause() }}</div></section></div>
 {% endif %}
 {% if bare %}{# no AI notes: one short card instead of empty headings (Brian, 2026-11-21) #}
@@ -224,15 +212,17 @@ Decisions:
 
 {# P2.5 (2026-11-26, Brian's "lots of info, never cluttered"): an empty section no longer shows a box that only says
    "None found"; the empty ones are named on one quiet line instead, so you still know nothing was found. #}
+{# The counts beside the two headings are what's still open (F132); a done task stays in the list, crossed out #}
 {% if not learning %}<div id="sec-owe">
+{% set n_mine = mine|selectattr("status", "equalto", "open")|list|length %}{% set n_theirs = theirs|selectattr("status", "equalto", "open")|list|length %}
 {% if mine %}<section class="section" id="sec-mine">
-  {{ m.section("You owe", mine|length, help="Things you agreed to do. Tap Done when finished, or Change person if it's someone else's.") }}
-  <div class="card" data-limit="5">{% for t in mine %}{{ m.task_row(t, people, tgt="sec-owe", oob="check-strip", keep_done=True) }}{% endfor %}</div>
+  {{ m.section("You owe", n_mine or None, help="Things you agreed to do. Tap Done when finished, or Change person if it's someone else's.") }}
+  <div class="card" data-limit="5">{% for t in mine %}{{ m.task_row(t, people, tgt="sec-owe", keep_done=True) }}{% endfor %}</div>
 </section>{% endif %}
 
 {% if theirs %}<section class="section" id="sec-theirs">
-  {{ m.section("They owe you", theirs|length, help="Things other people agreed to do for you.") }}
-  <div class="card" data-limit="5">{% for t in theirs %}{{ m.task_row(t, people, show_owner=True, tgt="sec-owe", oob="check-strip", keep_done=True) }}{% endfor %}</div>
+  {{ m.section("They owe you", n_theirs or None, help="Things other people agreed to do for you.") }}
+  <div class="card" data-limit="5">{% for t in theirs %}{{ m.task_row(t, people, show_owner=True, tgt="sec-owe", keep_done=True) }}{% endfor %}</div>
 </section>{% endif %}
 </div>
 
@@ -253,7 +243,7 @@ Decisions:
   <div class="card">
     {% for who, rows in facts.items() %}
     <h3 class="group-label">{% if rows[0].person_id %}<a class="person-link" href="/people/{{ rows[0].person_id }}">{{ who }}</a>{% else %}{{ who }}{% endif %}</h3>
-    {% for f in rows %}{{ m.fact_row(f, people, tgt="sec-facts", oob="check-strip") }}{% endfor %}
+    {% for f in rows %}{{ m.fact_row(f, people, tgt="sec-facts") }}{% endfor %}
     {% endfor %}
   </div>
 </details>{% endif %}

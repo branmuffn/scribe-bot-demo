@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}{{ p.name }} · Scribe Bot{% endblock %}
+{% block bar %}{{ 'Me' if p.id == 1 else 'Person' }}{% endblock %}
 {% block back %}<a class="back-link" href="/people">{{ m.icon_go(1) }}People</a>{% endblock %}
 {% block body %}
 {# Redesign (Brian picked sheet 3 + the #10 ideas, 2026-11-21): initials, name and one line of facts; actions in ⋯;

@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Today · Scribe Bot{% endblock %}
+{% block bar %}Today{% endblock %}
 {% block body %}
-<div class="page-head">
-  <div><h1>Today</h1><div class="meta">{{ today_label }}</div></div>
-</div>
+<div class="page-head today-head"><h1 class="h-bar">Today</h1><span class="meta">{{ today_label }}</span></div>
 
 {% if overnight %}{# S1, Brian picked A (2026-11-22): swipe either way (or ✕) to dismiss for today #}
 <div class="card overnight-card" id="overnight" data-quick-row data-sw='{{ {"l": [{"t": "Dismiss", "i": "check", "c": "ink", "f": "form.on-dismiss"}], "r": [{"t": "Dismiss", "i": "check", "c": "ink", "f": "form.on-dismiss"}]}|tojson }}'>
@@ -17,10 +16,10 @@
   <form method="post" action="/overnight/dismiss" class="on-dismiss" data-quick="fold"><button class="icon-btn" aria-label="Dismiss" title="Dismiss for today">{{ m.icon("x") }}</button></form>
 </div>
 {% endif %}
-{% if paused %}
+<div id="proc-paused" data-proc>{% if paused %}
 <div class="notice" role="status">{{ m.icon("alert") }}<div style="flex:1"><b>Processing is paused.</b> New recordings wait on {{ machine_label() }}; nothing is transcribed or sent to the AI until you resume.</div>
   <form method="post" action="/settings/pause"><input type="hidden" name="on" value="0"><button class="btn btn-primary">Resume</button></form></div>
-{% endif %}
+{% endif %}</div>
 {% if spend_alert %}
 <a class="notice" href="/costs">{{ m.icon("dollar") }}<div><b>AI spend is ${{ '%.2f'|format(month_spend) }} of the ${{ '%.0f'|format(cap) }} monthly cap.</b>
   {{ 'AI runs are stopped until next month.' if month_spend >= cap else 'Runs stop at the cap.' }} See Costs.</div></a>
@@ -35,9 +34,10 @@
 {# A chip or box never jumps to an empty spot: with nothing in the due section it opens All tasks (2026-12-08) #}
 {% set due_href = "#sec-due" if (day.any if day else due) else "/tasks" %}
 {# Second look (Brian, 2026-12-16): no "All" chip (it was just this page), and each chip says what it counts.
-   "waiting" is kept for recordings only (the Inbox), so the tasks others owe you are "owed to you". #}
+   "waiting" is kept for recordings only (the Inbox), so the tasks others owe you are "owed to you".
+   S5 (2026-12-24): on phones two of them leave out a word ("owed you", "unsure"), so all four share one line. #}
 {% set tiles = [(inbox_count, "to process", "/inbox", inbox_count), (due|length, "due", due_href, due and due[0].due|iso_day and due[0].due|iso_day <= today),
-                (n_waiting, "owed to you", "/tasks?tab=waiting", False), (n_unsure, "unsure tasks", "/tasks?tab=inbox", n_unsure)] %}
+                (n_waiting, 'owed <span class="w-full">to </span>you'|safe, "/tasks?tab=waiting", False), (n_unsure, 'unsure<span class="w-full"> tasks</span>'|safe, "/tasks?tab=inbox", n_unsure)] %}
 {# C2a L1 (Brian, 2026-12-08; kept 12-08 evening, classic removed): one row of chips; each opens its page #}
 <nav class="dash-chips" aria-label="At a glance">
   {%- for n, label, href, hot in tiles %}<a class="s-pill{{ ' hot' if hot }}" href="{{ href }}"><b>{{ n }}</b> {{ label }}</a>{% endfor %}</nav>
@@ -66,7 +66,7 @@
     {# K14-7 (2026-12-10): with automatic processing (the normal setting) new recordings don't wait in the Inbox #}
     {% if ask_first %}<li><b>Approve</b> it in the <a href="/inbox">Inbox</a> (the tab next to Today): <i>Summarize</i> for a summary and tasks, or <i>Transcribe</i> (free, stays on the M14).</li>
     {% else %}<li><b>Wait</b>: it's transcribed on its own (free, stays on the M14). For a summary and tasks, tap <i>Summarize</i> on the talk.</li>{% endif %}
-    <li><b>Read</b> it in <a href="/conversations">Talks</a> when the "Ready" ping arrives. The strip at the top says what to check.</li>
+    <li><b>Read</b> it in <a href="/conversations">Talks</a> when the "Ready" ping arrives. What you owe and what they owe you come right under the summary.</li>
     <li><b>Fix</b> anything wrong right there: tap <i>Done</i>, or <i>⋯</i> for <i>Change person</i>, <i>Edit</i> and <i>Remove</i>. Tap a speaker's name to rename them. Every change can be undone.</li>
     <li><b>Find</b> it later in <a href="/conversations">Talks</a>, <a href="/people">People</a>, <a href="/tasks">Tasks</a> (tasks and decisions) and Search.</li>
   </ol>
@@ -140,7 +140,9 @@
 </section>
 {% endif %}</div>
 
-{# C2a L2: everything else folds to one line each, in one card. Tap a line to open it right here (remembered). #}
+{# C2a L2: everything else folds to one line each, in one card. Tap a line to open it right here (remembered).
+   S8 (Brian, 2026-12-24): beside a reading pane this card fills the empty pane until a task is picked (ui.js, .in-dp), its
+   first three lines already open. #}
 {% set n_late = overdue_theirs|length %}
 {% if has_needs or overdue_theirs or recent or week %}
 <section class="section tfold-sec"><div class="card tfold">
@@ -152,13 +154,13 @@
     {% if glossary %}{% set _ = parts.append(glossary|length ~ " glossary") %}{% endif %}
     {% if reminders %}{% set _ = parts.append(reminders|length ~ " reminder" ~ ('s' if reminders|length != 1)) %}{% endif %}
     {% if m14 %}{% set _ = parts.insert(0, machine_label()) %}{% endif %}
-  <details class="tf" id="needs-you" data-remember="tf-needs"><summary class="row1"><span class="r1-t">Needs you<small>{% if needs_count %}{{ needs_count }} thing{{ 's' if needs_count != 1 }} · {% endif %}{{ parts[:3]|join(", ") or "see them" }}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
+  <details class="tf" id="needs-you" data-remember="tf-needs" data-pane-open><summary class="row1"><span class="r1-t">Needs you<small>{% if needs_count %}{{ needs_count }} thing{{ 's' if needs_count != 1 }} · {% endif %}{{ parts[:3]|join(", ") or "see them" }}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
     <div class="tf-body">{{ needs_rows }}<a class="tf-link" href="/review?tab=done">History</a></div></details>{% endif %}
   {% if overdue_theirs %}
-  <details class="tf" data-remember="tf-late"><summary class="row1"><span class="r1-t">Late promises to you<small>{{ n_late }} late{% if day and day.theirs %} · oldest {{ day.theirs[0].since|day }}{% endif %}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
+  <details class="tf" data-remember="tf-late" data-pane-open><summary class="row1"><span class="r1-t">Late promises to you<small>{{ n_late }} late{% if day and day.theirs %} · oldest {{ day.theirs[0].since|day }}{% endif %}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
     <div class="tf-body" data-cap="3" data-all="/tasks?tab=waiting">{{ late_rows }}</div></details>{% endif %}
   {% if recent %}
-  <details class="tf" id="recent" data-remember="tf-recent"><summary class="row1"><span class="r1-t">Recent talks<small>{{ recent|length }} talk{{ 's' if recent|length != 1 }} · latest {{ (recent[0].started_at or recent[0].created_at)|local_date }}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
+  <details class="tf" id="recent" data-remember="tf-recent" data-pane-open><summary class="row1"><span class="r1-t">Recent talks<small>{{ recent|length }} talk{{ 's' if recent|length != 1 }} · latest {{ (recent[0].started_at or recent[0].created_at)|local_date }}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>
     <div class="tf-body">{{ recent_rows }}<a class="tf-link" href="/conversations">All talks</a></div></details>{% endif %}
   {% set sp = week.speaking %}
   <details class="tf" id="your-week" data-remember="tf-week"><summary class="row1"><span class="r1-t">Your week<small>{{ week.conversations }} talk{{ 's' if week.conversations != 1 }} · {{ week.done }} task{{ 's' if week.done != 1 }} done{% if sp %} · speaking: {{ sp.wpm|round|int }} words/min{% endif %}</small></span><span class="go tf-chev" aria-hidden="true">›</span></summary>

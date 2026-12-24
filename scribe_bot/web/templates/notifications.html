@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Notifications · Scribe Bot{% endblock %}
+{% block bar %}Notifications{% endblock %}
 {% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
-<div class="page-head"><h1>Notifications</h1>
+<div class="page-head"><h1 class="h-bar">Notifications</h1>
   <form method="post" action="/notifications/test"><button class="btn" title="Sends one harmless line to each Discord channel">{{ m.icon("bell") }} Send a test</button></form></div>
 <p class="section-help">Some also reach your phone through Discord: {{ machine_label() }}, backups and AI spend in #alerts;
   "waiting for your OK" and "Ready" in #scribe-bot. The rest stays here. Titles and links only, never meeting content.</p>

@@ -76,11 +76,12 @@ def test_status_tiles_offer_pause_when_live(tmp_path):
 
 
 def test_processing_parts_offer_pause(demo):
+    """Since 2026-12-24 the ❚❚ there pauses the processing itself (it only stopped the page's updates)."""
     today, talks = page(demo, "/"), page(demo, "/conversations")
     for p, box in ((today, "progress-live"), (talks, "talks-now")):
         if 'id="%s" hx-get' % box in p:   # only while something is processing (the demo has one)
-            part = p.split('id="%s"' % box)[1].split('<section class="section"')[0] if box == "talks-now" else p.split('id="%s"' % box)[1]
-            assert "data-live-pause" in part, box
+            part = p.split('id="%s"' % box)[1].split('id="conv-list"' if box == "talks-now" else 'class="tday"')[0]
+            assert 'action="/processing/pause"' in part and 'aria-label="Pause processing"' in part and "data-live-pause" not in part, box
 
 
 def test_pause_cancels_only_self_refreshes():

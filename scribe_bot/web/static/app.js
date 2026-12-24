@@ -403,24 +403,33 @@ window.sbSmooth = (function () {
   // thing gets a cut-out with a blue ring, the card sits at the bottom with step dots. Never a pop-up on a pop-up: every
   // other sheet, menu or card closes before a step shows.
   var TOUR = [
-    { path: "/inbox", spot: "#inbox-list .in-row|#inbox-list .item|.page-head", title: "Inbox: recordings waiting for a choice",
+    { path: "/inbox", spot: "#inbox-list .in-row|#inbox-list .item|.tb-name|.page-head", title: "Inbox: recordings waiting for a choice",
       text: "Each recording from your phone shows up here within seconds. Summarize = AI notes and tasks (the cost shows first). Transcribe = free, done on " + sbMachine() + ".",
       // T3 sweep (2026-12-08): with automatic processing (the default) new recordings don't wait here, so say so
       textAuto: "New recordings from your phone are transcribed on their own (free, on " + sbMachine() + "). Only the ones that still need a choice wait here: Summarize = AI notes and tasks (the cost shows first)." },
-    { path: "/conversations", spot: "#conv-list .item|.page-head", title: "Talks: everything you recorded",
-      text: "Every talk, newest first. Search, Filter and Sort sit on top; Select picks several and the bin is Trash. Tap a talk to open it." },
-    { path: "conv", spot: "#check-strip|.conv-head", title: "A talk: what matters first",
-      text: "The top of a talk counts what you owe, what they owe you, notes and anything unsure: tap one to jump there. Short and Detailed switch the summary." },
+    { path: "/conversations", spot: "#conv-list .item|.tb-name|.page-head", title: "Talks: everything you recorded",
+      text: "Every talk, newest first. Search is on top, with filter and sort inside it; \u22ef has Select, Export and Trash. Tap a talk to open it." },
+    { path: "conv", spot: "#sec-summary|.conv-head", title: "A talk: what matters first",
+      text: "The summary comes first; Short and Detailed switch it. Under it: what you owe, what they owe you and what was decided." },
     { path: "conv", spot: ".conv-head .sp-bar|.sp-todo|.conv-head", title: "Speakers: who said what",
       text: "The color bar shows who talked how much. If it says \u201cto name\u201d, tap it to name the voices; Scribe Bot learns them for next time." },
-    { path: "/tasks", spot: "#task-list .task-row|.page-head", title: "Tasks: tap the circle when done",
+    { path: "/tasks", spot: "#task-list .task-row|.tb-name|.page-head", title: "Tasks: tap the circle when done",
       text: "Every task from every talk. Tap the circle to mark it done (it turns green). Tap a task to change its date, person or reminder. Press and hold to pick several." },
     { path: "/", spot: '.topbar a[href="/search"]|form[action="/search"][role="search"]|.page-head', title: "Today and Search",
       text: "Today shows only what needs you, with your day in time order. Search finds any word in any talk, task or person. That's the tour!" },
   ];
+  // E3 (Brian, 2026-12-24): the public demo starts with the result and ends with who built it. Its visitors have no recordings
+  // waiting, so the Inbox is left out. The other steps are the same as above.
+  var DEMO_TOUR = [
+    { path: "conv", spot: "#sec-summary|.conv-head", title: "A finished talk: this is what you get",
+      text: "From one recording: a short summary, what you owe, what they owe you, and the whole transcript below. “line 4” beside a task opens the place where it was said." },
+    TOUR[3], TOUR[1], TOUR[4],
+    { path: "/", spot: TOUR[5].spot, title: TOUR[5].title, text: TOUR[5].text.replace(" That's the tour!", "") },
+    { path: "/", end: true, title: "That's Scribe Bot", text: "Built by Brian Tea. The code is public. The real one runs on his home server." },
+  ];
   // T3 (Brian, 2026-12-08): no finished talk yet = the two talk steps are left out (no half-loaded talk, no talk list
   // described as a talk); the count and dots then say "of 4".
-  function tourSteps(st) { return TOUR.filter(function (s) { return s.path !== "conv" || (st && st.conv); }); }
+  function tourSteps(st) { return (document.querySelector("#tour .tour-end") ? DEMO_TOUR : TOUR).filter(function (s) { return s.path !== "conv" || (st && st.conv); }); }
   function tourState() { try { return JSON.parse(localStorage.getItem("tour") || "null"); } catch (_) { return null; } }
   function setTour(st) { try { if (st) localStorage.setItem("tour", JSON.stringify(st)); else localStorage.removeItem("tour"); } catch (_) {} }
   function tourPath(step, st) { return step.path === "conv" ? (st.conv ? "/conversations/" + st.conv : "/conversations") : step.path; }
@@ -483,14 +492,16 @@ window.sbSmooth = (function () {
     if (location.pathname !== tourPath(step, st)) { location.href = tourPath(step, st); return; }
     closeOtherPops();
     card.hidden = false; document.documentElement.classList.add("tour-on");
-    document.getElementById("tour-count").textContent = "Step " + (st.i + 1) + " of " + steps.length;
+    var n = steps.filter(function (s) { return !s.end; }).length, end = card.querySelector(".tour-end");
+    document.getElementById("tour-count").textContent = step.end ? "Done" : "Step " + (st.i + 1) + " of " + n;
+    if (end) { end.hidden = !step.end; card.querySelector(".row").hidden = !!step.end; }
     document.getElementById("tour-title").textContent = step.title;
     document.getElementById("tour-text").textContent = step.textAuto && card.dataset.ask === "0" ? step.textAuto : step.text;
     var dots = document.getElementById("tour-dots");
-    if (dots) dots.innerHTML = steps.map(function (_, i) { return '<i class="' + (i === st.i ? "on" : "") + '"></i>'; }).join("");
+    if (dots) dots.innerHTML = steps.slice(0, n).map(function (_, i) { return '<i class="' + (i === st.i ? "on" : "") + '"></i>'; }).join("");
     card.querySelector('[data-tour="back"]').hidden = st.i === 0;
     card.querySelector('[data-tour="next"]').textContent = st.i === steps.length - 1 ? "Finish" : "Next";
-    step.spot.split("|").some(function (sel) { tourSpot = document.querySelector(sel); return tourSpot && tourSpot.getClientRects().length; });
+    (step.spot || "").split("|").some(function (sel) { tourSpot = sel && document.querySelector(sel); return tourSpot && tourSpot.getClientRects().length; });
     document.documentElement.classList.remove("bars-away");
     if (tourSpot) { tourSpot.classList.add("tour-spot");
       var z = tourZone(), r = tourSpot.getBoundingClientRect();
@@ -569,6 +580,7 @@ window.sbSmooth = (function () {
   }
   document.addEventListener("toggle", function (e) {
     var d = e.target;
+    if (d.dataset && d.dataset.autoOpen) { delete d.dataset.autoOpen; return; }   // opened by the page (ui.js, S8), not by you
     if (d.dataset && d.dataset.remember) { try { localStorage.setItem("fold:" + d.dataset.remember, d.open ? "1" : "0"); } catch (x) {} }
   }, true);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", tidy); else tidy();
@@ -580,7 +592,7 @@ window.sbSmooth = (function () {
   // And a self-refresh now keeps your place: the keyboard stays on the same thing (below), and menus, the phone
   // drawer, sheets and a playing voice sample no longer close when one lands (they check sbBgSwap).
   var LIVE_KEY = "live-paused";
-  function livePaused() { try { return sessionStorage.getItem(LIVE_KEY) === "1"; } catch (_) { return false; } }
+  function livePaused() { try { return !!document.querySelector("[data-live-pause]") && sessionStorage.getItem(LIVE_KEY) === "1"; } catch (_) { return false; } }
   window.sbLivePaused = livePaused;
   // true for a swap the page did by itself (hx-trigger "every …" or "load"), not one you asked for
   // (a swap's own event names the box it lands in, so ask who sent the request first: 2026-12-22)
@@ -589,7 +601,7 @@ window.sbSmooth = (function () {
     var off = livePaused();
     document.querySelectorAll("[data-live-pause]").forEach(function (b) {
       b.classList.toggle("on", off);
-      var t = b.querySelector(".lp-t"); if (t) t.textContent = off ? "Resume updates" : "Pause updates";
+      var t = b.querySelector(".lp-t"), say = off ? "Resume updates" : "Pause updates"; if (t) t.textContent = say;
       var u = b.querySelector("use"); if (u) u.setAttribute("href", off ? "#i-play" : "#i-pause");
     });
   }
@@ -3036,9 +3048,12 @@ document.addEventListener("click", function (e) {
 /* A menu item that opens something on the page (e.g. ⋯ › Summarize opens "Summarize this talk?") closes its menu first,
    so the menu doesn't sit on top of what it opened (Brian, 2026-11-23: the cost and Confirm were hidden behind it). */
 document.addEventListener("click", function (e) {
-  var it = e.target.closest && e.target.closest("details .menu-item[hx-get], details .menu-item[data-open-sheet]");
+  var it = e.target.closest && e.target.closest("details .menu-item[hx-get], details .menu-item[data-open-sheet], details .menu-item:is([data-opens], [data-pick-mode], [data-pk-start], [data-inpick]), .fx-body [data-pk-start]");
   if (!it) return;
   var d = it.closest("details[open]"); if (d) d.open = false;
+  // S2 (2026-12-24): ⋯ › Export and ⋯ › Add a person open a sheet that sits beside the menu (after this tap has closed the rest)
+  if (it.dataset.opens) { var sh = document.getElementById(it.dataset.opens);
+    if (sh) setTimeout(function () { sh.open = true; var f = sh.querySelector("input, .fx-body a, .fx-body button"); if (f && window.sbKb && window.sbKb()) f.focus(); }, 0); }
   var slot = it.getAttribute("hx-target"); if (slot) setTimeout(function () { var s = document.querySelector(slot); if (s) s.scrollIntoView({ block: "nearest", behavior: window.sbSmooth() }); }, 250);
 });
 
@@ -3143,7 +3158,7 @@ document.addEventListener("click", function (e) {
 (function () {
   var want = false, timer = 0, finger = false, sent = null, was = null, root = document.documentElement, URLS = /^\/($|(tasks|conversations|inbox|people)$|people\/\d+$)/;
   function parts() {   // a talk has its player and transcript: there only the task lists change
-    var ids = document.getElementById("conv") ? ["sec-owe", "check-strip"] : URLS.test(location.pathname) ? ["content"] : [];
+    var ids = document.getElementById("conv") ? ["sec-owe"] : URLS.test(location.pathname) ? ["content"] : [];
     return ids.filter(function (id) { return document.getElementById(id); });
   }
   function typing() {
@@ -3193,6 +3208,42 @@ document.addEventListener("click", function (e) {
   addEventListener("pageshow", function (e) {
     var n = !e.persisted && window.performance && performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
     if (e.persisted || (n && n.type === "back_forward" && !n.transferSize)) window.sbRefresh();   // shown from memory
+  });
+})();
+
+/* Pause and Resume (Brian, 2026-12-24: "not sure pause and resume work"): every form that pauses or resumes the processing is
+   sent in the background, then the round status button and each part marked data-proc show the new state, without a reload.
+   Without this script the forms still work the plain way. */
+(function () {
+  var sending = false;
+  function paint(doc) {
+    var now = document.querySelectorAll(".sb-ring"), then = doc.querySelectorAll(".sb-ring");
+    [].forEach.call(now, function (r, i) {
+      if (!then[i]) return;
+      var n = document.importNode(then[i], true), s = r.closest("summary"); r.replaceWith(n); if (window.htmx) htmx.process(n);
+      if (s) s.setAttribute("aria-label", n.dataset.label);
+    });
+    document.querySelectorAll("[data-proc]").forEach(function (el) {
+      var t = doc.getElementById(el.id); if (!t) return;
+      var n = document.importNode(t, true); el.replaceWith(n); if (window.htmx) htmx.process(n);
+    });
+  }
+  document.addEventListener("submit", function (e) {
+    var f = e.target, m = f.getAttribute && /^\/(settings\/pause|processing\/(pause|resume))$/.exec(f.getAttribute("action") || "");
+    if (!m || e.defaultPrevented) return;
+    e.preventDefault(); if (sending) return; sending = true;
+    var fd = new FormData(f), part = f.closest("[data-proc]"), id = part && part.id, on = f.contains(document.activeElement);
+    var said = fd.get("when") === "tonight" ? "Processing waits until 1 AM" : m[2] === "pause" || fd.get("on") === "1" ? "Processing paused" : "Processing on";
+    fetch(f.getAttribute("action"), { method: "POST", body: fd, credentials: "same-origin", headers: { "X-Quick": "1" } }).then(function (r) {
+      if (!r.ok) throw r.status;
+      return fetch(location.pathname + location.search, { credentials: "same-origin", cache: "no-store" });
+    }).then(function (r) { if (!r.ok) throw r.status; return r.text(); }).then(function (html) {
+      paint(new DOMParser().parseFromString(html, "text/html"));
+      var again = on && id && document.getElementById(id), b = again && again.querySelector('form[action*="pause"] button, form[action*="resume"] button');
+      if (b) b.focus({ preventScroll: true });
+      if (window.ScribeToast) window.ScribeToast(said); else if (window.sbSay) window.sbSay(said);
+    }).catch(function (err) { if (window.sbNote) window.sbNote(window.sbFail(typeof err === "number" ? err : 0)); })
+      .finally(function () { sending = false; });
   });
 })();
 
@@ -3394,29 +3445,6 @@ var syncSheetAncestors = (function () {
       requestAnimationFrame(function () { requestAnimationFrame(function () { body.classList.remove("sh-in"); }); });
     });
   }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ["open"] });
-})();
-
-/* F3 (Brian, 2026-12-08, picked A): on small phones (under 400 px) the Sort box was cut ("Newe", "Last sp"). There the
-   sort names get short (New, A–Z, Due) so the whole name always shows; wider screens keep the full names. Every sort
-   name in the app needs a short form here (a unit test checks). */
-(function () {
-  var SHORT = { "Newest": "New", "Oldest": "Old", "Longest": "Long", "Shortest": "Short", "By tag": "Tag",
-    "Last spoke": "Recent", "Most talked": "Most", "Name": "A–Z", "Open items with you": "Open", "Has notes": "Notes",
-    "Last 7 days": "7 days", "Last 30 days": "30 days", "Not in 30 days": "Older", "Due date": "Due", "Recently added": "Added" };
-  if (!window.matchMedia) return;
-  var mq = matchMedia("(max-width: 399px)");
-  function apply(root) {
-    (root && root.querySelectorAll ? root : document).querySelectorAll("select.fx-sort option").forEach(function (o) {
-      if (!o.dataset.full) o.dataset.full = o.textContent.trim();
-      var s = SHORT[o.dataset.full];
-      if (s) o.textContent = mq.matches ? s : o.dataset.full;
-    });
-  }
-  function all() { apply(document); }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", all); else all();
-  if (mq.addEventListener) mq.addEventListener("change", all); else if (mq.addListener) mq.addListener(all);
-  document.addEventListener("htmx:afterSwap", function (e) { apply(e.target.parentNode || document); });
-  window.addEventListener("pageshow", all);
 })();
 
 /* A11y, keyboard access (2026-12-08, triage SB-12, SB-14). Nothing here changes what a mouse or touch user sees. */

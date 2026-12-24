@@ -19,9 +19,9 @@ def test_small_actions_swap_only_their_section(env):
     client, conn, _ = env
     page = client.get("/conversations/1").text
     assert 'hx-post="/tasks/1/done" hx-target="#sec-owe" hx-select="#sec-owe"' in page
-    assert 'hx-post="/facts/1/confirm" hx-target="#sec-facts"' in page and 'hx-select-oob="#undo-bar,#check-strip"' in page
+    assert 'hx-post="/facts/1/confirm" hx-target="#sec-facts"' in page and 'hx-select-oob="#undo-bar"' in page
     r = client.post("/tasks/1/done", headers=HX)                   # htmx follows the redirect back to the page
-    assert r.status_code == 200 and 'id="sec-owe"' in r.text and 'id="check-strip"' in r.text
+    assert r.status_code == 200 and 'id="sec-owe"' in r.text
     assert one(conn, "SELECT status FROM task WHERE id = 1") == "done"
 
 
@@ -35,11 +35,14 @@ def test_facts_are_kept_by_default_and_only_removed(env):
     assert "Has a dog named Biscuit" not in client.get("/conversations/1").text
 
 
-def test_check_strip_counts(env):
+def test_a_talk_counts_beside_each_heading(env):
+    """S4 (Brian, 2026-12-24): no counts row above the summary; each heading has its own number."""
     page = env[0].get("/conversations/1").text
-    strip = page[page.index('id="check-strip"'):page.index("</nav>", page.index('id="check-strip"'))]
-    assert "2 you owe" in strip and "1 they owe you" in strip and "1 note" in strip
-    assert "1 unsure" in strip and '1 to name</button>' in page   # speakers to name: the chip beside the speaker bar (2026-11-23)
+    assert "check-strip" not in page
+    for head, n in (("You owe", 2), ("They owe you", 1)):
+        assert f'<h2>{head}</h2><span class="count">{n}</span>' in page, head
+    assert '<h2>People notes</h2><span class="count meta">1</span>' in page
+    assert '1 to name</button>' in page   # speakers to name: the chip beside the speaker bar (2026-11-23)
 
 
 def test_rename_speaker_relabels_lines_and_closes_review(env, monkeypatch):

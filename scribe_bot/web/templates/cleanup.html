@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Clean up devices · Scribe Bot{% endblock %}
+{% block bar %}Clean up{% endblock %}
 {% block back %}<a class="back-link" href="/status">{{ m.icon_go(1) }}Status</a>{% endblock %}
 {% block body %}
 {# Brian, 2026-11-21: what Scribe Bot deleted that's still on the Pixel or the M4. Tick it once deleted there too. #}
-<div class="page-head"><h1>Clean up devices</h1></div>
+<div class="page-head"><h1 class="h-bar">Clean up devices</h1></div>
 <p class="meta cl-lead">Deleted from Scribe Bot. Tick each one once you've deleted it there too.</p>
 <div class="card">
   {% set gs = namespace(g="") %}

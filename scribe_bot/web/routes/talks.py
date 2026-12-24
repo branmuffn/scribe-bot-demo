@@ -244,11 +244,6 @@ def conversation_page(request: Request, cid: int, conn: sqlite3.Connection = Con
     has_audio = playable_audio(conn, cid) is not None
     mine = [t for t in tasks if t["owner_person_id"] == ME]
     theirs = [t for t in tasks if t["owner_person_id"] != ME]
-    # F132: "What to check" counts only what's still open (a done task read "1 you owe")
-    check = {"mine": sum(t["status"] == "open" for t in mine), "theirs": sum(t["status"] == "open" for t in theirs), "notes": len(facts),
-             "unsure": sum(1 for t in tasks if t["status"] == "open"
-                           and (t["inbox"] or (t["confidence"] is not None and t["confidence"] < 0.6))),
-             "unnamed": sum(1 for s in speakers if s["person_id"] is None and not s["unknown"])}
     preview = None if not segments else extract.estimate_cost(conn, cid, ending_private=bool(c["private"]))
     processing = progress.latest_for_recording(conn, c["recording_id"])
     ai_calls = conn.execute(
@@ -268,7 +263,7 @@ def conversation_page(request: Request, cid: int, conn: sqlite3.Connection = Con
                   tags=tags_svc.of(conn, cid), tag_names=tags_svc.names(conn), detail_pending=ai_jobs.detail_pending(conn, cid),
                   notes_view="detailed" if request.query_params.get("notes") == "detailed" else "short", person_colors=PERSON_COLORS, gone_on=gone_on(c["deleted_at"]),
                   speakers=speakers, segments=segments,
-                  mine=mine, theirs=theirs, check=check, recording_title=rec["title"] if rec else None,
+                  mine=mine, theirs=theirs, recording_title=rec["title"] if rec else None,
                   decisions=decisions, facts=grouped, n_facts=len(facts), takeaways=json.loads(c["takeaways"] or "[]"),
                   people=people(conn), has_audio=has_audio, preview=preview, rerun_pending=ai_jobs.pending_for(conn, cid), compare_pending=ai_jobs.compare_pending(conn, cid),
                   compare_ready=extract.compared(conn, cid) is not None, compare_model=model_label(extract.other_model(conn, cid)[1]),

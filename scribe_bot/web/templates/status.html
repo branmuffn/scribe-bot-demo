@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Status · Scribe Bot{% endblock %}
+{% block bar %}Status{% endblock %}
 {% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
 {% set healthy = h.ok and h.worker.alive %}
-<div class="page-head"><div><h1>Status</h1><div class="meta">{{ machine_label("name") }} · checked {{ now|local_datetime }} · <a href="/status{{ '?range=' ~ range if range != '24h' }}">Refresh</a></div></div>
+<div class="page-head"><div><h1 class="h-bar">Status</h1><div class="meta">{{ machine_label("name") }} · checked {{ now|local_datetime }} · <a href="/status{{ '?range=' ~ range if range != '24h' }}">Refresh</a></div></div>
   <span class="badge {{ 'badge-ok' if healthy else 'badge-bad' }}"><i class="bdot" aria-hidden="true"></i>{{ 'Healthy' if healthy else 'Needs attention' }}</span></div>
 <div class="card">
   <div class="item"><div class="item-main"><b>Worker</b></div>
@@ -19,7 +20,7 @@
   <div class="item"><div class="item-main"><b>Power</b></div>
     {% set p = h.power %}
     <span class="{{ 'ok' if p.source == 'ac' else 'warn' }}"><span class="status-dot {{ 'ok' if p.source == 'ac' else 'warn' }}"></span>{{ {'ac': 'Plugged in', 'battery': 'ON BATTERY', 'unknown': 'Unknown'}[p.source] }}{% if p.battery_pct is not none %} · battery {{ p.battery_pct }}%{% endif %}</span></div>
-  <div class="item"><div class="item-main"><b>Processing</b>
+  <div class="item" id="proc-row" data-proc><div class="item-main"><b>Processing</b>
       <div class="item-sub">{{ 'New recordings wait; nothing is transcribed or sent' if paused else 'New recordings are picked up automatically' }}</div></div>
     <div class="item-actions">
       {% if paused %}<span class="badge badge-warn">Paused</span>{% else %}<span class="badge badge-ok">Running</span>{% endif %}
@@ -68,7 +69,7 @@
   {% else %}<div class="card pad meta">History appears after a few 5-minute checks.</div>{% endif %}
 </section>
 
-<section class="section">
+<section class="section" id="proc-jobs" data-proc>
   {{ m.section("Processing now", jobs|length) }}
   <div class="card">
     {% if jobs %}{{ m.progress_list(jobs, ctl=False) }}

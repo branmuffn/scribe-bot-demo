@@ -116,10 +116,10 @@ def test_filter_panel_several_filters_and_chips(env, tmp_path):
                      (rid, json.dumps({"recording_id": rid, "title": name, "minutes": secs // 60, "ai_cost": 0.01}), t))
     page = client.get("/inbox?length=long&has=transcript").text
     assert 'id="rec-50"' in page and 'id="rec-51"' not in page and 'id="rec-52"' not in page
-    assert "</svg> <span class=\"fx-word\">Filter</span> · 2" in page and 'href="/inbox?has=transcript"' in page and "Long (20+ min) <svg class=\"icon ic-in\"" in page
+    assert 'aria-label="Filter and sort, 2 on"' in page and 'href="/inbox?has=transcript"' in page and "Long (20+ min) <svg class=\"icon ic-in\"" in page
     assert 'id="rec-51"' in client.get("/inbox?show=long").text and 'id="rec-52"' not in client.get("/inbox?show=long").text
     talks = client.get("/conversations?type=1:1").text
-    assert "</svg> <span class=\"fx-word\">Filter</span> · 1" in talks and "1:1 <svg class=\"icon ic-in\"" in talks and "Export the talks shown" in talks and "Notes + transcripts" in talks and "transcript=1" in talks
+    assert 'aria-label="Filter and sort, 1 on"' in talks and "1:1 <svg class=\"icon ic-in\"" in talks and "Export the talks shown" in talks and "Notes + transcripts" in talks and "transcript=1" in talks
 
 
 def test_four_talk_types_only():

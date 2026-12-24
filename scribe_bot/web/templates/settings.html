@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}{{ group_title ~ ' · ' if group != 'home' }}Settings · Scribe Bot{% endblock %}
+{% block bar %}Settings{% endblock %}
 {# R5-17: a back link in the same top spot as every other page. Phone: a group goes back to the Settings list; the list
    and every computer view go back to Today (on a computer the groups are listed on the left). #}
 {% block back %}{% if group == 'home' %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% else %}<a class="back-link settings-back" href="/settings?list=1">{{ m.icon_go(1) }}Settings</a><a class="back-link settings-back-wide" href="/">{{ m.icon_go(1) }}Today</a>{% endif %}{% endblock %}
@@ -15,7 +16,7 @@
 {% if group == 'home' %}
 {# B27 (Brian, 2026-11-25): on a computer this list adds nothing (the groups are listed on the left), so go straight to the first #}
 <script>if (matchMedia('(min-width: 960px)').matches) location.replace('/settings/appearance')</script>
-<div class="page-head"><h1>Settings</h1></div>
+<div class="page-head"><h1 class="h-bar">Settings</h1></div>
 {# A short home: one row per group, each its own page, so no page gets long. #}
 <div class="card">
   {% for g in settings_groups %}
@@ -110,7 +111,7 @@
     {% if offline %}<div class="item"><div class="item-main"><div class="item-title">Offline switch is on</div>
       <div class="item-sub">No AI runs until it's turned off in <a href="#privacy">Privacy</a></div></div>
       <span class="badge badge-warn">On · AI blocked</span></div>{% endif %}
-    <div class="item"><div class="item-main"><div class="item-title">Processing</div>
+    <div class="item" id="proc-row" data-proc><div class="item-main"><div class="item-title">Processing</div>
       <div class="item-sub">{{ 'Paused: new recordings wait on ' ~ machine_label() if paused else 'New recordings are picked up automatically' }}</div></div>
       <div class="item-actions">
         {% if paused %}<span class="badge badge-warn">Paused</span>{% else %}<span class="badge badge-ok">Running</span>{% endif %}

@@ -788,7 +788,7 @@ def test_history_is_one_tap_from_today_and_explained_in_help(env):
     client = env[0]
     assert 'href="/review?tab=done"' in client.get("/").text
     help_page = client.get("/help").text
-    assert "Snoozed" in help_page and "Trash (the bin above the list on Talks)" in help_page and "Restore" in help_page
+    assert "Snoozed" in help_page and "Trash (⋯ above the list)" in help_page and "Restore" in help_page
 
 
 def test_search_history_lives_in_search(env):
@@ -837,7 +837,7 @@ def test_today_has_your_week_tiles_and_speaking_is_a_page(env):
     page = client.get("/").text
     assert 'id="your-week"' in page and 'href="/speaking"' in page and 'href="/tasks?show=done"' in page
     assert "Your speaking this week →" not in page                       # the small link it replaces
-    assert "<h1>Your speaking</h1>" in client.get("/speaking").text
+    assert '<h1 class="h-bar">Your speaking</h1>' in client.get("/speaking").text
 
 
 def test_more_menu_is_short_and_everything_else_has_a_home(env):
@@ -1451,7 +1451,7 @@ def test_tappable_rows_have_no_dead_spots_and_keepalive(env):
     a tappable row must let the tap through to the row's link (checked in a real browser with scripts/dev audit too)."""
     client = env[0]
     css = client.get("/static/app.css").text
-    assert ".tap-row :is(.item-sub, .cr-line, .cr-ic, .badge, .item-actions, .tag-mini, .meta) { pointer-events: none }" in css
+    assert ".tap-row :is(.item-sub, .cr-end, .cr-ic, .badge, .item-actions, .tag-mini, .meta) { pointer-events: none }" in css
     assert client.get("/ping").status_code == 204
     assert "addEventListener(\"fetch\"" not in client.get("/sw.js").text   # no worker wake-up before each page
 

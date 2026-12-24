@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Help · Scribe Bot{% endblock %}
+{% block bar %}Help{% endblock %}
 {% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
 {# Compact pass (Brian, 2026-11-21): short sections that fold open, plus what each button does. #}
-<div class="page-head"><div><h1>Help</h1><div class="meta">What each screen is for, and what the buttons do.</div></div>
+<div class="page-head"><div><h1 class="h-bar">Help</h1><div class="meta">What each screen is for, and what the buttons do.</div></div>
   <button type="button" class="btn btn-primary tour-cta" data-tour-start="{{ tour_conv or '' }}">1-minute tour</button></div>
 
 <details class="section help-sec" id="help-buttons" open>
@@ -17,14 +18,15 @@
       {# F57 (screen pass): help names the actions the way the buttons do (Summarize, Transcribe), and the times say AM like the app #}
       <dt>{{ m.icon("calendar") }} Process at</dt><dd>Pick a time (or <b>Tonight, 1 AM</b>) and Summarize or Transcribe: it waits, then starts by itself. The row shows {{ m.icon("calendar") }} and the time; <i>Cancel that</i> in its sheet undoes it.</dd>
       <dt>Remind me</dt><dd>A reminder only: it hides the recording from Needs you until the time you pick. Nothing is processed; you still decide.</dd>
-      <dt>Delete</dt><dd>Moves it to Trash (the bin above the list on Talks, or More › Trash). Restore it there within 30 days; after that it and its audio are deleted for good.</dd>
+      <dt>Delete</dt><dd>Moves it to Trash (⋯ › Trash on Talks and Inbox, or More › Trash). Restore it there within 30 days; after that it and its audio are deleted for good.</dd>
       <dt>Read / + Transcript</dt><dd>Read a phone transcript that synced with it, or paste one in.</dd>
-      <dt>Select</dt><dd>Long-press a row (or Select). The top shows how many and <b>Select all</b>; the bottom bar has <b>Summarize</b>, <b>Transcribe</b>, <b>Merge</b> (one recording, in recorded order; Unmerge works until it's processed) and <b>Delete</b>. ✕ or a tap anywhere else stops selecting.</dd>
+      <dt>Filter and sort</dt><dd>The ≡ button inside the search field on Inbox, Talks, People and Tasks. What is on shows as a chip under the field; tap the chip to take it off.</dd>
+      <dt>Select</dt><dd>Long-press a row (or ⋯ above the list › Select). The top shows how many and <b>Select all</b>; the bottom bar has <b>Summarize</b>, <b>Transcribe</b>, <b>Merge</b> (one recording, in recorded order; Unmerge works until it's processed) and <b>Delete</b>. ✕ or a tap anywhere else stops selecting.</dd>
       <dt>Swipe a row</dt><dd>On a phone, on every list: a short swipe shows its buttons; swipe past halfway and let go to do the first one at once. Undo brings it back.</dd>
     </dl>
     <h3>While something is processing</h3>
     <dl>
-      <dt>❚❚ Pause</dt><dd>Stops at the next safe point (within about 30 s) so the computer is free. Nothing done so far is lost.</dd>
+      <dt>❚❚ Pause</dt><dd>On Today, Talks, Status, Processing history and Settings. Stops at the next safe point (within about 30 s) so the computer is free. Nothing done so far is lost.</dd>
       <dt>▶ Resume now · ☾ Resume at 1 AM</dt><dd>Carries on from where it stopped, now or tonight.</dd>
       <dt>✕ Cancel</dt><dd>Only while paused: back to the Inbox as it was; the half-done files are deleted.</dd>
       <dt>Processing history</dt><dd>More › Processing history (☰ on a phone, the side bar on a computer): Pause / Resume at the top, then everything you sent, when, how long it took, AI or not.</dd>
@@ -32,7 +34,7 @@
       {% if not public_demo %}<dt>Speed (Processing history)</dt><dd>How fast Scribe Bot itself works: <b>full speed</b> = all 4 cores, <b>half speed</b> = 2 cores (about twice as long, cooler). <b>Auto</b> (normal): full speed unless other apps keep the Mac busy: more than 2 of its 8 cores or under 20% memory free means half speed (back to full after 3 calm minutes); more than 6 cores means pause (resumes once they drop under 4). <b>Heat</b>: at 90 °C it drops to half the cores until the Mac cools under 80 °C; at 95 °C it pauses. <b>Overnight</b>: the Inbox is worked through oldest first, transcript only (no AI, no cost), one after another; recordings with a Process at time wait for it. Summarize any of them later. <b>Full</b>: always all 4 cores. <b>Gentle</b>: always half, about twice as long, cooler. <b>Night</b>: new recordings wait until 1 AM; nothing new starts after 7 AM.</dd>
       <dt>🌡️ Hot Mac</dt><dd>At 95 °C for 5 minutes processing pauses by itself (Discord says so) and carries on once the Mac has been under 80 °C for 5 minutes. After 2 hours it carries on with half the cores.</dd>{% endif %}
       {# K14-7 (2026-12-10): V6-3 added Pause updates to every part that refreshes on its own #}
-      <dt>Pause updates</dt><dd>On Today, Talks, Status and a talk still being transcribed, some parts refresh on their own every few seconds. <b>Pause updates</b> stops that in this tab until you tap <b>Resume updates</b>. Processing itself carries on.</dd>
+      <dt>Pause updates</dt><dd>On Status and a talk still being transcribed, some parts refresh on their own every few seconds. <b>Pause updates</b> stops that in this tab until you tap <b>Resume updates</b>. Processing itself carries on.</dd>
       {% if not public_demo %}<dt>From Discord</dt><dd>The pinned M14 board in #m14-health has ❚❚ Pause processing and ▶ Resume buttons.</dd>{% endif %}
     </dl>
     <h3>A talk</h3>
@@ -49,8 +51,8 @@
     <dl>
       <dt>The done circle</dt><dd>Tap it to mark a task done: it turns green with a ✓. Tap again to reopen.</dd>
       <dt>Tap a task</dt><dd>Its whole title, then one row each for Due, Who, Remind me and the talk (tap a row to change just that), then Done, ✎ Edit and ⋯ (Not needed, Remove).</dd>
-      <dt>Tasks › Select</dt><dd>Or long-press a task. The done circles become square select boxes (blue when ticked). Tick several, then Done, Not needed or Delete (an Undo bar follows).</dd>
-      <dt>People › Select</dt><dd>The initials circles become square select boxes (blue when ticked); then Merge (same person, keep one name) or Remove (an Undo bar follows).</dd>
+      <dt>Tasks › Select</dt><dd>Long-press a task, or tap the filter button in the search field, then Select tasks. The done circles become square select boxes (blue when ticked). Tick several, then Done, Not needed or Delete (an Undo bar follows).</dd>
+      <dt>People › Select</dt><dd>Long-press a person, or ⋯ above the list › Select. The initials circles become square select boxes (blue when ticked); then Merge (same person, keep one name) or Remove (an Undo bar follows).</dd>
       <dt>Voices not named yet</dt><dd>The row at the top of People: speakers who were given tasks or notes before they had a name. Pick who it is; the talk, Tasks and People all update.</dd>
     </dl>
   </div>
@@ -62,9 +64,9 @@
     {% for ic, title, href, text in [
       ("sun", "Today", "/", "Only what needs you. The chips on top count what needs you (to process, due, owed to you, unsure tasks); tap one to open that list. Your day shows what's late, then today's recordings and tasks in time order around a Now line. Below, one-line folds open in place: Needs you, Late promises to you, Recent talks, Your week. The clock on a Needs you item reminds you later; until then it waits under Snoozed. History keeps what you handled, with Restore."),
       ("inbox", "Inbox", "/inbox", ("Recordings waiting for your OK; nothing is transcribed until you give it." if ask_first else "New recordings are transcribed on their own (free, on " ~ machine_label() ~ "), so this list is often empty. What still needs a choice waits here.") ~ " Quick titles come from the first 2 minutes or a synced transcript (no AI). Older recordings (on the phone before Scribe Bot was set up) work the same: Summarize, Transcribe or Delete, one at a time or several with Select."),
-      ("chat", "Talks", "/conversations", "Lists show a short name; the talk page has the full one. "~"Every talk with its summary, tasks, decisions, notes and transcript. Trash (the bin above the list on Talks) keeps removed talks and deleted Inbox recordings 30 days, then deletes them with their audio."),
-      ("users", "People", "/people", "Everyone you've talked to, A to Z. Names mentioned but not added, and voices not named yet, each wait in one row at the top."),
-      ("check", "Tasks", "/tasks", "Open or Closed (done and not needed) at the top, then Mine, Owed to you (what others promised you), Unsure (the AI wasn't sure) and Decisions."),
+      ("chat", "Talks", "/conversations", "Lists show a short name; the talk page has the full one. "~"Every talk with its summary, tasks, decisions, notes and transcript. Trash (⋯ above the list) keeps removed talks and deleted Inbox recordings 30 days, then deletes them with their audio."),
+      ("users", "People", "/people", "Everyone you've talked to, A to Z, with what you owe and what they owe you first. ⋯ adds a person. Names mentioned but not added, and voices not named yet, each wait in one row at the top."),
+      ("check", "Tasks", "/tasks", "Open or Closed (done and not needed) beside the search field, then Mine, Owed to you (what others promised you), Unsure (the AI wasn't sure) and Decisions."),
       ("search", "Search (🔍)", "/search", "Any word across transcripts, summaries, tasks, people and notes."),
       ("bell", "Notifications (🔔)", "/notifications", "Pings and alerts." if public_demo else "Pings and alerts; the important ones also go to Discord."),
       ("dots", "More", "/more", "In ☰ on a phone, the side bar on a computer: Trash, Your speaking, Costs, Status (" ~ machine_label() ~ "'s health), Processing history, Help and Settings."),

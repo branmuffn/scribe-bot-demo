@@ -1,17 +1,18 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Inbox · Scribe Bot{% endblock %}
+{% block bar %}Inbox{% endblock %}
 {% block body %}
 {# Inbox (Brian, 2026-11-20): every recording waiting to be processed, with quick titles from a synced Recorder
    transcript, sort and filter. Today shows only a one-line link here. #}
 <div class="page-head inbox-head">
-  <div><h1>Inbox</h1><div class="meta">{{ total }} waiting{% if total %} · {{ '%.1f'|format(hours) }} h of audio{% endif %}</div></div>
+  <div><h1 class="h-bar">Inbox</h1><div class="meta">{{ total }} waiting{% if total %} · {{ '%.1f'|format(hours) }} h of audio{% endif %}</div></div>
 </div>
 
 {% if total %}
-<form method="get" action="/inbox" class="fx-row lbar" aria-label="Search, filter and sort">
+<form method="get" action="/inbox" class="lbar" aria-label="Search, filter and sort">
   {{ m.list_search("/inbox", rng.q, "Search recordings", "inbox-q") }}
-  {{ m.filter_sheet(n_on, clear_url, items|length ~ " recording" ~ ('s' if items|length != 1)) }}
+  {{ m.filter_sheet(n_on, clear_url) }}
     {% for name, (label, opts) in fx.items() %}{% if name != 'length' and (counts[name].values()|sum or chosen.get(name)) %}
     <label class="fx-f"><span>{{ label }}</span><select name="{{ name }}"><option value="">Any</option>
       {% for v, l in opts.items() %}{% if counts[name][v] or chosen.get(name) == v %}<option value="{{ v }}" {{ 'selected' if chosen.get(name) == v }}>{{ l }} · {{ counts[name][v] }}</option>{% endif %}{% endfor %}</select></label>
@@ -24,11 +25,14 @@
         <input type="range" min="0" max="{{ longest }}" value="{{ rng.max_m or longest }}" data-for="max_m" aria-label="At most (slider)"></div></div>
     <div class="fx-f fx-range"><span>Recorded</span>
       <div class="rng-row"><input type="date" name="start" value="{{ rng.start }}" aria-label="From"><span>to</span><input type="date" name="end" value="{{ rng.end }}" aria-label="To"></div></div>
+    {{ m.sort_row("sort", sorts.items(), sort) }}
   {{ m.filter_sheet_end() }}
-  {% if total > 1 %}<select name="sort" aria-label="Sort" class="fx-sort" onchange="this.form.submit()">{% for k, label in sorts.items() %}
-    <option value="{{ k }}" {{ 'selected' if k == sort }}>{{ label }}</option>{% endfor %}</select>{% endif %}
-  {% if total > 1 %}<button type="button" class="btn btn-ghost" data-inpick="start">Select</button>{% endif %}
-  {% for label, href in chips %}<a class="fx-chip" href="{{ href }}" aria-label="Remove filter: {{ label }}">{{ label }} {{ m.icon_in("x") }}</a>{% endfor %}
+  {{ m.list_search_end() }}
+  {% call m.menu("Inbox") %}
+    {% if total > 1 %}<button type="button" class="menu-item" data-inpick="start">{{ m.icon("check-circle") }} Select</button>{% endif %}
+    <a class="menu-item" href="/conversations?trash=1" title="Deleted talks and recordings, restore within 30 days">{{ m.icon("trash") }} Trash</a>
+  {% endcall %}
+  {% for label, href in chips %}{{ m.drop_chip(href, label, "sort" if label.startswith("Sort:") else "filter") }}{% endfor %}
 </form>
 <details class="fx-info phone-help"><summary>ⓘ Quoted titles</summary>
 <p class="section-help">{% if m14_wait %}{{ machine_label("The") }} is busy: starts in ~{{ m14_wait|duration }}.{% endif %}

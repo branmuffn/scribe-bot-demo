@@ -22,7 +22,7 @@ def test_the_tour_ring_never_reaches_into_what_stands_next_to_it():
 def test_welcome_buttons_share_one_line_on_phones():
     """"Look around" stood alone on a second line."""
     assert ".tour.demo-welcome .row button.btn { flex: 1 1 0;" in CSS
-    assert ".tour.demo-welcome .row a.btn { order: 1; flex: 1 0 100% }" in CSS
+    assert ".tour.demo-welcome .row a.btn { flex: 1 0 100%; justify-content: center }" in CSS
 
 
 SHOTS = sorted((ROOT / "docs/screenshots").glob("*.png"))

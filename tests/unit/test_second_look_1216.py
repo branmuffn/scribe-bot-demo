@@ -38,7 +38,7 @@ def test_today_chips_say_what_they_count(mode, request):
     client = client[0] if isinstance(client, tuple) else client
     chips = client.get("/").text.split('class="dash-chips"')[1].split("</nav>")[0]
     assert ">All</a>" not in chips
-    labels = re.findall(r"</b> ([^<]+)</a>", chips)
+    labels = [_text(x).strip() for x in re.findall(r"</b> (.+?)</a>", chips)]
     assert labels == ["to process", "due", "owed to you", "unsure tasks"], labels
 
 
@@ -104,7 +104,7 @@ def test_demo_today_has_no_how_to_card_and_a_plain_welcome(demo):
     assert "How to use Scribe Bot" not in page and "Got it, hide this" not in page
     welcome = page.split('id="demo-welcome"')[1].split("</div>\n</div>")[0]
     first = re.search(r"<p>([^<]+)</p>", welcome).group(1)
-    assert first == "Scribe Bot turns recorded conversations into transcripts, tasks, decisions and notes about people."
+    assert first == "It turns recorded conversations into notes you can act on."
     assert welcome.count("data-tour-start") == 1                # one tour button
 
 

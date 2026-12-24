@@ -72,7 +72,7 @@ def test_line_fixes_undo_including_a_new_speaker(env):
 
 def test_in_place_actions_refresh_the_bar(env):
     page = env[0].get("/conversations/1").text
-    assert 'hx-select-oob="#undo-bar,#check-strip"' in page                         # task rows update the bar and the strip
+    assert 'hx-select-oob="#undo-bar"' in page                         # task rows update the bar
 
 
 @pytest.mark.parametrize("table", list(undo.COLUMNS))

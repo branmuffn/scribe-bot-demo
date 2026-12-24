@@ -166,8 +166,6 @@ def test_p5_07_no_dots_on_labels_or_working_states():
 
 def test_p5_08_to_12_layout_rules():
     assert "body.rp-split .lbar.rp-wide::after { right: var(--pane-w, 46vw) }" in CSS              # 08
-    assert ".lbar .tb-ib { background: transparent; border: 1px solid var(--line); border-radius: 999px" in CSS   # 09 A
-    assert "@media (pointer: coarse) { .tb-a .tb-select:not([aria-pressed=\"true\"]) { display: inline-flex } }" in CSS
     assert "html[data-pane=\"right\"] body.rp-split .rpane:not([hidden]) { top: var(--rp-top, 0px)" in CSS   # 10 A
     assert 'b.classList.toggle("rp-split", !!ok);' in UI
     assert "html[data-pane=\"below\"] body.pane-on:not(.rp-open) .rpane { display: none !important }" in CSS  # 11 A

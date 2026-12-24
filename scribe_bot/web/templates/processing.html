@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Processing history · Scribe Bot{% endblock %}
+{% block bar %}Processing{% endblock %}
 {% block back %}<a class="back-link" href="/status">{{ m.icon_go(1) }}Status</a>{% endblock %}
 {% block body %}
-<div class="page-head"><h1>Processing history</h1></div>
+<div class="page-head"><h1 class="h-bar">Processing history</h1></div>
 <p class="meta page-lede">Newest first.</p>
 {# Brian, 2026-11-21: the Discord "Processing started" message links here: pause / resume from the phone in one tap #}
-<section class="section" id="now">
+<section class="section" id="now" data-proc>
   {# Brian picked R10-A (2026-11-21): one slim line: a dot, the state, and the button(s) on the right #}
   <div class="ctl-bar">
     {% if heat and not ctl.paused %}<span class="ctl-dot hot" aria-hidden="true"></span><span class="grow"><b>Paused</b> <span class="meta">the Mac is hot</span></span>

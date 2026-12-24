@@ -77,7 +77,10 @@
 {# Phone top bar: ☰ opens the drawer (or swipe in from the left edge) #}
 <header class="topbar"><div class="topbar-in">
   <button type="button" class="icon-btn drawer-btn" data-drawer-open aria-label="Open the menu" aria-expanded="false" aria-controls="drawer" title="Menu">{{ m.icon("menu") }}</button>
-  <a class="brand" href="/" aria-label="Scribe Bot home"><img src="/static/icon.svg?v={{ asset_v }}" alt=""> <span class="brand-text">Scribe Bot</span></a>
+  <a class="brand" href="/" aria-label="Scribe Bot home"><img src="/static/icon.svg?v={{ asset_v }}" alt=""></a>
+  {# S2 + S7 (Brian, 2026-12-24): the page's name stands beside the logo on every page, so the big title under it goes
+     (class h-bar; screen readers still read that title, so this one is hidden from them) #}
+  <span class="tb-name" aria-hidden="true">{% block bar %}Scribe Bot{% endblock %}</span>
   {{ m.area_toggle(area, short=True, used=area_used) }}
   <a class="icon-btn" href="/search" aria-label="Search" title="Search">{{ m.icon("search") }}</a>
   {{ m.bell() }}
@@ -103,7 +106,14 @@
 {% if people %}<template id="people-options">{% for p in people %}<option value="{{ p.id }}">{{ (p.name|me_label) if p.id == 1 else p.name }}</option>{% endfor %}</template>{% endif %}
 
 <main class="main{% block main_class %}{% endblock %}" id="content">
-{% if public_demo and not in_pane %}{# F46: not again inside the preview #}<p class="demo-note" role="note">Clickable demo with made-up meetings. Summarize, transcribe and uploads are for show; changes reset on their own. <a href="https://github.com/branmuffn/scribe-bot-demo#run-it-yourself">Run it yourself</a></p>{% endif %}
+{% if public_demo and not in_pane %}{# F46: not again inside the preview. E2 (Brian, 2026-12-24): phones get one line, "About" opens the rest from below #}
+{% set about %}Clickable demo with made-up meetings. Summarize, transcribe and uploads are for show; changes reset on their own. <a href="https://github.com/branmuffn/scribe-bot-demo#run-it-yourself">Run it yourself</a>{% endset %}
+<p class="demo-note demo-long" role="note">{{ about }}</p>
+<details class="fx-sheet demo-short"><summary class="demo-note"><b>Demo</b><span>made-up meetings, resets itself</span><u>About</u></summary>
+  <div class="fx-back" data-fx-close aria-hidden="true"></div>
+  <div class="fx-body" role="group" aria-label="About this demo"><div class="fx-grab" aria-hidden="true"></div><div class="fx-head"><b>About this demo</b></div>
+    <p>{{ about }}</p>
+    <div class="fx-foot"><button type="button" class="btn btn-primary" data-fx-close>Close</button></div></div></details>{% endif %}
 {% block back %}{% endblock %}{# nested pages: "‹ Section" to their parent, no browser Back needed #}
 {% block body %}{% endblock %}
 </main>
@@ -131,19 +141,21 @@
   <div class="row"><span class="tour-dots" id="tour-dots" aria-hidden="true"></span>
     <button type="button" class="btn" data-tour="back">Back</button>
     <button type="button" class="btn btn-primary" data-tour="next">Next</button></div>
+  {% if public_demo %}{# E3: the demo's tour ends with who built it, and where to go from there #}
+  <div class="row tour-end" hidden><a class="btn" href="https://github.com/branmuffn/scribe-bot-demo">Code</a><a class="btn" href="https://briantea.vercel.app">Portfolio</a><button type="button" class="btn btn-primary" data-tour="next">Look around</button></div>{% endif %}
 </div>
 
 {% if public_demo %}{# D-12 (Brian, 2026-11-25): first visit to the public demo. Shown once per browser (app.js), dismissed for good. #}
 <div id="demo-welcome" class="tour demo-welcome" role="dialog" aria-labelledby="demo-welcome-title" tabindex="-1" hidden>
   <button type="button" class="icon-btn tour-x" data-demo-welcome aria-label="Close" title="Close">{{ m.icon("x") }}</button>
-  <h2 id="demo-welcome-title">Welcome to the Scribe Bot demo</h2>
-  {# Second look (Brian, 2026-12-16): the first line says what the app does; the 1-minute tour is the one tour button #}
-  <p>Scribe Bot turns recorded conversations into transcripts, tasks, decisions and notes about people.</p>
-  <p class="meta">The meetings are made up, and Summarize, transcribe and uploads are for show here. To use them for real, you run Scribe Bot on your own computer with your own AI account.</p>
-  <div class="row"><a class="btn btn-ghost" href="https://github.com/branmuffn/scribe-bot-demo#run-it-yourself" data-demo-welcome>How to run it</a>
-    <span class="grow"></span>
+  {# E1 (Brian, 2026-12-24): what it does in three small steps, and one big button to the best page: a finished talk #}
+  <h2 id="demo-welcome-title">Scribe Bot, a demo</h2>
+  <p>It turns recorded conversations into notes you can act on.</p>
+  <ol class="dw-steps"><li><b>Talk</b><span>recorded on a phone</span></li><li><b>Transcript</b><span>who said what</span></li><li><b>Tasks</b><span>who owes what</span></li></ol>
+  <p class="meta">Everything here is made up. <a href="https://github.com/branmuffn/scribe-bot-demo#run-it-yourself" data-demo-welcome>Run it yourself</a></p>
+  <div class="row">{% if demo_tour %}<a class="btn btn-primary dw-go" href="/conversations/{{ demo_tour }}" data-demo-welcome>See a finished talk</a>{% endif %}
     <button type="button" class="btn" data-demo-welcome data-tour-start="{{ demo_tour or '' }}">1-minute tour</button>
-    <button type="button" class="btn btn-primary" data-demo-welcome>Look around</button></div>
+    <button type="button" class="btn{{ ' btn-primary' if not demo_tour }}" data-demo-welcome>Look around</button></div>
 </div>
 {% endif %}
 

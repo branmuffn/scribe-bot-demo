@@ -49,14 +49,14 @@ def test_p2_3_tasks_has_the_same_search_filter_sort_row_as_the_other_lists(demo)
     """P2.3 (Brian, 2026-11-23, A3.5): Tasks had wide Due date / Anyone drop-downs while Talks, Inbox and People had
     search + Filter + Sort pills. Person now lives in the Filter sheet; a chosen person shows as a chip."""
     html = demo.get("/tasks").text
-    bar = re.search(r'<form class="toolbar fx-row lbar".*?</form>', html, re.S).group(0)
-    assert "tk-bar" not in bar and 'class="fx-sheet"' in bar
-    sheet = re.search(r'<details class="fx-sheet">.*?</details>', bar, re.S).group(0)
+    bar = re.search(r'<form class="lbar".*?</form>', html, re.S).group(0)
+    assert "tk-bar" not in bar and 'class="fx-sheet lb-fx"' in bar
+    sheet = re.search(r'<details class="fx-sheet lb-fx">.*?</details>', bar, re.S).group(0)
     assert 'name="person"' in sheet and bar.count('name="person"') == 1
     assert "tk-bar" not in _static("app.css")
     pid = re.search(r'<option value="(\d+)"', sheet).group(1)
     one = demo.get(f"/tasks?person={pid}").text
-    assert 'class="fx-chip"' in one and "Filter</span> · 1" in one
+    assert 'class="fx-chip"' in one and 'aria-label="Filter and sort, 1 on"' in one
 
 
 def test_p2_4_every_phone_picking_bar_uses_drawn_icons_in_one_style():
@@ -200,8 +200,8 @@ def test_p3_06_one_talk_row_on_its_own(demo):  # noqa: F811
 def test_people_has_a_filter_pill_like_the_other_lists(demo):  # noqa: F811
     """Brian, 2026-11-26 ("filter pills for all search bars"): People had search + Sort but no Filter."""
     html = demo.get("/people").text
-    bar = re.search(r'<form class="toolbar fx-row people-tools lbar".*?</form>', html, re.S).group(0)
+    bar = re.search(r'<form class="lbar".*?</form>', html, re.S).group(0)
     assert 'name="has"' in bar and 'name="when"' in bar
     some = demo.get("/people?has=open").text
-    assert "Filter</span> · 1" in some and 'class="fx-chip"' in some
+    assert 'aria-label="Filter and sort, 1 on"' in some and 'class="fx-chip"' in some
     assert demo.get("/people?when=older&has=notes").status_code == 200

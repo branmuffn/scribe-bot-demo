@@ -878,14 +878,24 @@ document.addEventListener("click", function (e) {
   function listEl() {
     var l = document.querySelector("#task-list, #inbox-list");
     // F1: the whole section (its "Due" head and "All tasks" link included) sits left of the pane, not just its card
-    if (!l) { var t = document.querySelector(".main .task-row"); l = t && (t.closest("section, .section") || t.closest(".card")); }
+    if (!l) { var t = document.querySelector("#sec-due .task-row") || document.querySelector(".main .task-row"); l = t && (t.closest("section, .section") || t.closest(".card")); }
     return l;
   }
+  /* S8 (Brian, 2026-12-24): on Today the empty pane shows Needs you, Late promises and Recent talks (CSS puts their card
+     there), open unless you folded them yourself, until a task is picked. */
+  function also(l) {
+    var sec = document.querySelector(".tfold-sec"), o = !!(sec && l && !sec.contains(l)); if (!sec) return;
+    sec.classList.toggle("in-dp", o); document.body.classList.toggle("dp-also", o);
+    if (o) sec.querySelectorAll("details[data-pane-open]").forEach(function (d) {
+      if (!d.open && load("fold:" + d.dataset.remember) === null) { d.dataset.autoOpen = "1"; d.open = true; }
+    });
+  }
   function split() {
-    wides.forEach(function (x) { x.classList.remove("dp-wide"); }); wides = [];
+    also(null); wides.forEach(function (x) { x.classList.remove("dp-wide"); }); wides = [];
     var b = document.body; if (!b) return;
     if (!b.classList.contains("dp-on") || html.dataset.pane !== "right") { b.style.removeProperty("--dp-top"); return; }
     var l = listEl(), main = document.querySelector(".main"); if (!l || !main || !main.contains(l)) return;
+    also(l);
     for (var n = l; n && n !== main; n = n.parentElement)
       for (var p = n.previousElementSibling; p; p = p.previousElementSibling) if (!p.matches("script, template, [hidden]")) { p.classList.add("dp-wide"); wides.push(p); }
     // F40: the pane was measured once, before the page above the list finished growing (fonts, pickers filling in), so

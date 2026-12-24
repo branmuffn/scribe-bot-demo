@@ -161,7 +161,7 @@ def test_pages_say_talk_not_conversation(demo):
         assert not re.search(r"\b[Cc]onversations?\b", text), (path, re.findall(r".{40}\b[Cc]onversations?\b.{20}", text)[:3])
     js = _static("app.js"); tour = " ".join(re.findall(r'(?:title|text): "([^"]*)"', js[js.index("var TOUR = ["):js.index("];", js.index("var TOUR = ["))]))   # the tour's words
     # N6 (2026-11-26): the new 6-step tour still says talk, never conversation
-    assert "The top of a talk counts" in tour and "any word in any talk" in tour and "conversation" not in tour.lower()
+    assert "The summary comes first" in tour and "any word in any talk" in tour and "conversation" not in tour.lower()
 
 
 def test_costs_and_ledger_use_plain_words(demo):
@@ -251,12 +251,12 @@ def test_trash_and_not_sorted_have_their_own_heading(demo):
     """F97 (500 pass): Trash showed "‹ Talks", then a "Talks" heading, a small TRASH label and the ＋ for a new
     recording; Not sorted did the same. Each now has its own heading with the count under it."""
     trash = demo.get("/conversations?trash=1").text
-    assert "<h1>Trash</h1>" in trash and "<h1>Talks</h1>" not in trash and 'class="fab"' not in trash
+    assert '<h1 class="h-bar">Trash</h1>' in trash and ">Talks</h1>" not in trash and 'class="fab"' not in trash
     assert re.search(r'<div class="meta">\d+ items? · each is deleted for good', trash)   # P2.2: shorter wording
     unsorted = demo.get("/conversations?unsorted=1").text
-    assert "<h1>Not sorted</h1>" in unsorted and "<h1>Talks</h1>" not in unsorted
+    assert '<h1 class="h-bar">Not sorted</h1>' in unsorted and ">Talks</h1>" not in unsorted
     talks = demo.get("/conversations").text
-    assert "<h1>Talks</h1>" in talks and 'class="fab"' in talks
+    assert '<h1 class="h-bar">Talks</h1>' in talks and 'class="fab"' in talks
 
 
 def test_merging_shows_what_each_person_brings(demo):
@@ -284,7 +284,7 @@ def test_a_speaker_name_opens_on_the_first_tap_and_its_menu_matches(demo):
 
 def test_the_reading_pane_clears_new_says_its_layout_and_fits_the_people_bar(demo):
     """1440 pass: a talk opened in the pane loses its New badge (F101), the pane's Layout buttons say which one is on
-    from the start (F102), the empty People pane talks about people (F103), the People bar fits beside the pane (F104)."""
+    from the start (F102), the empty People pane talks about people (F103)."""
     ui = _static("ui.js")
     assert 'row.querySelectorAll(".badge-new").forEach(function (x) { x.remove(); });' in ui
     assert 'b.setAttribute("aria-pressed", html.dataset.pane === k[0]);' in ui
@@ -294,7 +294,6 @@ def test_the_reading_pane_clears_new_says_its_layout_and_fits_the_people_bar(dem
     assert "Pick a person to see them here." in people and "to read it here" not in people
     talks = demo.get("/conversations", headers={"accept": "text/html"}).text
     assert "Pick a talk to read it here." in talks
-    assert "@media (min-width: 960px) { .people-tools .lb-q { flex-basis: 140px } }" in _static("app.css")
 
 
 def test_an_empty_grow_spacer_has_no_minimum_width(demo):
@@ -513,13 +512,13 @@ def test_the_load_tile_compares_like_with_like():
 def test_one_pause_per_page(demo):
     """F124 (500 dark pass): Processing showed ❚❚ Pause in its top bar, on the running recording's card and again in
     that recording's history row; Status did the same. All of them pause everything. Pages with their own bar now
-    show it once. Today (C2a, kept 2026-12-08) shows Processing as one line that opens the Processing page, where Pause is."""
+    show it once. Today (C2a) shows Processing as one line that opens the Processing page, with one ❚❚ beside it since 2026-12-24."""
     for path in ("/processing", "/status"):
         page = demo.get(path).text
         assert 'class="progress-bar"' in page, path                    # a recording is running in the demo
         assert page.count('action="/processing/pause"') + page.count('action="/settings/pause"') == 1, path
     today = demo.get("/").text
-    assert 'action="/processing/pause"' not in today and 'class="card prog-one"><a class="row1" href="/processing"' in today
+    assert today.count('action="/processing/pause"') == 1 and 'class="card prog-one"><div class="now-top"><a class="row1" href="/processing"' in today
 
 
 def test_pausing_from_status_cancels_a_timed_resume(demo):
@@ -634,15 +633,16 @@ def test_the_demo_bell_agrees_with_costs(demo):  # noqa: F811
         assert not m or int(m.group(1)) <= pct, (title, pct)
 
 
-def test_what_to_check_counts_only_open_tasks(demo):  # noqa: F811
-    """F132 (500 dark pass): a talk whose only task of yours was done still said "What to check · 1 you owe"."""
+def test_the_count_beside_you_owe_is_what_is_still_open(demo):  # noqa: F811
+    """F132 (500 dark pass): a talk whose only task of yours was done still said "1 you owe". The heading's count
+    is the only one since the counts row went (S4, 2026-12-24)."""
     conn = demo.db()
     cid = conn.execute("SELECT id FROM conversation c WHERE deleted_at IS NULL AND EXISTS (SELECT 1 FROM task t WHERE t.conversation_id = c.id "
                        "AND t.owner_person_id = 1 AND t.status = 'done') LIMIT 1").fetchone()[0]
     n_open = conn.execute("SELECT count(*) FROM task WHERE conversation_id = ? AND owner_person_id = 1 AND status = 'open'", (cid,)).fetchone()[0]
-    strip = demo.get(f"/conversations/{cid}").text.split('id="check-strip"', 1)[1].split("</nav>", 1)[0]
-    shown = re.search(r'>(\d+) you owe<', strip)
-    assert (int(shown.group(1)) if shown else 0) == n_open, (cid, n_open, strip)
+    head = demo.get(f"/conversations/{cid}").text.split('id="sec-mine"', 1)[1].split("</div>", 1)[0]
+    shown = re.search(r'<span class="count">(\d+)</span>', head)
+    assert (int(shown.group(1)) if shown else 0) == n_open, (cid, n_open, head)
 
 
 def test_compare_on_a_demo_talk_offers_the_other_model(demo):  # noqa: F811

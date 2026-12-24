@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}{% if trash %}Trash{% else %}Talks{% endif %} · Scribe Bot{% endblock %}
+{% block bar %}{{ 'Trash' if trash else 'Not sorted' if unsorted else 'Talks' }}{% endblock %}
 {% block back %}{% if trash or unsorted %}<a class="back-link" href="/conversations">{{ m.icon_go(1) }}Talks</a>{% endif %}{% endblock %}
 {% block body %}
 {% if trash %}
 {# F97 (500 pass): Trash opened as "‹ Talks", then a "Talks" heading, then a small TRASH label, and the ＋ for a new recording #}
 {% set n = rows|length + skipped|length %}
-<div class="page-head"><div><h1>Trash</h1><div class="meta">{{ n }} item{{ '' if n == 1 else 's' }} · each is deleted for good (audio too) {{ trash_days }} days after it lands here</div></div>
+<div class="page-head"><div><h1 class="h-bar">Trash</h1><div class="meta">{{ n }} item{{ '' if n == 1 else 's' }} · each is deleted for good (audio too) {{ trash_days }} days after it lands here</div></div>
   {# D-SP-1 sweep: a Select button, the same as Tasks, Inbox and People #}
   {% if items|length > 1 %}<button type="button" class="btn btn-ghost" data-pk-start="trash-list">Select</button>{% endif %}</div>
 {# N4 / A3.3 (Brian, 2026-11-25): pick several, the same way as Inbox and People #}
@@ -31,7 +32,7 @@
   {% endif %}{% else %}{{ m.empty("trash", "Trash is empty") }}{% endfor %}
 </div>
 {% elif unsorted %}
-<div class="page-head"><div><h1>Not sorted</h1><div class="meta">{{ total }} talk{{ '' if total == 1 else 's' }} not filed as Work or Home yet. Tap one to file it.</div></div></div>
+<div class="page-head"><div><h1 class="h-bar">Not sorted</h1><div class="meta">{{ total }} talk{{ '' if total == 1 else 's' }} not filed as Work or Home yet. Tap one to file it.</div></div></div>
 <div class="card" id="conv-list"{% if not night %} data-fold-groups{% endif %}>
   {% for c in rows %}{{ m.conv_row(c, sort=True) }}{% else %}{{ m.empty("check-circle", "All sorted") }}{% endfor %}
   {{ m.more("conv-list", rows|length, total) }}
@@ -43,10 +44,10 @@
 {% set types = [("1:1", "1:1"), ("multi", "Group"), ("learning", "Learning"), ("personal", "Personal")] %}
 {% set pname = (people|selectattr("id", "equalto", f.person)|map(attribute="name")|first) if f.person else "" %}
 {% set n_on = [f.person, f.type, f.start, f.end, f.tag]|select|list|length %}
-{# FX-A (Brian, 2026-11-20): Filter button with the dropdowns inside, Sort beside it, chips for what's on, Export under ⋯ #}
-{# Brian picked A (2026-11-22 night): one line. Filter + a compact sort on the left; Export and a red Trash (with a
-   count) as icons on the right. No Select button on phones (long-press a talk); computers keep a small Select. #}
-<form class="fx-row tb-a lbar" method="get" action="/conversations" aria-label="Search, filter and sort">
+{% set sort_names = [] %}{% for k, (label, _) in orders.items() %}{% set _ = sort_names.append((k, label)) %}{% endfor %}
+{# S2 (Brian, 2026-12-24): one line. Filter and sort open from inside the search field; Select, Export and Trash are behind
+   the ⋯; what's on shows as chips you can remove. #}
+<form class="lbar" method="get" action="/conversations" aria-label="Search, filter and sort">
   {{ m.list_search("/conversations", f.q, "Search talks", "talks-q") }}
   {{ m.filter_sheet(n_on, "/conversations" ~ ("?order=" ~ f.order if f.order != 'newest' else "")) }}
     <label class="fx-f"><span>Person</span><select name="person"><option value="">Anyone</option>
@@ -57,14 +58,17 @@
       {% for t in all_tags %}<option value="{{ t.id }}" {{ 'selected' if f.tag == t.id|string }}>{{ t.name }} · {{ t.n }}</option>{% endfor %}</select></label>{% endif %}
     <label class="fx-f"><span>From</span><input type="date" name="start" value="{{ f.start }}"></label>
     <label class="fx-f"><span>To</span><input type="date" name="end" value="{{ f.end }}"></label>
+    {{ m.sort_row("order", sort_names, f.order) }}
   {{ m.filter_sheet_end() }}
-  <select name="order" aria-label="Sort" class="fx-sort" onchange="this.form.submit()">
-    {% for k, (label, _) in orders.items() %}<option value="{{ k }}" {{ 'selected' if f.order == k }}>{{ label }}</option>{% endfor %}</select>
+  {{ m.list_search_end() }}
   {% set qs = request.query_params|string %}
   {# Brian, 2026-11-20: one "Export" button; two rows (Notes / Notes + transcripts), each with .md and .pdf #}
-  <span class="tb-sp" aria-hidden="true"></span>
-  <button type="button" class="btn btn-ghost tb-select" data-pick-mode aria-pressed="false">Select</button>
-  <details class="fx-sheet fx-more"><summary class="tb-ib" aria-label="Export" title="Export">{{ m.icon("note") }}</summary>
+  {% call m.menu("Talks") %}
+    <button type="button" class="menu-item" data-pick-mode aria-pressed="false">{{ m.icon("check-circle") }} Select</button>
+    <button type="button" class="menu-item" data-opens="talks-export">{{ m.icon("download") }} Export</button>
+    <a class="menu-item" href="/conversations?trash=1" aria-label="Trash{% if n_trash %}, {{ n_trash }} items{% endif %}" title="Deleted talks and recordings, restore within 30 days">{{ m.icon("trash") }} Trash</a>
+  {% endcall %}
+  <details class="fx-sheet fx-more" id="talks-export"><summary aria-hidden="true" tabindex="-1"></summary>{# opened by ⋯ › Export and by Export while picking #}
     <div class="fx-back" data-fx-close aria-hidden="true"></div>
     <div class="fx-body" role="group" aria-label="Export"><div class="fx-grab" aria-hidden="true"></div>
       <div class="fx-head" data-export-head><b>Export the talks shown</b> <span class="muted">(up to 100)</span></div>
@@ -76,13 +80,13 @@
         <span class="dl-fmt"><a class="btn btn-sm" href="/conversations/export.md?{{ qs }}{{ extra }}" download hx-boost="false" aria-label="{{ label }}, .md text file">.md</a>
           <a class="btn btn-sm" href="/conversations/export.pdf?{{ qs }}{{ extra }}" download hx-boost="false" aria-label="{{ label }}, PDF">.pdf</a></span></div>{% endfor %}</div>
       <div class="fx-foot"><button type="button" class="btn btn-ghost" data-fx-close>Close</button></div></div></details>
-  <a class="tb-ib tb-trash" href="/conversations?trash=1" aria-label="Trash{% if n_trash %}, {{ n_trash }} items{% endif %}" title="Trash: deleted talks and recordings, restore within 30 days">{{ m.icon("trash") }}</a>{# Brian, 2026-11-22: no count on the bin #}
   {% macro drop(name) %}{% set q = request.query_params.multi_items()|rejectattr(0, "equalto", name)|list %}/conversations{% if q %}?{{ q|urlencode }}{% endif %}{% endmacro %}
-  {% if f.person %}<a class="fx-chip" href="{{ drop('person') }}">{{ pname }} {{ m.icon_in("x") }}</a>{% endif %}
-  {% if f.type %}<a class="fx-chip" href="{{ drop('type') }}">{{ types|selectattr(0, "equalto", f.type)|map(attribute=1)|first }} {{ m.icon_in("x") }}</a>{% endif %}
-  {% if f.tag %}<a class="fx-chip" href="{{ drop('tag') }}"># {{ all_tags|selectattr("id", "equalto", f.tag|int)|map(attribute="name")|first }} {{ m.icon_in("x") }}</a>{% endif %}
-  {% if f.start %}<a class="fx-chip" href="{{ drop('start') }}">From {{ f.start }} {{ m.icon_in("x") }}</a>{% endif %}
-  {% if f.end %}<a class="fx-chip" href="{{ drop('end') }}">To {{ f.end }} {{ m.icon_in("x") }}</a>{% endif %}
+  {% if f.person %}{{ m.drop_chip(drop('person'), pname) }}{% endif %}
+  {% if f.type %}{{ m.drop_chip(drop('type'), types|selectattr(0, "equalto", f.type)|map(attribute=1)|first) }}{% endif %}
+  {% if f.tag %}{{ m.drop_chip(drop('tag'), "# " ~ all_tags|selectattr("id", "equalto", f.tag|int)|map(attribute="name")|first) }}{% endif %}
+  {% if f.start %}{{ m.drop_chip(drop('start'), "From " ~ f.start) }}{% endif %}
+  {% if f.end %}{{ m.drop_chip(drop('end'), "To " ~ f.end) }}{% endif %}
+  {% if f.order != 'newest' %}{{ m.drop_chip(drop('order'), "Sort: " ~ orders[f.order][0], "sort") }}{% endif %}
 </form>
 {% if night %}<div class="notice" role="status">{{ m.icon("clock") }}<div style="flex:1"><b>Transcribed {{ night_label }}</b> (9 PM to 7 AM): {{ total }} talk{{ 's' if total != 1 }}. Tap one to read it or Summarize it.</div>
   <a class="btn btn-sm" href="/conversations">All talks</a></div>{% endif %}

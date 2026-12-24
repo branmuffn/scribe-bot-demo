@@ -65,7 +65,7 @@ def test_shortcuts_listed_once_and_shown_in_both_places(env):
 def test_tour_starts_from_help_and_today_and_prefers_the_demo(env):
     client, conn, _ = env
     assert 'data-tour-start="1"' in client.get("/help").text and 'data-tour-start="1"' in client.get("/").text
-    assert 'id="tour"' in client.get("/tasks").text and 'id="check-strip"' in client.get("/conversations/1").text
+    assert 'id="tour"' in client.get("/tasks").text and 'id="sec-summary"' in client.get("/conversations/1").text
     client.post("/demo/load")
     demo = one(conn, "SELECT id FROM conversation WHERE title LIKE 'DEMO:%'")
     assert f'data-tour-start="{demo}"' in client.get("/help").text                 # the made-up one, not a real meeting

@@ -347,7 +347,10 @@ def _seed_more(conn, convo, person, ago, due, folder: Path | None, at) -> None:
         # F84 (500 pass): the jobs were kind 'process', which nothing reads (the pipeline's kind is 'recording'), so the
         # one "still being transcribed" showed nowhere: Status said "Nothing processing" beside "1 running"
         jid = conn.execute("INSERT INTO job (kind, recording_id, status, created_at, updated_at, error) "
-                           "VALUES ('recording', ?, ?, ?, ?, ?)", (rid, status, ago(0, 2), ago(0, 1), err)).lastrowid
+                           "VALUES ('recording', ?, ?, ?, ?, ?)",
+                           (rid, status, ago(0, 2), ago(3 if status == "failed" else 0, 1), err)).lastrowid
+        # 2026-12-24: the failed one is days old, else the demo's first card said "Overnight: 1 recording failed" every
+        # time it was early morning on the server
         if status == "running":   # audio ready, transcribing for the last few minutes
             mins = lambda m: (datetime.now(timezone.utc) - timedelta(minutes=m)).isoformat(timespec="seconds")
             conn.execute("INSERT INTO stage_run (job_id, stage, status, attempts, started_at, finished_at) VALUES "

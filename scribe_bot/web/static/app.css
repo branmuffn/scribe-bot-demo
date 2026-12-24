@@ -130,7 +130,14 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 .
   view-transition-name: topbar }
 .topbar-in { max-width: calc(var(--content) + 2 * var(--s4)); margin: 0 auto; padding: 0 var(--s2) 0 var(--s4); height: 56px;
   display: flex; align-items: center; gap: var(--s2) }
-.brand { display: flex; align-items: center; gap: var(--s2); font-weight: 700; color: var(--ink); font-size: var(--fs-md); margin-right: auto }
+.brand { display: flex; align-items: center; gap: var(--s2); font-weight: 700; color: var(--ink); font-size: var(--fs-md) }
+/* S2 + S7 (Brian, 2026-12-24): the page's name beside the logo, on every page; its big title then shows on computers only */
+.tb-name { flex: 1 1 0; min-width: 0; margin-left: 10px; font-size: 1.1rem; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+@media (max-width: 959px) {
+  html:not(.in-pane) .h-bar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  html:not(.in-pane) .page-head:has(> .h-bar:only-child) { margin: 0; padding: 0; min-height: 0 }
+  .topbar .area-off { display: none }   /* where the switch does nothing its room goes to the name */
+}
 .brand:hover { text-decoration: none }
 .brand img { width: 26px; height: 26px; border-radius: 7px }
 .icon-btn { display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: var(--r-pill); color: var(--ink-2); border: 0; background: none; cursor: pointer }
@@ -222,7 +229,6 @@ input[type=file] { padding: var(--s2); min-height: auto }
 /* F105 (1024 pass): an empty .grow is only a spacer. Its 10rem minimum pushed the reading pane's Layout and ✕ off the right edge,
    and could push a talk's Summarize and ⋯ past a narrow pane or phone. */
 .grow:empty { min-width: 0 }
-.toolbar { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin: 0 0 var(--s3) }
 .inline-label { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2) }
 .quick-add { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); margin-bottom: var(--s4) }
 
@@ -368,20 +374,11 @@ audio { width: 100%; height: 44px }
   .line { scroll-margin-top: 80px }
 }
 
-/* ---------- 8. Feedback pass (2026-10-19): help lines, check strip, pickers, playback, responsive ---------- */
+/* ---------- 8. Feedback pass (2026-10-19): help lines, pickers, playback, responsive ---------- */
 .section-help { margin: calc(-1 * var(--s1)) 0 var(--s2); color: var(--muted); font-size: var(--fs-sm) }
 .picker-form { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin-top: var(--s2) }
 .picker-form select { min-width: 10rem; max-width: 100% }
 details.edit > summary { min-height: var(--tap) }   /* 44px touch target */
-
-/* What to check */
-.check-strip { display: flex; flex-wrap: wrap; align-items: center; margin: var(--s4) 0 0;
-  border-radius: var(--r) }
-.check-strip .check-label { font-size: var(--fs-sm); font-weight: 650; color: var(--ink-2); margin-right: var(--s1) }
-.check-strip a { display: inline-flex; align-items: center; border-radius: var(--r-pill);
-  background: var(--surface-2); color: var(--ink); font-weight: 560 }
-.check-strip a:hover { text-decoration: none; background: var(--acc-soft); color: var(--acc-soft-ink) }
-.check-strip a.warn { background: var(--warn-soft); color: var(--warn) }
 
 /* Speaker chips: tap a name to rename */
 .speakers { gap: var(--s2) }
@@ -412,7 +409,7 @@ details.edit > summary { min-height: var(--tap) }   /* 44px touch target */
 .side-top { display: flex; align-items: center; gap: var(--s1) }
 .side-top .brand { margin-right: auto; white-space: nowrap }
 .side-top .icon-btn { width: 36px; height: 36px }   /* brand + 🔔 + ⋯ + ⚙ fit the sidebar (the ⚙ touched its edge) */
-@media (max-width: 539px) { .topbar .brand-text { display: none } .topbar-in { gap: 0 } }
+@media (max-width: 539px) { .topbar-in { gap: 0 } }
 
 /* "⋯" row menus: secondary actions float in a small panel under the button */
 .item { position: relative }
@@ -500,6 +497,9 @@ html[data-keys="off"] .keys-off-note { display: block }
 .live-pause { gap: 6px; white-space: nowrap }
 .live-pause.on { color: var(--acc); font-weight: 700 }
 .live-row { display: flex; justify-content: flex-end; margin-top: var(--s1) }
+/* S2 (2026-12-24): the one-line Processing cards (Talks, Today): the card's link, then ❚❚ */
+.now-top { display: flex; align-items: center } .now-top > .row1 { flex: 1; min-width: 0; padding-right: 0 }
+.np-btn { flex: none } .np-btn.on { color: var(--acc) } .np-btn .icon { width: 18px; height: 18px }
 .overall { flex-wrap: wrap }
 .overall .live-pause { margin-left: auto }
 @media (prefers-reduced-motion: reduce) { .undo-bar.undo-timing::after { animation-timing-function: steps(5, end) } }
@@ -759,10 +759,8 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 @media print { .rail, .rail-out { display: none } }
 
 /* FX-A filters: one Filter button + Sort; dropdowns in a panel; chips you can ✕ (2026-11-20) */
-.fx-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s3) 0 }
 .fx-sheet > summary { list-style: none; cursor: pointer } .fx-sheet > summary::-webkit-details-marker { display: none }
 .fx-sheet > summary.fx-on { border-color: var(--acc); color: var(--acc); background: color-mix(in srgb, var(--acc) 10%, var(--surface)) }
-.fx-sort { width: auto; min-height: var(--tap); font-weight: 600 }
 .fx-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px; border-radius: var(--r-pill); font-size: var(--fs-sm);
   background: color-mix(in srgb, var(--acc) 12%, transparent); color: var(--acc); text-decoration: none; white-space: nowrap }
 .fx-back { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.35) }
@@ -1035,14 +1033,10 @@ h1 { font-size: 1.5rem }
 .part-div:first-child { margin-top: 0 }
 /* Talk page header, compact (Brian, 2026-11-21) */
 .conv-title { font-size: 1.35rem; line-height: 1.25 }
-.conv-head .conv-meta { margin-top: 4px; gap: 4px 8px }
 .conv-head .talk { margin-top: 10px; height: 6px }
 .legend.speakers { gap: 6px; margin-top: 8px }
 .speaker-chip > summary { min-height: 32px; padding: 0 10px; font-size: .85rem }
 .menu-info { white-space: normal; line-height: 1.4; max-width: 260px; text-transform: none; letter-spacing: 0; font-weight: 400 }
-.check-strip { box-shadow: none; padding: 6px 0; background: none; border: 0; gap: 6px; margin-top: 4px }
-.check-strip .check-label { display: none }
-.check-strip a { min-height: 30px; padding: 0 10px; font-size: .8rem }
 .fix-help { font-size: .8rem; color: var(--muted); margin: 0 2px 8px } .fix-help b { color: var(--ink-2); font-weight: 600 }
 .jump-glow.section-head, summary.jump-glow, h2.jump-glow:not(.list-head) { margin-left: -8px; margin-right: -8px; padding-left: 8px; padding-right: 8px; border-radius: 9px }
 .section-head.jump-glow { padding-top: 4px; padding-bottom: 4px; margin-top: -4px; margin-bottom: 2px }
@@ -1099,6 +1093,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select
 /* Talks|People and Mine/Waiting/Unsure/Decisions stay at the top while you scroll */
 .seg-wide { position: sticky; top: var(--top-h); z-index: 15; box-shadow: 0 0 0 6px var(--bg) }
 @media (min-width: 960px) { .seg-wide { top: 10px } }
+.lbar + .seg-wide { position: static; box-shadow: none }   /* S3 (2026-12-24): the search line above it stays; both would take two lines of the screen */
 /* Rail never over a button (Brian, 2026-11-21: on a talk it covered ⋯): on phones its tap area is no wider than the
    free gutter on the right, and nothing in the page reaches into that gutter. */
 @media (max-width: 959px) {
@@ -1113,7 +1108,6 @@ body:has(.seg-wide) .list-head, body:has(.seg-wide) .section, body:has(.seg-wide
 .plain-kicker { display: flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em }
 .plain-topics { font-size: 1.05rem; font-weight: 600; line-height: 1.35 }
 .pick-bar .icon-btn { color: var(--bg); opacity: .9 }
-form.toolbar:has(#people-q) { gap: 6px } form.toolbar:has(#people-q) .btn { padding: 0 10px; flex: none }
 /* Help: short folding sections; "what each button does" as a tidy list */
 .help-sec > summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; padding: 6px 0 } .help-sec > summary::-webkit-details-marker { display: none }
 .help-sec > summary h2 { margin: 0; font-size: 1.05rem }
@@ -1218,9 +1212,6 @@ body:has(.pk2:not([hidden])) .fab, body:has(.pk2:not([hidden])) .tabbar { visibi
 .sched-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--acc-soft); color: var(--acc-soft-ink); border-radius: 10px; padding: 8px 10px; margin: 8px 0; font-size: .9rem }
 
 /* Cut-off sweep (Brian, 2026-11-21) */
-/* People: the search box gets the whole first line; sort, ＋ and Select sit under it */
-.people-tools { flex-wrap: wrap !important } .people-tools #people-q { flex: 1 1 100%; min-width: 0 }
-.people-tools .inline-label { margin-right: auto }
 /* Tabs that don't fit scroll sideways, with a fade on the right edge as the hint (Material "scrollable tabs") */
 .tabs { padding-right: 24px }
 @media (max-width: 480px) { .tabs a { padding: 0 8px } }
@@ -1273,19 +1264,12 @@ body:has(.pk2:not([hidden])) .fab, body:has(.pk2:not([hidden])) .tabbar { visibi
 .conv-row .item-sub > * { padding-left: 14px; position: relative }
 .conv-row .item-sub > :is(span, b):not(.badge) + :is(span, b):not(.badge)::before { position: absolute; left: 0; width: 14px; text-align: center; margin: 0 }
 .conv-row .item-sub > .badge { margin-left: 14px; padding-left: 8px }
-/* Talks toolbar: Filter, Sort, Export and Select fit on one line on a phone */
-@media (max-width: 480px) {
-  .fx-row { gap: 6px }
-  .fx-row .fx-sort { max-width: 8.1rem; padding-left: 10px; padding-right: 22px }
-  .fx-row .btn-ghost { padding-left: 6px !important; padding-right: 6px !important; gap: 4px }
-}
 /* Inbox: the "Merging…" row while recordings join in the background */
 .in-merging { align-items: center; gap: 12px; padding: 12px 4px; color: var(--muted) }
 .in-merging .item-title { color: var(--ink); font-weight: 600 }
 .in-merging .spin { animation: pulse-soft 1.2s ease-in-out infinite; border-radius: 9px; background: var(--acc-soft); color: var(--acc) }
 @keyframes pulse-soft { 50% { opacity: .45 } }
 /* placeholder sweep (2026-11-21): small selects and number boxes never cut their own text */
-.inline-label select { min-width: 8.5rem }
 .field input[name="credits"] { min-width: 7.5rem; width: 7.5rem }
 .sh-head .inline-edit .row { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px }
 .sh-head .inline-edit .row .meta { font-size: .8rem } .sh-head .inline-edit .row .btn { min-height: 32px; padding: 0 8px }
@@ -1332,7 +1316,8 @@ html.pop-lock { overflow: hidden; overscroll-behavior: none }
   background: conic-gradient(var(--acc) calc(var(--p) * 1%), var(--line) 0); }
 .sb-ring::before { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--surface) }
 .sb-ring:not(.on):not(.paused) { background: var(--line) }
-.sb-ring > b { position: relative; font-size: 9px; font-weight: 800; color: var(--acc); font-variant-numeric: tabular-nums }
+.sb-ring > b { position: relative; display: grid; place-items: center;   /* grid: as text, the ❚❚ sat on the line of the letters, off centre (2026-12-24) */
+  font-size: 9px; font-weight: 800; color: var(--acc); font-variant-numeric: tabular-nums }
 .sb-ring.paused > b { color: var(--warn, #b7791f); font-size: 8px }
 .sb-ring .sb-ok { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--ok, #2f9e5b) }
 .sb-ring .alert-dot { top: -3px; right: -3px }
@@ -1495,7 +1480,15 @@ html, body { overflow-x: clip }   /* nothing can make the page scroll sideways (
 .conv-row .item-main { min-width: 0; flex: 1 }
 .conv-row .item-link { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 .conv-row .cr-people { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.cr-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 3px; font-size: .82rem; color: var(--muted) }
+/* S1 (Brian, 2026-12-24): one line under the title. Its left part gives way first (a part that doesn't fit drops whole);
+   the names end in "…"; "1 to name" and the area pill at the right end always show. */
+.cr-l2 { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: .82rem }
+.cr-l2 > .item-sub { flex: 1 1 0; min-width: 0; margin-top: 0 }
+.cr-end { display: flex; align-items: center; gap: 8px; flex: none } .cr-end:not(:has(*)) { display: none }
+.cr-rest { display: flex; flex-wrap: wrap; column-gap: 8px; min-width: 3.5rem; overflow: hidden }
+.conv-row .item-sub > .cr-rest { flex: 1 1 0 !important }   /* over the one-line rules for the last part of a line */
+.cr-rest > * { max-width: 100% }
+@media (max-width: 959px) { .conv-row .item-main > .cr-l2 > .item-sub { flex-wrap: wrap !important; max-height: max(1.5em, 21px); row-gap: 6px; align-content: flex-start; overflow: hidden } .cr-rest { height: 1.5em } }
 .cr-name { color: #b45309; font-weight: 600 }
 :root[data-theme="dark"] .conv-row .cr-ai { color: #93b4ff }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .conv-row .cr-ai { color: #93b4ff } :root:not([data-theme="light"]) .cr-name { color: #fbbf24 } }
@@ -1517,19 +1510,6 @@ html.typing .tabbar, html.typing .fab, html.typing .pick-bar { display: none !im
 /* While a row is being swiped it keeps its normal look: the pressed tint lit the whole moving row up (Brian's video,
    2026-11-22: a bright grey / blue box slid around). */
 .sw-host, .sw-host:active { background: var(--sw-bg, var(--surface)) !important; border-radius: 0 !important; -webkit-tap-highlight-color: transparent }
-/* Talks top bar A (Brian, 2026-11-22 night): everything on one line */
-.tb-a { flex-wrap: wrap !important; gap: 8px !important }
-.tb-a .fx-chip { order: 10 }   /* active filter chips go on their own line below */
-.tb-a:has(.fx-chip)::after { content: ""; order: 9; flex-basis: 100%; height: 0 }
-.tb-a .tb-sp { flex: 1 }
-.tb-a > .fx-sheet > summary.btn, .tb-a .fx-sort { min-height: 38px; height: 38px; border-radius: 999px; font-size: .9rem; padding: 0 12px }
-.tb-a .fx-sort { max-width: 7.2rem !important; padding-right: 26px !important }
-.tb-ib { width: 40px; height: 40px; border-radius: 12px; display: inline-grid; place-items: center; position: relative; flex: none;
-  color: var(--ink); background: var(--surface-2); cursor: pointer; list-style: none }
-.tb-ib::-webkit-details-marker { display: none }
-.tb-ib svg { width: 20px; height: 20px }
-a.tb-trash:hover { text-decoration: none }   /* D-SP-2 (Brian, 2026-11-26: 2A): grey like Export; it only opens Trash */
-.tb-a .tb-select { padding: 0 8px !important }
 /* "Don't know" speakers (2026-11-22): plain chip with a small ?, not dotted (dotted = still to name) */
 .sp-idk-all { display: inline }
 .sp-idk-all .chip { border-style: dashed; color: var(--muted) }
@@ -1537,13 +1517,11 @@ a.tb-trash:hover { text-decoration: none }   /* D-SP-2 (Brian, 2026-11-26: 2A): 
    (date · length · people, "AI notes · Work"), the New badge and the icon sat ABOVE the row's link, so ~18% of every
    Talks row lit up on a tap but opened nothing. Labels now let the tap through to the row; real buttons and links
    inside a row still work. */
-.tap-row :is(.item-sub, .cr-line, .cr-ic, .badge, .item-actions, .tag-mini, .meta) { pointer-events: none }
+.tap-row :is(.item-sub, .cr-end, .cr-ic, .badge, .item-actions, .tag-mini, .meta) { pointer-events: none }
 .tap-row :is(a, button, select, input, textarea, summary, label, form) { pointer-events: auto }
 .tap-row .item-link { pointer-events: auto }
 /* Tasks A (Brian, 2026-11-22 night) */
-.tk-head { flex-wrap: nowrap; align-items: center }
-.tk-head .tk-open { margin-left: auto; font-size: .9rem }
-.tk-head .tk-open a { padding: 6px 14px }
+@media (max-width: 959px) { .tk-head { margin: 0 } }   /* phones: only the red + is left in it, and that floats */
 .lh-group { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; text-transform: none; letter-spacing: 0; font-size: .85rem }
 .lh-group .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .lh-group a { flex: none; font-weight: 600 }
@@ -1605,7 +1583,6 @@ html { -webkit-tap-highlight-color: transparent }
 .pp-msg { color: var(--muted); padding: 16px 0 }
 .pp-rail { position: absolute; right: 4px; top: 130px; bottom: 16px; display: flex; flex-direction: column; justify-content: center; gap: 0; touch-action: none; user-select: none; -webkit-user-select: none }
 .pp-rail button { border: 0; background: none; color: var(--acc); font: 700 11px/1 system-ui, sans-serif; padding: 2px 6px; min-height: 0; cursor: pointer }
-.cr-line:not(:has(*)) { display: none }   /* nothing left to show on that line */
 .pp-rail button.on { color: #fff; background: var(--acc); border-radius: 6px }
 /* Pop-ups opened from a row (Brian, 2026-11-22: the task pop-up's bottom was hidden behind the tab bar and its text cut
    off). The row was lifted to the tab bar's own layer, so the tab bar won; a row with an open sheet now sits above it.
@@ -1794,7 +1771,6 @@ details[open] > .menu-panel, details[open] > .chip-panel, details[open] > .chip-
 
 /* Density (A3) */
 html[data-density="compact"] :is(.item, .task-row) { padding-top: 6px; padding-bottom: 6px }
-html[data-density="compact"] .conv-row .cr-line { display: none }
 html[data-density="compact"] .list-head { padding-top: 10px; padding-bottom: 4px }
 html[data-density="comfortable"] :is(.item, .task-row) { padding-top: 18px; padding-bottom: 18px }
 
@@ -1813,7 +1789,9 @@ html[data-density="comfortable"] :is(.item, .task-row) { padding-top: 18px; padd
   .drawer .navlist a { min-height: 48px; padding: 0 12px; border-radius: 24px; font-size: 1rem }
   .topbar-in { gap: 0 }
 }
-@media (max-width: 379px) { .topbar .icon-btn { width: 38px } .topbar-in { padding-left: 12px } }
+@media (max-width: 379px) { .topbar .icon-btn { width: 34px } .topbar-in { padding-left: 10px; padding-right: 4px } .topbar .area-pill { padding: 0 7px; margin-left: 4px } .topbar .drawer-btn { width: 34px }
+  .tb-name { font-size: 1rem; margin-left: 6px } .topbar-in:not(:has(.area-pill:not(.area-off))) .tb-name { font-size: .88rem } }
+@media (max-width: 344px) { .topbar .brand { display: none } .topbar .tb-name { font-size: .86rem } }   /* the smallest phones: the page's name goes before the logo */
 
 /* A1: reading pane (desktop): the list on the left, the talk or person on the right (or below); drag the line */
 @media (min-width: 960px) {
@@ -1860,7 +1838,8 @@ html.in-pane .sum-head:has(.notes-tabs) { top: 0 }
 html.in-pane .cv-back { display: none }
 .cv-bar .cv-sum { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 16px; border-radius: 20px; line-height: 1 }
 .cv-bar .cv-sum .icon { width: 18px; height: 18px }
-.cv-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0 }
+.cv-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0 }
+.cv-when { color: var(--muted); font-size: .85rem; white-space: nowrap; margin-right: 2px }   /* S4 (Brian, 2026-12-24) */
 .cv-pills .pill-form { margin: 0; display: inline-flex }
 .pill-sel { min-height: 30px !important; height: 30px; padding: 0 26px 0 12px !important; border-radius: 999px; border: 1px solid var(--line); background-color: var(--surface-2);
   font: inherit; font-size: .82rem; font-weight: 600; color: var(--ink); width: auto; max-width: 11rem; background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52% !important; cursor: pointer }
@@ -1910,7 +1889,6 @@ html.in-pane .cv-back { display: none }
   background: var(--ink); color: var(--bg); font-size: var(--fs-sm); font-weight: 600; opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none }
 .copy-note.on { opacity: 1; transform: translate(-50%, 0) }
 [data-hold-copy].holding { transition: background .35s; background: color-mix(in srgb, var(--acc) 6%, var(--surface)) }
-.check-strip:not(:has(a)) { display: none }
 
 /* B1 + B3 (Brian, 2026-11-23): pick talks with a checkbox (computers) or by tapping the round icon (any screen).
    Both sit exactly in the middle of the row, height-wise. */
@@ -1937,7 +1915,7 @@ html[data-density="compact"] .conv-row .cr-ic { flex-basis: 32px; width: 32px; h
 @media (hover: hover) and (pointer: fine) and (min-width: 960px) {
   .conv-row .row-cb { display: block; margin: 0 16px 0 4px }
   .tap-row.conv-row .row-cb { pointer-events: auto }
-  .tb-a .tb-select { display: none }   /* the boxes replace the Select button */
+  .lbar .menu-item[data-pick-mode] { display: none }   /* the boxes replace Select */
   .pick-bar .pk-all .row-cb { display: block }
 }
 /* the toolbar for picked talks: on computers it sits above the list (Gmail); on phones it floats at the bottom */
@@ -2022,8 +2000,6 @@ html[data-density="compact"] .conv-row .cr-ic { flex-basis: 32px; width: 32px; h
 /* Nothing cut mid-word when the list gets narrow (Brian, 2026-11-23): a one-line text-only subline ends in "…" */
 .item-sub:not(:has(*)) { display: block; text-overflow: ellipsis }
 @media (min-width: 960px) { .dsearch { flex: 1 1 0; min-width: 140px } .dtop { min-width: 0 } .dtop-r { flex: none } }
-@media (max-width: 370px) { .tb-a { gap: 4px !important } .tb-a .fx-sort { max-width: 7.4rem !important; padding-left: 9px !important; padding-right: 22px !important; font-size: .85rem !important }
-  .tb-a > .fx-sheet > summary.btn { padding: 0 9px; font-size: .85rem } .tb-ib { width: 36px; height: 36px; border-radius: 10px } }
 
 /* ===== Round 2 (Brian, 2026-11-23 afternoon) ===== */
 /* Phone ⚙ didn't work: the top bar's frosted glass trapped every pop-up in it (Quick settings opened above the screen).
@@ -2171,9 +2147,11 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
 }
 /* Search page: the Advanced search button beside the box on phones (computers have it in the top bar) */
 .sb-row { display: flex; gap: var(--s2); align-items: flex-start }
+a.sb-back { flex: none; justify-content: center; width: 40px; height: 44px; margin: 0 -8px 0 -12px } a.sb-back > .icon { width: 22px; height: 22px; margin: 0 }
 .sb-row > .searchbar { flex: 1 1 auto; min-width: 0 }
 .sb-adv { flex: none } .sb-adv .adv-btn { width: 44px; height: 44px; border: 1px solid var(--line-strong); border-radius: 12px }
-@media (min-width: 960px) { .sb-adv { display: none } }
+@media (min-width: 960px) { .sb-adv, .sb-back { display: none } }
+@media (max-width: 959px) { .sb-back-wide { display: none } }
 /* Inbox on computers: the details show about 12 lines of the transcript before See more (Brian, 2026-11-23: it was 2) */
 @media (min-width: 960px) {
   .in-sheet .sh-prev-wrap:has(> [data-more][hidden]) > [data-less] { display: none !important }
@@ -2236,22 +2214,33 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
 @keyframes sheet-up-quick { from { transform: translateY(24px) } }
 .task-row .item-main { cursor: pointer; -webkit-tap-highlight-color: transparent }
 .ctx-item[aria-checked="true"] { font-weight: 650; color: var(--acc) } .ctx-item[aria-checked="true"] .ctx-ic { color: var(--acc) }
-/* N9 / A3.5 (Brian picked ⭐, 2026-11-25): one row above every list (Talks, Inbox, Tasks, People): a search box, then
-   the Filter and Sort pills, all 38 px tall and fully rounded. Phones: the search box on its own line, pills under it. */
-.lbar { flex-wrap: wrap !important; gap: 8px !important; box-shadow: 0 6px 6px -6px rgb(0 0 0 / .18) }
-.lb-q { position: relative; display: flex; align-items: center; flex: 1 1 220px; min-width: 0; order: -1; margin: 0 }
-.lb-q > .icon { position: absolute; left: 13px; width: 17px; height: 17px; color: var(--muted); pointer-events: none }
-.lb-q > input { width: 100%; height: 38px; min-height: 38px; border-radius: 999px; padding: 0 14px 0 38px; font-size: .9rem; box-sizing: border-box }
-.lbar > .fx-sheet > summary.btn, .lbar .fx-sort, .lbar .inline-label > .fx-sort { min-height: 38px; height: 38px; border-radius: 999px; font-size: .9rem; padding: 0 26px 0 12px;
-  width: auto !important; max-width: 11rem !important; flex: 0 0 auto }
-.lbar > .fx-sheet > summary.btn { padding: 0 14px }
-.lbar .tb-sp { flex: 0 0 0 }
-.lbar .inline-label { margin: 0 !important }
-.people-tools.lbar > .fx-sheet > summary.btn { width: 38px; padding: 0; justify-content: center }
-@media (max-width: 959px) { .lb-q { flex-basis: 100% } }
-@media (min-width: 960px) { .lb-q { max-width: 420px } }
-/* F104 (1440 pass): beside a reading pane the People bar fits on one line (the + button wrapped onto a row of its own) */
-@media (min-width: 960px) { .people-tools .lb-q { flex-basis: 140px } }
+/* N9 / A3.5 (2026-11-25), then S2 (Brian, 2026-12-24): one line above every list (Talks, Inbox, People, Tasks): the search
+   field with the filter and sort button inside its right end, then ⋯ (Tasks: Open / Closed). What is on shows as chips
+   on a line of their own under it. */
+.lbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; box-shadow: 0 6px 6px -6px rgb(0 0 0 / .18) }
+.lb-q { position: relative; display: flex; align-items: center; flex: 1 1 0; min-width: 0 }
+.lb-t { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; margin: 0 }
+.lb-t > .icon { position: absolute; left: 13px; width: 17px; height: 17px; color: var(--muted); pointer-events: none }
+.lb-t > input { width: 100%; height: 44px; min-height: 44px; border-radius: 999px; padding: 0 50px 0 38px; font-size: .95rem; box-sizing: border-box; text-overflow: ellipsis }
+.lb-fx { position: absolute; right: 1px; top: 1px }
+.lb-fx > summary { width: 42px; height: 42px }
+.lb-fx > summary .icon { width: 20px; height: 20px }
+.lb-fx > summary.fx-on { background: none }
+.lb-n { position: absolute; right: 4px; top: 4px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--acc); color: var(--acc-ink); font-size: .68rem; font-weight: 700; line-height: 16px; text-align: center }
+.lbar > .row-menu { flex: none; margin-right: -8px; position: relative }
+.lbar > .row-menu .menu-panel { top: calc(100% + 4px); width: 14rem }
+.lbar > .fx-more { flex: none; width: 0; margin-left: -8px }   /* opened from ⋯; only its sheet is ever seen */
+.lbar > .fx-more > summary { height: 38px; visibility: hidden }
+.lbar .fx-chip { order: 10 }
+.lbar:has(.fx-chip)::after { content: ""; order: 9; flex-basis: 100%; height: 0 }
+.lbar .tk-open { flex: none; font-size: .9rem } .lbar .tk-open a { padding: 0 11px }
+@media (max-width: 379px) { .lbar .tk-open { font-size: .85rem } .lbar .tk-open a { padding: 0 8px } .lbar .lb-t > input { padding: 0 42px 0 34px } .lb-t > .icon { left: 11px } }
+.fx-pick .btn { justify-self: start }
+@media (min-width: 960px) {
+  .lb-q { max-width: 420px }
+  .lbar > .row-menu .menu-panel { left: auto; right: 0 }   /* opens over the list, not under the reading pane */
+  .lb-fx > .fx-body, .lbar > .fx-more > .fx-body { left: auto; right: 0 }
+}
 /* N10 (Brian picked ⭐, 2026-11-25): Add recording laid out for a computer: the drop zone and Record on the left, a
    text note and Recent on the right. Phones stack them. */
 .cap-zone { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 150px; padding: 20px;
@@ -2282,7 +2271,7 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
   .settings-nav { top: calc(var(--top-h) + 8px) }
 }
 /* B14: the search / Filter / Sort row above every list stays under the top bar instead of scrolling away */
-.lbar { position: sticky; top: var(--top-h); background: var(--bg); padding-block: 8px; margin-block: -8px 4px !important }
+.lbar { position: sticky; top: var(--top-h); background: var(--bg); padding-block: 8px; margin-block: -8px 4px }
 /* B30: a settings page's title stays at the top while you scroll it */
 .settings-pane > .page-head { position: sticky; top: var(--top-h); z-index: 8; background: var(--bg); margin-top: 0; padding: 8px 0 }
 /* B32: a settings group's name never wraps (bold made "Privacy & Data Ledger" too wide for its column) */
@@ -2342,6 +2331,17 @@ html.in-pane .plain-card .inbox-preview { -webkit-line-clamp: 12 !important }
   .dp-lay-right i::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; background: currentColor }
   .dp-lay-below i::after { content: ""; position: absolute; right: 0; bottom: 0; width: 8px; height: 5px; background: currentColor }
   .dp-lay-none i::after { content: ""; position: absolute; inset: 2px 3px; border: 1.5px solid currentColor; border-radius: 1px }
+}
+/* S8 (Brian, 2026-12-24): Today's other card (Needs you, Late promises, Recent talks, Your week) fills the empty pane
+   until a task is picked. ui.js marks it .in-dp; Below and Pop up leave it under your day. */
+@media (min-width: 960px) {
+  html[data-pane="right"] body.dp-on .tfold-sec.in-dp { position: fixed; z-index: 41; top: calc(var(--dp-top, 0px) + 50px); right: 0; bottom: 0; width: var(--dpw); box-sizing: border-box;
+    margin: 0; padding: 0 20px 24px 24px; overflow-y: auto }
+  html[data-pane="right"] body.dp-also .dpane { place-content: start; justify-items: start; padding: 14px 24px }
+  html[data-pane="right"] body.dp-also .dpane > .icon { display: none }
+  @media (max-width: 1279px) { html[data-pane="right"] body.dp-also .dpane > span { display: none } }   /* no room beside the layout buttons */
+  body.dp-on:has(.task-row details.task-sheet[open]) .tfold-sec.in-dp { visibility: hidden }
+  body.dp-on .tfold-sec.in-dp .task-row details.task-sheet[open] > .fx-body { visibility: visible }
 }
 @media (max-width: 959px) { .dp-layout { display: none } }
 /* U4 (Brian, 2026-11-25): on Today with the Right pane, the quick-settings panel and the pane's words overlapped. The
@@ -2585,6 +2585,14 @@ html.in-pane :is(.copy-note, .tour) { left: 50% !important }
 .demo-note { margin: 0 0 var(--s3); padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2);
   color: var(--muted); font-size: var(--fs-xs); line-height: 1.4 }
 .demo-note a { color: inherit; text-decoration: underline }
+/* E2 (Brian, 2026-12-24): one line on phones; "About" opens the full text from below */
+.demo-short { display: none }
+@media (max-width: 959px) {
+  .demo-long { display: none } .demo-short { display: block; margin: 0 0 var(--s3) }
+  .demo-short > summary { position: relative; display: flex; align-items: center; gap: var(--s2); margin: 0; padding: 0 12px; min-height: 30px; white-space: nowrap }
+  .demo-short > summary::after { content: ""; position: absolute; inset: -7px 0 }   /* 44 px to tap */
+  .demo-short b { color: var(--ink) } .demo-short > summary > span { flex: 1; overflow: hidden; text-overflow: ellipsis }
+}
 /* F7 (2026-11-25 demo pass): with the Right pane open, the page outline sat in the middle of the full-width top
    (over the "How to use" card). It now starts level with the list, beside the pane, like the pane itself. */
 @media (min-width: 960px) {
@@ -2594,6 +2602,13 @@ html.in-pane :is(.copy-note, .tour) { left: 50% !important }
 .demo-welcome { z-index: 70; width: min(520px, calc(100vw - 32px)) }
 .demo-welcome .row { flex-wrap: nowrap; gap: var(--s2) }
 .demo-welcome .row .btn { white-space: nowrap }
+/* E1 (Brian, 2026-12-24): talk, transcript, tasks in three small boxes */
+.dw-steps { list-style: none; display: flex; gap: 18px; margin: 0 calc(var(--s4) - 48px) var(--s3) 0; padding: 0 }
+.dw-steps li { position: relative; flex: 1 1 0; min-width: 0; padding: 8px 4px; border: 1px solid var(--line); border-radius: 12px; text-align: center }
+.dw-steps b { display: block } .dw-steps span { display: block; color: var(--muted); font-size: var(--fs-xs); line-height: 1.3 }
+.dw-steps li + li::before { content: "\203A"; position: absolute; left: -13px; top: 50%; transform: translateY(-50%); color: var(--muted) }
+.tour.demo-welcome .row, .tour .row.tour-end { margin-right: calc(var(--s4) - 48px) }
+.tour .row.tour-end .btn { flex: 1 1 0; justify-content: center; padding: 0 var(--s2); white-space: nowrap }
 /* F14 (live pass, 2026-11-25): at 1024 wide the Right pane's default width (46vw / 42vw) ignored the sidebar, so the list
    beside it shrank to ~230 px (titles one word per line, "Se…" search). Default widths now leave the list at least
    ~460 px; a width you dragged yourself still wins (ui.js clamps it). Same widths as before on wide screens. */
@@ -2713,7 +2728,7 @@ details.card.pad[open] > summary { margin-bottom: var(--s3) }
 /* A lonely Select button on its own line under a page title (Trash on a phone): it sits at the right of the title. */
 .page-head:has(> [data-pk-start]:last-child) { flex-wrap: nowrap; align-items: flex-start }
 .page-head:has(> [data-pk-start]:last-child) > div:first-child { flex: 1 1 0; min-width: 0 }
-/* P2.7: the area switch on a page it doesn't change: greyed out, not clickable, same size and place */
+/* P2.7: the area switch on a page it doesn't change: greyed out, not clickable (phones hide it, see .topbar .area-off) */
 .area-off { opacity: .4; filter: grayscale(1); cursor: default; user-select: none }
 .seg-areas.area-off > a { pointer-events: none }
 /* P2.8: boxes that fill the row (Costs); the link box's words are smaller so they fit two to a row on a phone */
@@ -2758,14 +2773,6 @@ details.card.pad[open] > summary { margin-bottom: var(--s3) }
 .sp-sheet .sp-who .sp-state { width: fit-content; margin: 3px 0 1px; align-self: flex-start }
 .sp-todo-row > .speaker-chip > summary { position: relative }
 .sp-todo-row > .speaker-chip > summary .sp-chev { position: absolute; right: 8px; top: 50%; translate: 0 -50% }
-/* B1 (Brian, 2026-11-26): on narrow phones (Pixel with a bigger display size, ~360px) the list bar's last icon
-   (Talks' trash, Tasks' Select, People's Select) dropped to its own row. The Sort pill now gives up width first. */
-@media (max-width: 959px) {
-  .lbar .fx-sort, .lbar .inline-label:has(> .fx-sort) { flex: 1 1 0 !important; min-width: 5.5rem !important; max-width: 11rem !important }
-  .lbar .inline-label > .fx-sort { width: 100% !important; max-width: none !important; min-width: 0 !important }
-  .lbar .fx-sort { text-overflow: ellipsis }
-}
-@media (max-width: 339px) { .lbar { gap: 4px !important } .lbar .fx-sort, .lbar .inline-label:has(> .fx-sort) { min-width: 4.5rem !important } }
 /* B4 (Brian, 2026-11-26): the one-tap Don't know stays on an OPEN row still to name, on the row's top line.
    B5: the blue box around the open row has room inside: nothing touches or crosses it. */
 .sp-sheet .speaker-chip[open] { box-sizing: border-box }
@@ -2826,9 +2833,6 @@ details.card.pad[open] > summary::after { transform: rotate(45deg); vertical-ali
 .steps li:not(.step-done):not(.step-failed):not(.step-running) .st-mark::before { content: ""; width: .55em; height: .55em; border: 1.5px solid currentColor; border-radius: 50% }
 .steps li.step-running .st-mark::before { content: ""; width: .6em; height: .6em; border-radius: 50%; background: currentColor }
 .bdot { display: inline-block; width: .55em; height: .55em; border-radius: 50%; background: currentColor; margin-right: .4em; vertical-align: .05em }
-/* sort pills: a drawn ↑↓ before the choice (was a typed ↕ in every option) */
-select.fx-sort:not(.qp-native):not([multiple]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a919c' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5v14M4.5 8.5 8 5l3.5 3.5M16 19V5M12.5 15.5 16 19l3.5-3.5'/%3E%3C/svg%3E"), linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: 10px center, calc(100% - 15px) 52%, calc(100% - 10px) 52%; background-size: 15px 15px, 5px 5px, 5px 5px; background-repeat: no-repeat; padding-left: 30px !important; text-align: left }
 /* P5-10 A (Brian picked, 2026-11-26): Talks and People use the Inbox layout (ui.js sets --rp-top and .rp-wide) */
 @media (min-width: 960px) {
   html[data-pane="right"] body.rp-split .dtop { margin-right: 0 }
@@ -2849,17 +2853,6 @@ select.fx-sort:not(.qp-native):not([multiple]) { background-image: url("data:ima
   html.bars-away nav.tabbar { transform: translateY(110%) }
 }
 @media (max-width: 959px) and (max-height: 500px) and (orientation: landscape) and (prefers-reduced-motion: reduce) { .topbar, nav.tabbar { transition: none } }
-/* P5-09 A (Brian picked, 2026-11-26): the Talks bar looks like the other lists: Export and Trash are outlined circles
-   (like People's ＋) and Select shows on phones too, at the end, in one row. Computers keep the row boxes instead. */
-.lbar .tb-ib { background: transparent; border: 1px solid var(--line); border-radius: 999px; width: 38px; height: 38px; flex: none; color: var(--ink-2) }
-.lbar .tb-ib:hover { background: var(--hover) }
-.lbar .tb-ib svg { width: 18px; height: 18px }
-@media (pointer: coarse) { .tb-a .tb-select:not([aria-pressed="true"]) { display: inline-flex } }
-@media (max-width: 959px) {
-  .lbar.tb-a { gap: 6px !important }
-  .lbar.tb-a .tb-select { order: 9; flex: none; min-height: 38px }
-  .lbar.tb-a .tb-sp { display: none }
-}
 /* P5-08 (2026-11-26): the shadow line under the list's top bar ran on into the reading pane (Inbox, Tasks, and now
    Talks and People). The bar still runs full width; its line stops where the list stops. */
 @media (min-width: 960px) {
@@ -2916,23 +2909,6 @@ html.tour-on .sidebar, html.tour-on .dtop { z-index: 43 !important }
    a value only shortens when it truly can't fit, and then it wraps to a second line instead of "…". */
 .ts-v { display: inline-flex; align-items: center; gap: 4px; max-width: 62%; overflow: visible; text-overflow: clip; white-space: normal; text-align: right; line-height: 1.25 }
 .ts-v > .ic-go { flex: none; width: 14px; height: 14px }
-/* T02 / T03 (Brian, 2026-11-28, Firefox on the Pixel: Select sat alone on a second row, and the page jumped up when it
-   hid in Select mode). Firefox draws the Sort box wider than Chrome, so the row was a few px too long and wrapped.
-   The row now wraps by each control's SMALLEST size: Sort starts from 0 and takes whatever room is left (it shortens
-   first), so Filter, Sort, Export, Trash and Select always share one row, down to 320 px. */
-@media (max-width: 959px) {
-  .lbar.tb-a > .lb-q { flex: 1 0 100% }
-  .lbar.tb-a select.fx-sort { box-sizing: border-box; flex: 1 1 0 !important; min-width: 6.2rem !important; max-width: 9rem !important; width: auto !important }
-  .lbar.tb-a > .fx-sheet > summary.btn { padding: 0 12px }
-  .lbar.tb-a .tb-select { height: 38px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px !important }
-}
-@media (max-width: 399px) {   /* small phones: Filter shows its icon (and count) only, so the row still fits */
-  .lbar.tb-a > .fx-sheet > summary.btn .fx-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-  .lbar.tb-a > .fx-sheet > summary.btn { padding: 0 11px; gap: 4px }
-  .lbar.tb-a { gap: 5px !important }
-  .lbar.tb-a .tb-select { padding: 0 9px !important }
-  .lbar.tb-a select.fx-sort { min-width: 4.4rem !important }
-}
 /* T07 (Brian, 2026-11-28, phone sideways: the audio player, and the search + Filter bar on Talks, People and Tasks, stayed
    pinned where the top bar USED to be after it slid away, with the list showing through above). Every pinned bar
    now sits at var(--top-h); while the bars are away that is 0, so they slide up together with the top bar. */
@@ -2940,19 +2916,10 @@ html.tour-on .sidebar, html.tour-on .dtop { z-index: 43 !important }
   html.bars-away { --top-h: 0px }
   :is(.player, .lbar, .seg-wide, .sum-head:has(.notes-tabs), .settings-pane > .page-head, .pick-bar, .pk2) { transition: top .22s ease }
 }
-/* same look for every list's Select on phones (Tasks, People, Inbox matched Talks' outlined pill, 2026-11-28).
-   2026-12-08: Inbox's button is [data-inpick="start"], so it never got the pill (sweep miss); now it does. */
-@media (max-width: 959px) { .lbar :is([data-pk-start], [data-inpick="start"]) { min-height: 38px; height: 38px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px !important; flex: none } }
 /* T10 (2026-11-28): Back and Next always on one row (Next wrapped under on phones; the ✕ and a tap outside already end
    the tour, so the extra Skip went); the page doesn't scroll under the tour. */
 .tour .row { flex-wrap: nowrap } .tour .row .btn { flex: none } .tour-dots { min-width: 0 }
 html.tour-on { overflow: hidden; overscroll-behavior: none }
-/* Sort pill on phones: the ⇅ and ▾ sit closer to the edges so "Newest", "Longest" and "By tag" show whole, never "New…" */
-@media (max-width: 959px) {
-  .lbar.tb-a select.fx-sort:not(.qp-native) { padding-left: 27px !important; padding-right: 20px !important; text-overflow: clip;
-    background-position: 8px center, calc(100% - 13px) 52%, calc(100% - 8px) 52% }
-}
-@media (max-width: 399px) { .lbar.tb-a select.fx-sort:not(.qp-native) { padding-left: 11px !important; font-size: .85rem; background-size: 0 0, 5px 5px, 5px 5px } }
 /* Sheets, round 2 (Brian, 2026-11-28 night: task pop-ups on Today and Tasks still "popping up very weird"). A frame-by-
    frame recording at phone speed showed the sheet appearing all at once: its 0.16 s, 24 px rise was used up by the
    slow first frame, and the dim behind barely showed in dark mode. Every phone sheet now slides the whole way up from
@@ -2993,16 +2960,14 @@ html.tour-on { overflow: hidden; overscroll-behavior: none }
 .talks-now .now-bar { height: 3px; margin: -4px 16px 10px 34px; border-radius: 3px; background: var(--line); overflow: hidden }
 .talks-now .now-bar span { display: block; height: 100%; border-radius: 3px; background: var(--acc) }
 .talks-now .nowrap { white-space: nowrap }
-/* F3 (Brian, 2026-12-08, picked A): on phones under 400 px the Sort box was cut ("Newe", "Last sp"). Filter shows its
-   icon (and count) only on every list bar, as Talks already did, and Sort holds a short name (app.js) sized to fit it. */
-@media (max-width: 399px) {
-  .lbar > .fx-sheet > summary.btn .fx-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
-  .lbar > .fx-sheet > summary.btn { padding: 0 11px; gap: 4px }
-  .lbar select.fx-sort, .lbar .inline-label:has(> .fx-sort) { flex: 0 1 auto !important; width: auto !important; min-width: 0 !important; max-width: 6.6rem !important }
-  .lbar .inline-label > .fx-sort { width: 100% !important; max-width: 6.6rem !important }
-}
 /* F7b (Brian, 2026-12-08, picked Fix): under 380 px a one-line row detail (People "you owe 2 · ...", a talk's length)
    was cut mid-word. A part that doesn't fit now drops whole, with its dot, so what shows is always complete. */
+/* S6 (Brian, 2026-12-24): People on every phone does the same, and by name the letter stands beside its first person. */
+@media (max-width: 959px) { .person-row .item-sub { flex-wrap: wrap !important; max-height: 1.5em; row-gap: 6px; column-gap: 6px; align-content: flex-start; overflow: hidden } }
+.pl-head { height: 0; padding: 0; margin: 0 !important; font-size: 0; overflow: hidden }
+.pl-head + .item:not(:nth-child(2)) { border-top: 1px solid var(--line) }
+.pl-letter { flex: none; width: 14px; margin-right: -4px; text-align: center; color: var(--acc); font-size: .85rem; font-weight: 700 }
+.pl-head.jump-glow + .item { animation: jumpglow 1.8s ease-out 1 }
 /* K16 sweep (2026-12-09): paragraphs that are meant to wrap (Help's Screens list, Settings descriptions) are left out of
    this one-line cap; under 380 px it cut Help to one line and hid Settings' second line behind the buttons. */
 @media (max-width: 380px) {
@@ -3016,10 +2981,10 @@ html.tour-on { overflow: hidden; overscroll-behavior: none }
 }
 /* Sweep after F3 (2026-12-08): the public demo's welcome card kept its 3 buttons on one line (a later ".tour .row"
    rule won), so "Look around" ran past the card on phones, and off the screen under 400 px. They wrap again there. */
-/* 2026-12-24: "Look around" stood alone on a second line. The two buttons share a line now, the link goes under them. */
+/* 2026-12-24: "Look around" stood alone on a second line. The two buttons share a line now, the big one stands above them. */
 @media (max-width: 520px) {
-  .tour.demo-welcome .row { flex-wrap: wrap; margin-right: calc(var(--s4) - 48px) } .tour.demo-welcome .row .grow { display: none }
-  .tour.demo-welcome .row button.btn { flex: 1 1 0; padding: 0 var(--s2); white-space: nowrap } .tour.demo-welcome .row a.btn { order: 1; flex: 1 0 100% }
+  .tour.demo-welcome .row { flex-wrap: wrap }
+  .tour.demo-welcome .row button.btn { flex: 1 1 0; padding: 0 var(--s2); white-space: nowrap } .tour.demo-welcome .row a.btn { flex: 1 0 100%; justify-content: center }
 }
 
 /* C2a Today (Brian picked it 2026-12-08; kept that evening, the classic layout removed): chips (L1), your day as a
@@ -3028,8 +2993,10 @@ html.tour-on { overflow: hidden; overscroll-behavior: none }
 .dash-chips .s-pill { flex: 1 1 auto; justify-content: center; gap: 4px; min-height: 34px; padding: 0 6px; font-size: .84rem; text-decoration: none }
 .dash-chips .s-pill b { font-weight: 750; font-variant-numeric: tabular-nums }
 .dash-chips .s-pill.hot { border-color: color-mix(in srgb, var(--warn) 70%, transparent) }
-/* small phones: All goes (it's the page you're on) so the four counts fit on one line; a long count wraps, never cuts */
-@media (max-width: 440px) { .dash-chips { gap: 4px } .dash-chips .s-pill { padding: 0 5px; font-size: .78rem } }
+/* S5 (Brian, 2026-12-24): phones leave out a word on two of them, so the four share one line (larger type may wrap) */
+@media (max-width: 559px) { .dash-chips { gap: 4px } .dash-chips .s-pill { padding: 0 5px; font-size: .8rem } .dash-chips .w-full { display: none } }
+.today-head { justify-content: flex-start; align-items: baseline }
+@media (max-width: 959px) { html:not(.in-pane) .today-head { margin: 0 0 6px } .today-head .meta { margin-top: 0 } }
 html:not([data-density="comfortable"]) .tday :is(.item, .task-row) { padding-top: 5px; padding-bottom: 5px }
 .tl > .item, .tl > .row1 { min-height: 46px; gap: 8px }
 .tl > .row1 { padding: 5px 0 }
@@ -3104,7 +3071,9 @@ i[style*="--sc"] { background-color: var(--sc) }
    the list ~600 px; a width you dragged yourself still wins) and, in these three lists only, the people's names, the
    talk a task came from and a person's name may use a second line. Phones keep the one-line rule (round 10). */
 @media (min-width: 960px) {
-  .conv-row .item-sub > .cr-people { flex: 0 0 auto !important; max-width: 100%; white-space: normal !important; overflow: visible !important; text-overflow: clip !important }
+  .cr-l2, .cr-l2 > .item-sub { align-items: flex-start } .conv-row .cr-people { white-space: normal; overflow: visible }
+  /* names that don't fit beside the date take a line of their own (S1, 2026-12-24) */
+  .conv-row .cr-l2 > .item-sub { flex-wrap: wrap !important } .conv-row .item-sub > .cr-rest { flex: 0 1 auto !important }
   /* Tasks: the row may wrap, but the name, "Overdue" and the due date are never pushed out of sight; the talk's title
      moves to the next line when it doesn't fit beside them. The "·" between parts ends a line instead of starting the
      next one. :root lifts these over the one-line rules above, some of which are !important. */

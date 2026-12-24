@@ -1,14 +1,11 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Tasks · Scribe Bot{% endblock %}
+{% block bar %}Tasks{% endblock %}
 {% block body %}
-{# Brian picked A (2026-11-22 night): Open | Closed beside the title, Sort + Person on one line, a red + like Talks #}
+{# S3 (Brian, 2026-12-24): two lines on top: the search field with Open | Closed, then the four lists; Sort and Select sit in the filter pop-up #}
 {% set sq = ('&sort=' ~ sort) if sort != 'due' else '' %}{% set pq = ('&person=' ~ person) if person else '' %}
-<div class="page-head tk-head"><h1>Tasks</h1>
-  {% if tab not in ('inbox', 'decisions') %}<span class="seg tk-open" role="group" aria-label="Open or done">
-    <a href="/tasks?tab={{ tab }}{{ pq }}{{ sq }}&show=open" class="{{ 'on' if show == 'open' }}" {{ 'aria-current=page' if show == 'open' }}>Open</a>
-    <a href="/tasks?tab={{ tab }}{{ pq }}&show=closed" class="{{ 'on' if show in ('done', 'closed', 'not_needed') }}" {{ 'aria-current=page' if show in ('done', 'closed', 'not_needed') }}>Closed</a>
-    {% if show == 'old' %}<a href="/tasks?show=old" class="on" aria-current="page">Old</a>{% endif %}</span>{% endif %}
+<div class="page-head tk-head"><h1 class="h-bar">Tasks</h1>
   {% if tab in ('mine', 'waiting') %}{# redesign 2026-11-21: adding a task is a + that opens a small sheet, not a form on top of the list #}
   <details class="fx-sheet add-sheet"><summary class="fab" aria-label="Add a task" title="Add a task">{{ m.icon("plus") }}</summary>
     <div class="fx-back" data-fx-close aria-hidden="true"></div>
@@ -24,14 +21,15 @@
       <input type="hidden" name="area" value="{{ area if area != 'all' else '' }}">
       <div class="fx-foot"><button type="button" class="btn btn-ghost" data-fx-close>Cancel</button><button class="btn btn-primary">Add</button></div>
     </form></details>{% endif %}</div>
-<nav class="seg seg-wide" aria-label="Task lists">
+{# S3 (Brian, 2026-12-24): two lines on top: the search field with Open / Closed beside it, then the four lists #}
+{% macro lists() %}<nav class="seg seg-wide" aria-label="Task lists">
   {% for key, label in [("mine", "Mine"), ("waiting", "Owed to you"), ("inbox", "Unsure"), ("decisions", "Decisions")] %}
   {% set on = tab == key and show != 'old' %}
   <a href="/tasks?tab={{ key }}" class="{{ 'on' if on }}" {{ 'aria-current=page' if on }}>{{ label }}{% if key in counts %} <span class="n">{{ counts[key] }}</span>{% endif %}</a>
   {% endfor %}
-</nav>
-
+</nav>{% endmacro %}
 {% if tab == 'decisions' %}
+{{ lists() }}
 <p class="section-help phone-help">Newest first. Each links to its moment in the talk.</p>
 <div class="card" id="decision-list">
   {% for d in decisions %}{{ m.decision_row(d, tgt="decision-list", show_conv=True) }}
@@ -40,27 +38,29 @@
 </div>
 {% else %}
 
-
-
-{# P2.3 (Brian, 2026-11-23, A3.5: one style for the buttons above every list): the same row as Talks, Inbox and People:
-   search, then the Filter pill (Person inside it, a chip when one is chosen), the Sort pill and Select. #}
+{# Sort only where it does something: the open lists, not Unsure or closed #}
+{% set sorted_by = tab != 'inbox' and show == 'open' %}{% set showq = ('&show=' ~ show) if show != 'open' else '' %}
+{% set sorts = [("due", "Due date"), ("added", "Recently added"), ("talk", "Talk"), ("tag", "Tag")] %}
 {% set who = (people|selectattr("id", "equalto", person)|first) if person else None %}
-<form class="toolbar fx-row lbar" method="get" action="/tasks" {{ m.live("/tasks") }} aria-label="Search, filter and sort">
+<form class="lbar" method="get" action="/tasks" aria-label="Search, filter and sort">
   <input type="hidden" name="tab" value="{{ tab }}">
-  {{ m.list_search("/tasks", q, "Search tasks", "tasks-q", live=False) }}
-  {{ m.filter_sheet(1 if who else 0, "/tasks?tab=" ~ tab ~ sq) }}
+  {{ m.list_search("/tasks", q, "Search tasks", "tasks-q") }}
+  {{ m.filter_sheet(1 if who else 0, "/tasks?tab=" ~ tab ~ sq ~ showq, "Filter and sort" if sorted_by else "Filter") }}
     <label class="fx-f"><span>Person</span><select name="person"><option value="">Anyone</option>
       {% for p in people if p.id != 1 %}<option value="{{ p.id }}" {{ 'selected' if person == p.id }}>{{ p.name }}</option>{% endfor %}</select></label>
+    {% if sorted_by %}{{ m.sort_row("sort", sorts, sort) }}{% endif %}
+    {% if tab != 'inbox' and rows|length > 1 %}<div class="fx-f fx-pick"><span>Pick several</span><button type="button" class="btn btn-sm" data-pk-start="task-list">Select tasks</button></div>{% endif %}
   {{ m.filter_sheet_end() }}
-  {% if tab != 'inbox' and show == 'open' %}<select name="sort" aria-label="Sort" class="fx-sort">{# Brian, 2026-11-22: the rail jumps between these groups #}
-    <option value="due" {{ 'selected' if sort == 'due' }}>Due date</option><option value="added" {{ 'selected' if sort == 'added' }}>Recently added</option>
-    <option value="talk" {{ 'selected' if sort == 'talk' }}>Talk</option><option value="tag" {{ 'selected' if sort == 'tag' }}>Tag</option></select>{% endif %}
+  {{ m.list_search_end() }}
+  {% if tab not in ('inbox', 'decisions') %}<span class="seg tk-open" role="group" aria-label="Open or done">
+    <a href="/tasks?tab={{ tab }}{{ pq }}{{ sq }}&show=open" class="{{ 'on' if show == 'open' }}" {{ 'aria-current=page' if show == 'open' }}>Open</a>
+    <a href="/tasks?tab={{ tab }}{{ pq }}&show=closed" class="{{ 'on' if show in ('done', 'closed', 'not_needed') }}" {{ 'aria-current=page' if show in ('done', 'closed', 'not_needed') }}>Closed</a>
+    {% if show == 'old' %}<a href="/tasks?show=old" class="on" aria-current="page">Old</a>{% endif %}</span>{% endif %}
   {% if show != 'open' %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
-  {# D-SP-1 (Brian, 2026-11-26: 1A): a Select button, the same as Inbox and People #}
-  {% if tab != 'inbox' and rows|length > 1 %}<button type="button" class="btn btn-ghost" data-pk-start="task-list">Select</button>{% endif %}
-  {% if who %}<a class="fx-chip" href="/tasks?tab={{ tab }}{{ sq }}" aria-label="Remove filter: {{ who.name }}">{{ who.name }} {{ m.icon_in("x") }}</a>{% endif %}
-  <noscript><button class="btn">Filter</button></noscript>
+  {% if who %}{{ m.drop_chip("/tasks?tab=" ~ tab ~ sq ~ showq, who.name) }}{% endif %}
+  {% if sorted_by and sort != 'due' %}{{ m.drop_chip("/tasks?tab=" ~ tab ~ pq, "Sort: " ~ sorts|selectattr(0, "equalto", sort)|map(attribute=1)|first, "sort") }}{% endif %}
 </form>
+{{ lists() }}
 {% if show in ('done', 'closed', 'not_needed') %}<nav class="seg seg-sub" aria-label="Which closed tasks">
   {% for k, l in [('closed', 'All'), ('done', 'Done'), ('not_needed', 'Not needed')] %}<a class="{{ 'on' if show == k }}" href="/tasks?tab={{ tab }}{% if person %}&person={{ person }}{% endif %}&show={{ k }}">{{ l }}</a>{% endfor %}</nav>{% endif %}
 

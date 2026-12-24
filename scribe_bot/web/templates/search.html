@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Search · Scribe Bot{% endblock %}
+{% block bar %}Search{% endblock %}
 {# One hit: the snippet opens the exact spot (the transcript line it was said on, the summary, the person, Capture or Tasks). #}
 {% macro hit(h, title=None) %}
 {% set kinds = {'segment': 'Line', 'summary': 'Summary', 'task': 'Task', 'decision': 'Decision', 'fact': 'Note', 'person': 'Person', 'capture': 'Capture'} %}
@@ -14,12 +15,13 @@
     {% if h.line is defined and h.line is number %}<span>line {{ h.line + 1 }}</span>{% endif %}</div>
 </div></div>
 {% endmacro %}
-{% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
+{% block back %}<a class="back-link sb-back-wide" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
-<div class="page-head"><h1>Search</h1></div>
+<div class="page-head"><h1 class="h-bar">Search</h1></div>
 {% set nf = (1 if f.person else 0) + (1 if f.said else 0) + (1 if f.start else 0) + (1 if f.end else 0) + (1 if f.sort != 'best' else 0) %}
 {# The box: ✕ clears the search (back to your recent searches); tapping it after a search drops recent ones down (app.js). #}
 <div class="sb-row">
+<a class="icon-btn back-link sb-back" href="/" aria-label="Back to Today" title="Back to Today">{{ m.icon_go(1) }}</a>{# S7: the arrow shares the field's line on phones #}
 <form class="searchbar" method="get" action="/search" role="search">
   <div class="search-field">
     <input type="search" name="q" value="{{ q }}" placeholder="Search everything" aria-label="Search" {{ 'autofocus' if not q }}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}People · Scribe Bot{% endblock %}
+{% block bar %}People{% endblock %}
 {% block body %}
 <form id="add-person" method="post" action="/people" hidden></form>
 {{ m.talks_head("people") }}
@@ -65,27 +66,31 @@
 </section>
 <div class="section"></div>
 {% endif %}
-<form class="toolbar fx-row people-tools lbar" method="get" action="/people" role="search" {{ m.live("/people") }}>
-  {{ m.list_search("/people", q, "Find a person", "people-q", live=False) }}
+<form class="lbar" method="get" action="/people" role="search">
+  {{ m.list_search("/people", q, "Find a person", "people-q") }}
   {% set n_on = (1 if has else 0) + (1 if when else 0) %}
   {{ m.filter_sheet(n_on, "/people" ~ ("?sort=" ~ sort if sort != "name" else "")) }}
     <label class="fx-f"><span>Has</span><select name="has"><option value="">Anyone</option>
       {% for k, (label, _) in people_has.items() %}<option value="{{ k }}" {{ 'selected' if has == k }}>{{ label }}</option>{% endfor %}</select></label>
     <label class="fx-f"><span>Talked</span><select name="when"><option value="">Any time</option>
       {% for k, (label, _) in people_when.items() %}<option value="{{ k }}" {{ 'selected' if when == k }}>{{ label }}</option>{% endfor %}</select></label>
+    {% set names = [] %}{% for k, (label, _) in sorts.items() %}{% set _ = names.append((k, label)) %}{% endfor %}
+    {{ m.sort_row("sort", names, sort) }}
   {{ m.filter_sheet_end() }}
-  <label class="inline-label"><span class="sr-only">Sort</span><select name="sort" class="fx-sort" aria-label="Sort">{% for k, (label, _) in sorts.items() %}
-    <option value="{{ k }}" {{ 'selected' if sort == k }}>{{ label }}</option>{% endfor %}</select></label>
-  <details class="fx-sheet"><summary class="btn" aria-label="Add a person">{{ m.icon("plus") }}</summary>
+  {{ m.list_search_end() }}
+  {% call m.menu("People") %}
+    <button type="button" class="menu-item" data-opens="add-person-sheet">{{ m.icon("plus") }} Add a person</button>
+    <button type="button" class="menu-item" data-pk-start="people-list">{{ m.icon("check-circle") }} Select</button>
+  {% endcall %}
+  <details class="fx-sheet fx-more" id="add-person-sheet"><summary aria-hidden="true" tabindex="-1"></summary>
     <div class="fx-back" data-fx-close aria-hidden="true"></div>
     <div class="fx-body"><div class="fx-grab" aria-hidden="true"></div><div class="fx-head"><b>Add a person</b></div>
       <input form="add-person" name="name" placeholder="Name" required aria-label="Name" style="width:100%">
       <label class="fx-f"><span>Area</span><select form="add-person" name="area"><option value="both">Any</option><option value="work">Work</option><option value="personal">Home</option><option value="school">School</option><option value="other">Other</option></select></label>
       <div class="fx-foot"><button type="button" class="btn btn-ghost" data-fx-close>Cancel</button><button form="add-person" class="btn btn-primary">Add</button></div></div></details>
-  <button type="button" class="btn btn-ghost" data-pk-start="people-list">Select</button>
-  {% if has %}<a class="fx-chip" href="{{ request.url.remove_query_params(['has', 'n']) }}" aria-label="Remove filter: {{ people_has[has][0] }}">{{ people_has[has][0] }} {{ m.icon_in("x") }}</a>{% endif %}
-  {% if when %}<a class="fx-chip" href="{{ request.url.remove_query_params(['when', 'n']) }}" aria-label="Remove filter: {{ people_when[when][0] }}">{{ people_when[when][0] }} {{ m.icon_in("x") }}</a>{% endif %}
-  <noscript><button class="btn">Find</button></noscript>{% if q %}<a class="btn btn-ghost" href="/people{{ '?sort=' ~ sort if sort != 'name' }}">Clear</a>{% endif %}
+  {% if has %}{{ m.drop_chip(request.url.remove_query_params(['has', 'n']), people_has[has][0]) }}{% endif %}
+  {% if when %}{{ m.drop_chip(request.url.remove_query_params(['when', 'n']), people_when[when][0]) }}{% endif %}
+  {% if sort != 'name' %}{{ m.drop_chip(request.url.remove_query_params(['sort', 'n']), "Sort: " ~ sorts[sort][0], "sort") }}{% endif %}
 </form>
 <div class="pk2" data-pk-bar="people-list" hidden role="region" aria-label="Selected people">
   <div class="pk-top"><button type="button" class="icon-btn" data-pk-done aria-label="Stop selecting">{{ m.icon("x") }}</button>
@@ -95,15 +100,17 @@
     <button type="button" data-pk-post="/people/delete-many" data-pk-confirm="Remove these people? Undo works for 10 minutes." class="pk-danger"><i class="pk-ic" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></i><span class="pk-l">Remove</span></button>
   </div></div>
 <div class="card" id="people-list" data-picker data-found="{{ total }}">
-  {% set gs = namespace(g="") %}
+  {% set gs = namespace(g="", new="") %}{# S6 (Brian, 2026-12-24): by name, the letter stands beside its first name; the heading itself takes no room (the rail and screen readers use it) #}
+  {% set by_letter = sort == 'name' and not q %}
   {% for p in rows %}
-  {% if p.id != 1 and not q %}{% if sort == 'name' %}{{ m.list_head((p.name or "?")[:1]|upper, gs) }}{% elif sort == 'recent' %}{{ m.list_head(p.last_spoken_at|date_group if p.last_spoken_at else "Never recorded", gs) }}{% endif %}{% endif %}
-  <div class="item tap-row person-row"{% if p.id != 1 %} data-pick-id="{{ p.id }}"{% endif %}>{% if p.id != 1 %}<span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick: {{ p.name }}" tabindex="0"></span>{% else %}<span class="row-cb pk-cb pk-cb-none" aria-hidden="true"></span>{% endif %}{{ m.avatar(p.name) }}<div class="item-main"><a class="item-link" href="/people/{{ p.id }}">{{ (p.name|me_label) if p.id == 1 else p.name }}</a>
+  {% if p.id != 1 and not q %}{% if sort == 'name' %}{% set l = (p.name or "?")[:1]|upper %}{% if l != gs.g %}{% set gs.g = l %}{% set gs.new = l %}<h2 class="list-head pl-head" id="g-{{ l|lower }}">{{ l }}</h2>{% endif %}{% elif sort == 'recent' %}{{ m.list_head(p.last_spoken_at|date_group if p.last_spoken_at else "Never recorded", gs) }}{% endif %}{% endif %}
+  <div class="item tap-row person-row"{% if p.id != 1 %} data-pick-id="{{ p.id }}"{% endif %}>{% if by_letter %}<span class="pl-letter" aria-hidden="true">{{ gs.new }}</span>{% set gs.new = "" %}{% endif %}{% if p.id != 1 %}<span class="row-cb pk-cb" data-pk-cb role="checkbox" aria-checked="false" aria-label="Pick: {{ p.name }}" tabindex="0"></span>{% else %}<span class="row-cb pk-cb pk-cb-none" aria-hidden="true"></span>{% endif %}{{ m.avatar(p.name) }}<div class="item-main"><a class="item-link" href="/people/{{ p.id }}">{{ (p.name|me_label) if p.id == 1 else p.name }}</a>
       {# F62: "talked 9 min", like every other duration (was "9 m") #}
       <div class="item-sub">{% if sort == 'talked' and p.talked %}<span>talked {{ p.talked|mins }}</span>{% endif %}
-        {% if p.last_spoken_at %}<span>{{ p.last_spoken_at|local_date }}</span>{% endif %}{% if p.n_facts %}<span>{{ p.n_facts }} note{{ 's' if p.n_facts != 1 }}</span>{% endif %}
+        {# S6: what is owed comes first; a part that doesn't fit drops whole #}
         {% if p.id == 1 %}{% if p.n_owed %}<span>{{ p.n_owed }} open task{{ 's' if p.n_owed != 1 }}</span>{% endif %}
-        {% else %}{% if p.n_i_owe %}<span>you owe {{ p.n_i_owe }}</span>{% endif %}{% if p.n_owed %}<span>owes you {{ p.n_owed }}</span>{% endif %}{% endif %}</div></div>
+        {% else %}{% if p.n_i_owe %}<span>you owe {{ p.n_i_owe }}</span>{% endif %}{% if p.n_owed %}<span>owes you {{ p.n_owed }}</span>{% endif %}{% endif %}
+        {% if p.last_spoken_at %}<span>{{ p.last_spoken_at|local_date }}</span>{% endif %}{% if p.n_facts %}<span>{{ p.n_facts }} note{{ 's' if p.n_facts != 1 }}</span>{% endif %}</div></div>
     <div class="item-actions badges">{% if p.area != 'both' %}{{ m.area_badge(p.area) }}{% endif %}</div></div>
   {% else %}{% if q %}{{ m.empty("search", "Nobody matches “" ~ q ~ "”", "Try part of the name.") }}
   {% else %}{{ m.empty("users", "Nobody yet", "Name a speaker in a conversation and they're added here.") }}{% endif %}{% endfor %}

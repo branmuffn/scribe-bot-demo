@@ -39,7 +39,7 @@ def test_help_says_what_the_buttons_say_now(client):
     page = _text(raw)
     assert "<b>Night</b>: new recordings wait until 1 AM" in raw     # the Speed button says Night, not Night only
     for now in ("Pause updates", "Resume updates", "N to name", "Don't know", "an Undo bar follows",
-                "shows for 5 seconds", "the bin above the list on Talks", "one-letter shortcuts", "Open or Closed"):
+                "shows for 5 seconds", "⋯ › Trash on Talks and Inbox", "one-letter shortcuts", "Open or Closed"):
         assert now in page, now
     for old in ("Undo for 10 minutes", "bottom of Talks", "A dotted name", "Night only:", "next to Select on Talks",
                 "waiting for your OK)"):
@@ -70,8 +70,8 @@ def test_tour_text_matches_the_screens():
     tour = APP[APP.index("var TOUR = ["):APP.index("];", APP.index("var TOUR = ["))]
     assert "Inbox: new recordings land here" not in tour        # with automatic processing they don't wait there
     assert "Inbox: recordings waiting for a choice" in tour
-    assert "the bin is Trash" in tour and "Select picks several" in tour
-    assert "what they owe you, notes and anything unsure" in tour
+    assert "has Select, Export and Trash" in tour
+    assert "what they owe you and what was decided" in tour
     assert "change its date, person or reminder" in tour
     for words in re.findall(r'(?:title|text|textAuto): "([^"]*)"', tour):
         assert "—" not in words, words                     # no em dashes on screen

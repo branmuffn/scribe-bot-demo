@@ -26,9 +26,10 @@ def test_list_keeps_600px_beside_the_reading_pane():
 
 def test_names_may_use_a_second_line_on_computers_only():
     block = _q67_block()
-    for sel in (".conv-row .item-sub > .cr-people", ".task-row .item-sub > a.row-talk", ".person-row :is(.item-link, .item-title)"):
+    for sel in (".task-row .item-sub > a.row-talk", ".person-row :is(.item-link, .item-title)"):
         rule = block[block.index(sel):].split("}", 1)[0]
         assert "white-space: normal !important" in rule and "text-overflow: clip !important" in rule, sel
+    assert ".conv-row .cr-people { white-space: normal; overflow: visible }" in block
     # the block comes last in the file, so the earlier one-line rules (some !important) can't win over it
     assert CSS.rstrip().endswith("}") and CSS.rindex("/* Q67 C") > CSS.index("everything stays on ONE line")
 

@@ -240,7 +240,7 @@ def test_a_list_waits_while_he_types_or_has_a_sheet_open(env):  # noqa: F811
 
 def test_a_talk_page_only_refreshes_its_task_lists(env):  # noqa: F811
     r = live(env[0], "/conversations/1", """p.sbRefresh(); await W.run(100); const e = asked.filter((x) => x.getAttribute)[0]; return [e.getAttribute("hx-select"), e.getAttribute("hx-select-oob"), p.reloads];""")
-    assert r[0] == "#sec-owe" and r[1] in ("#check-strip", None) and r[2] == 0
+    assert r[0] == "#sec-owe" and r[1] is None and r[2] == 0
 
 
 def test_waiting_ticks_sent_in_the_background_do_not_reload_the_page(env):  # noqa: F811

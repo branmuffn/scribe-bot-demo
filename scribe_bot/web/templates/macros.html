@@ -7,7 +7,7 @@
 
 {% macro area_toggle(area, short=False, used=True) -%}
 {% set areas = [("all", "All"), ("work", "Work"), ("personal", "Home"), ("school", "School"), ("other", "Other")] %}
-{% if not used %}{# P2.7: greyed out where it changes nothing; same size and place, so nothing moves between pages #}
+{% if not used %}{# P2.7: greyed out on computers where it changes nothing; phones leave it out there, so the page name has room #}
 {% set why = "Work / Home doesn't change this page" %}
 {% if short %}<span class="area-pill area-off" aria-disabled="true" title="{{ why }}">{{ dict(areas)[area] }} ▾</span>
 {% else %}<span class="seg seg-areas area-off" role="group" aria-label="Areas ({{ why|lower }})" aria-disabled="true" title="{{ why }}">
@@ -59,7 +59,7 @@
 {# Talks page head: ＋ Add recording and the Conversations · People sub-tabs #}
 {% macro talks_head(on) -%}
 {# M2-A (Brian, 2026-11-21): People has its own tab, so no Talks|People switch and no "Talks" twice #}
-<div class="page-head"><h1>{{ 'People' if on == 'people' else 'Talks' }}</h1></div>
+<div class="page-head"><h1 class="h-bar">{{ 'People' if on == 'people' else 'Talks' }}</h1></div>
 {# Brian, 2026-11-20: the + floats in the bottom right, red (#bd4256), instead of sitting in the header #}
 {% if on != 'people' %}<a class="fab" href="/capture" aria-label="Add recording" title="Add recording">{{ icon("plus") }}</a>{% endif %}
 {%- endmacro %}
@@ -121,6 +121,12 @@
 <button type="button" class="btn btn-ghost btn-sm live-pause" data-live-pause><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><span class="lp-t">Pause updates</span></button>
 {%- endmacro %}
 
+{# ❚❚ on the one-line Processing cards (Today, Talks): pauses the processing itself, like Pause on Processing and Status
+   (Brian, 2026-12-24). app.js sends every pause and resume form in the background and repaints the parts marked data-proc. #}
+{% macro proc_pause(paused) -%}{% set say = "Resume processing" if paused else "Pause processing" %}
+<form method="post" action="/processing/{{ 'resume' if paused else 'pause' }}"><button class="icon-btn np-btn{{ ' on' if paused }}" aria-label="{{ say }}" title="{{ say }}">{{ icon("play" if paused else "pause") }}</button></form>
+{%- endmacro %}
+
 {# Badges #}
 {% macro area_badge(a, unsorted=False) -%}
   {%- if a == 'work' %}<span class="badge badge-work">Work</span>{% elif a == 'personal' %}<span class="badge badge-personal">Home</span>
@@ -156,13 +162,13 @@
 {# P2.5: the sections that came out empty, named on one line instead of a box each ("Nothing found: Decisions"). #}
 {% macro none_line(parts) %}{% set empty = parts|rejectattr(1)|map(attribute=0)|list %}{% if empty %}<p class="meta none-line">Nothing found: {{ empty|join(" · ") }}</p>{% endif %}{% endmacro %}
 
-{% macro section(title, count=None, id=None, help=None, live=False) %}
-<div class="section-head"{% if id %} id="{{ id }}"{% endif %}>{% if title %}<h2>{{ title }}</h2>{% endif %}{% if count is not none %}<span class="count">{{ count }}</span>{% endif %}{% if live %}<span class="aside">{{ live_pause() }}</span>{% endif %}</div>
+{% macro section(title, count=None, id=None, help=None) %}
+<div class="section-head"{% if id %} id="{{ id }}"{% endif %}>{% if title %}<h2>{{ title }}</h2>{% endif %}{% if count is not none %}<span class="count">{{ count }}</span>{% endif %}</div>
 {% if help %}<p class="section-help">{{ help }}</p>{% endif %}
 {% endmacro %}
 
 {# A small action form that updates only its section in place (no reload, no scroll jump). Without JS it is a plain
-   post + redirect. tgt = id of the section to refresh; oob = an extra id refreshed alongside (e.g. the check strip). #}
+   post + redirect. tgt = id of the section to refresh; oob = an extra id refreshed alongside #}
 {% macro hx(action, tgt=None, oob=None) -%}
 method="post" action="{{ action }}"{% if tgt %} hx-post="{{ action }}" hx-target="#{{ tgt }}" hx-select="#{{ tgt }}" hx-swap="outerHTML" hx-select-oob="#undo-bar{% if oob %},#{{ oob }}{% endif %}"{% endif %}
 {%- endmacro %}
@@ -355,8 +361,7 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
 
 {% macro conv_row(c, sort=False) %}
 {# Brian picked A (2026-11-22): an icon says at a glance if AI notes exist (blue ✦) or it's a transcript (grey ≡); the
-   title gets the full width (2 lines at most, never covered by pills); one small line says AI notes / Transcript,
-   the area and how many speakers to name. #}
+   title gets the full width (2 lines at most, never covered by pills); one line under it has the rest. #}
 {% set ai = c.summary %}
 {# G1 (Brian, 2026-11-23): on a talk without AI notes, swipe right = Summarize (the cost shows first); swipe left = Delete.
    Transcript-only talks are 'transcribed' (it only worked for 'done', so Brian never saw it). #}
@@ -370,22 +375,24 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
   <span class="cr-ic lead {{ 'cr-ai' if ai else 'cr-tx' }}" data-pick-ic title="{{ 'AI notes' if ai else 'Transcript only' }}: tap to select">{{ icon("sparkle" if ai else "lines") }}</span>
   <div class="item-main">
     <a class="item-link" href="/conversations/{{ c.id }}" title="{{ c.title }}">{{ c.short_title or c.title }}</a>
-    <div class="item-sub">
+    <div class="cr-l2"><div class="item-sub">{# S1 (Brian, 2026-12-24): one line under the title, the area pill at its end #}
       {% if c.id in (ai_busy or ()) %}<span class="badge badge-warn busy">Summarizing</span>{% endif %}
       {% if c.opened_at is none and c.status in readable %}<span class="badge badge-new">New</span>{% endif %}
       <span>{{ (c.started_at or c.created_at)|local_date }}</span>
       {% if c.duration_s %}<span>{{ c.duration_s|mins }}</span>{% endif %}
-      {% if c.people %}<span class="cr-people">{{ c.people }}</span>{% elif c.type in ('learning', 'personal') %}<span>{{ 'Learning' if c.type == 'learning' else 'Personal' }}</span>{% endif %}
       {% if sort and c.area_guess %}<span>AI guess: <b>{{ c.area_guess|area_label }}</b></span>{% endif %}
+      {# The names take the room that's left ("…" only there); a tag after them shows whole or not at all #}
+      {% set kind = {'learning': 'Learning', 'personal': 'Personal'}.get(c.type) if not c.people else None %}
+      {% if c.people or kind or c.tags %}<span class="cr-rest">{% if c.people or kind %}<span class="cr-people">{{ c.people or kind }}</span>{% endif %}
+        {%- if c.tags %}<span class="tag-mini">{% for t in c.tags.split('|')[:2] %}#{{ t }}{{ ' ' if not loop.last }}{% endfor %}</span>{% endif %}</span>{% endif %}
     </div>
-    <div class="cr-line">
+    <div class="cr-end">
       {% if c.status in ('transcribing', 'failed') %}{{ status_badge(c.status) }}
       {% endif %}{# Brian, 2026-11-22: no "AI notes" / "Transcript" words; the ✦ / ≡ icon already says it #}
+      {% if c.n_unnamed %}<span class="cr-name" title="Speakers to name">{{ c.n_unnamed }} to name</span>{% endif %}
       {# D-SP-3 (Brian, 2026-11-26: 3B): the same Work/Home pill as People, Search and Today, not a dot #}
       {{ area_badge(c.area) }}
-      {% if c.n_unnamed %}<span class="cr-name" title="Speakers to name">{{ c.n_unnamed }} to name</span>{% endif %}
-      {% if c.tags %}<span class="tag-mini">{% for t in c.tags.split('|')[:2] %}#{{ t }}{{ ' ' if not loop.last }}{% endfor %}</span>{% endif %}
-    </div>
+    </div></div>
   </div>
   {% if sort %}<div class="item-actions">{% for a, label in [("work", "Work"), ("personal", "Home"), ("school", "School"), ("other", "Other")] %}
     <form method="post" action="/conversations/{{ c.id }}/area"><input type="hidden" name="area" value="{{ a }}">
@@ -482,32 +489,34 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
   {%- for id, label in items %}<a href="#{{ id }}" data-jump>{{ label }}</a>{% endfor %}</nav>
 {%- endmacro %}
 
-{# Filter/sort toolbars apply as soon as anything changes (no Filter button): only the page body is swapped, the
-   address updates so Back and refresh keep the filters, and a typed search waits 350 ms after the last key. #}
-{% macro live(action) -%}
-hx-get="{{ action }}" hx-trigger="change, keyup changed delay:350ms from:find input[type=search]" hx-target="#content" hx-select="#content" hx-swap="outerHTML" hx-push-url="true"
-{%- endmacro %}
 
 {# A file download (.md / .pdf). hx-boost off: the app's page loader must not swap the file in as a page. #}
 {% macro download(href, label, title, cls="btn btn-ghost") -%}
 <a class="{{ cls }}" href="{{ href }}" download hx-boost="false" title="{{ title }}">{{ icon("note") }} {{ label }}</a>
 {%- endmacro %}
 
-{# FX-A filters (Brian, 2026-11-20): one "Filter" button opens a panel of dropdowns from the bottom (phones) or under the
-   button (computers). Put the <label class="fx-f"> dropdowns between filter_sheet() and filter_sheet_end(), inside a
+{# FX-A filters (Brian, 2026-11-20): one "Filter and sort" button opens a panel of dropdowns from the bottom (phones) or
+   under the button (computers). Put the <label class="fx-f"> dropdowns between filter_sheet() and filter_sheet_end(), inside a
    GET form; "Show" submits it. n = filters on now. #}
-{# N9 (Brian picked ⭐, 2026-11-25): one row above every list: a search box, then the Filter and Sort pills. live=False
-   when the form already reloads the list as you type (Tasks, People). #}
-{% macro list_search(action, q, label, id, live=True) -%}
-<label class="lb-q">{{ icon("search") }}<input type="search" id="{{ id }}" name="q" value="{{ q or '' }}" placeholder="{{ label }}" aria-label="{{ label }}" autocomplete="off" enterkeyhint="search"
-  {%- if live %} hx-get="{{ action }}" hx-include="closest form" hx-trigger="keyup changed delay:350ms, search" hx-target="#content" hx-select="#content" hx-swap="outerHTML" hx-push-url="true"{% endif %}></label>
+{% macro list_search(action, q, label, id) -%}
+{# S2 (Brian, 2026-12-24): one field above every list, with the filter and sort button at its right end. Close it with
+   list_search_end(), after the filter sheet. #}
+<div class="lb-q"><label class="lb-t">{{ icon("search") }}<input type="search" id="{{ id }}" name="q" value="{{ q or '' }}" placeholder="{{ label }}" aria-label="{{ label }}" autocomplete="off" enterkeyhint="search"
+  hx-get="{{ action }}" hx-include="closest form" hx-trigger="keyup changed delay:350ms, search" hx-target="#content" hx-select="#content" hx-swap="outerHTML" hx-push-url="true"></label>
 {%- endmacro %}
-{% macro filter_sheet(n, clear_url, showing="") -%}
-<details class="fx-sheet"><summary class="btn{{ ' fx-on' if n }}" title="Filter">{{ icon("filter") }} <span class="fx-word">Filter</span>{% if n %} · {{ n }}{% endif %}</summary>
+{% macro list_search_end() -%}</div>{%- endmacro %}
+{% macro filter_sheet(n, clear_url, name="Filter and sort") -%}
+<details class="fx-sheet lb-fx"><summary class="icon-btn{{ ' fx-on' if n }}" aria-label="{{ name }}{% if n %}, {{ n }} on{% endif %}" title="{{ name }}">{{ icon("filter") }}{% if n %}<span class="lb-n" aria-hidden="true">{{ n }}</span>{% endif %}</summary>
   <div class="fx-back" data-fx-close aria-hidden="true"></div>
-  <div class="fx-body" role="group" aria-label="Filters">
+  <div class="fx-body" role="group" aria-label="{{ name }}">
     <div class="fx-grab" aria-hidden="true"></div>
-    <div class="fx-head"><b>Filter</b>{% if n %}<a class="btn btn-ghost btn-sm" href="{{ clear_url }}">Clear all</a>{% endif %}</div>
+    <div class="fx-head"><b>{{ name }}</b>{% if n %}<a class="btn btn-ghost btn-sm" href="{{ clear_url }}">Clear all</a>{% endif %}</div>
+{%- endmacro %}
+{% macro sort_row(name, options, cur) -%}
+<label class="fx-f"><span>Sort</span><select name="{{ name }}">{% for k, label in options %}<option value="{{ k }}" {{ 'selected' if cur == k }}>{{ label }}</option>{% endfor %}</select></label>
+{%- endmacro %}
+{% macro drop_chip(href, label, what="filter") -%}
+<a class="fx-chip" href="{{ href }}" aria-label="Remove {{ what }}: {{ label }}">{{ label }} {{ icon_in("x") }}</a>
 {%- endmacro %}
 {% macro filter_sheet_end(label="Show") -%}
     <div class="fx-foot"><button type="button" class="btn btn-ghost" data-fx-close>Cancel</button><button class="btn btn-primary">{{ label }}</button></div>

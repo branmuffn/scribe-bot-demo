@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Review · Scribe Bot{% endblock %}
+{% block bar %}Review{% endblock %}
 {% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
-<div class="page-head"><div><h1>Review</h1><div class="meta">Everything that needed you. Dismissed items can be restored.</div></div></div>
+<div class="page-head"><div><h1 class="h-bar">Review</h1><div class="meta">Everything that needed you. Dismissed items can be restored.</div></div></div>
 <nav class="tabs" aria-label="Review">
   {% for key, label in [("open", "Open"), ("snoozed", "Snoozed"), ("done", "Done"), ("dismissed", "Dismissed")] %}
   <a href="/review?tab={{ key }}" class="{{ 'on' if tab == key }}" {{ 'aria-current=page' if tab == key }}>{{ label }}

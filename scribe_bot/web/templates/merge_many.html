@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "macros.html" as m with context %}
 {% block title %}Merge people · Scribe Bot{% endblock %}
+{% block bar %}Merge{% endblock %}
 {% block back %}<a class="back-link" href="/people">{{ m.icon_go(1) }}People</a>{% endblock %}
 {% block body %}
 <div class="page-head"><div><h1>Merge {{ picked|length }} people</h1><div class="meta">They become one person. Pick the name to keep.</div></div></div>

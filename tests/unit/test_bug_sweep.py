@@ -146,10 +146,10 @@ def test_right_click_beyond_list_rows(env):
 
 
 def test_one_search_row_above_every_list(env):
-    """N9 / A3.5: a search box first, then Filter and Sort pills, on Talks, Inbox, Tasks and People; % is literal."""
+    """N9 / A3.5, S2 (2026-12-24): one search field with filter and sort inside, on Talks, Inbox, Tasks and People; % is literal."""
     client, conn, _ = env
     talks = client.get("/conversations?q=weekly").text
-    assert 'id="talks-q"' in talks and 'class="fx-row tb-a lbar"' in talks and "Weekly sync with Alex" in talks
+    assert 'id="talks-q"' in talks and 'class="lbar"' in talks and "Weekly sync with Alex" in talks
     assert "Weekly sync with Alex" not in client.get("/conversations?q=zzzz").text
     assert "Weekly sync with Alex" not in client.get("/conversations?q=%25%25").text   # % means a percent sign, not "anything"
     assert "Weekly sync with Alex" in client.get("/conversations?q=zephyr").text        # the summary counts too
@@ -164,7 +164,7 @@ def test_add_recording_page_has_a_computer_layout(env):
     """N10: two columns on a computer (drop zone + Record | note + Recent); picked files upload at once."""
     client, _, _ = env
     page = client.get("/capture").text
-    assert "<h1>Add recording</h1>" in page and 'class="cap-grid"' in page and 'class="cap-zone"' in page
+    assert '<h1 class="h-bar">Add recording</h1>' in page and 'class="cap-grid"' in page and 'class="cap-zone"' in page
     assert 'action="/capture/upload"' in page and "this.form.requestSubmit()" in page and 'id="record"' in page
     assert page.index("cap-main") < page.index("cap-side")
 

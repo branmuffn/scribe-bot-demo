@@ -36,7 +36,7 @@ def test_tour_prefers_a_talk_with_notes_and_has_none_when_nothing_is_finished(co
 
 
 def test_tour_leaves_out_the_talk_steps_without_a_talk():
-    assert 'function tourSteps(st) { return TOUR.filter(function (s) { return s.path !== "conv" || (st && st.conv); }); }' in APP
+    assert '? DEMO_TOUR : TOUR).filter(function (s) { return s.path !== "conv" || (st && st.conv); }); }' in APP
     assert "TOUR[st.i]" not in APP and "TOUR.length" not in APP          # count, dots, Next/Finish all use tourSteps
     assert "st.i === tourSteps(st).length - 1)) setTour(null);" in APP
 
@@ -69,10 +69,6 @@ def test_t19_p2_processing_folds_to_one_line_on_talks():
     assert "'/processing#now'" in t and "{% for j in jobs %}" not in t          # one line, not one row per talk
 
 
-def test_inbox_select_gets_the_same_outlined_pill_as_the_other_lists():
-    assert '.lbar :is([data-pk-start], [data-inpick="start"]) { min-height: 38px; height: 38px; border: 1px solid var(--line); border-radius: 999px;' in CSS
-
-
 def test_f7_processing_lines_wrap_again_on_small_phones():
     # B40 (11/25) said these lines wrap on a phone; the later one-line catch-all (nowrap !important) undid it.
     assert ".progress-item .item-sub { flex-wrap: wrap !important;" in CSS
@@ -88,29 +84,6 @@ def test_no_item_sub_wrap_rule_is_silently_beaten_by_the_one_line_catch_all():
             assert re.search(r"flex-wrap:\s*wrap\s*!important", body), sel.strip()
 
 
-def test_f3_every_sort_name_has_a_short_form_for_small_phones():
-    import json
-    import re
-    from scribe_bot.web.inbox import SORTS
-    from scribe_bot.web.routes.people import PEOPLE_SORTS
-    from scribe_bot.web.routes.talks import CONV_ORDERS
-    m = re.search(r"var SHORT = (\{.*?\});", APP, re.S)
-    assert m, "F3 short sort names missing from app.js"
-    short = json.loads(m.group(1).replace("\n", " "))
-    tasks = re.findall(r'<option value="\w+" \{\{[^}]*\}\}>([^<]+)</option>', (WEB / "templates" / "tasks.html").read_text())
-    labels = list(SORTS.values()) + [v[0] for v in PEOPLE_SORTS.values()] + [v[0] for v in CONV_ORDERS.values()] + tasks
-    assert "Due date" in labels and "Name" in labels
-    for label in labels:
-        assert label in short or len(label) <= 6, f"sort name {label!r} needs a short form (F3)"
-    assert all(len(s) <= 7 for s in short.values())
-
-
-def test_f3_list_bars_fit_on_small_phones():
-    assert "@media (max-width: 399px) {\n  .lbar > .fx-sheet > summary.btn .fx-word { position: absolute;" in CSS
-    assert ".lbar select.fx-sort, .lbar .inline-label:has(> .fx-sort) { flex: 0 1 auto !important; width: auto !important; min-width: 0 !important; max-width: 6.6rem !important }" in CSS
-    assert 'matchMedia("(max-width: 399px)")' in APP
-
-
 def test_f7b_row_details_drop_whole_parts_on_small_phones():
     # K16 (2026-12-09): paragraphs (Help screens, Settings descriptions) are left out; list rows keep the cap
     assert ".item-sub:not(.progress-item .item-sub, .help-screens .item-sub, .help-dl .item-sub, .settings-pane .item-sub) { flex-wrap: wrap !important; max-height: 1.5em;" in CSS
@@ -122,7 +95,7 @@ def test_tasks_tabs_fit_under_360_px():
 
 def test_demo_welcome_buttons_wrap_on_phones_and_win_over_the_tour_row_rule():
     import re
-    assert "@media (max-width: 520px) {\n  .tour.demo-welcome .row { flex-wrap: wrap;" in CSS
+    assert "@media (max-width: 520px) {\n  .tour.demo-welcome .row { flex-wrap: wrap }" in CSS
     # the fix must come after (and be more specific than) the rule that undid the older one
-    assert CSS.rindex(".tour.demo-welcome .row { flex-wrap: wrap;") > CSS.rindex(".tour .row { flex-wrap: nowrap")
+    assert CSS.rindex(".tour.demo-welcome .row { flex-wrap: wrap }") > CSS.rindex(".tour .row { flex-wrap: nowrap")
     assert re.search(r"\.tour \.row \{ flex-wrap: nowrap", CSS)

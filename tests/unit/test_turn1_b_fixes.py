@@ -10,11 +10,6 @@ APP = (WEB / "static" / "app.js").read_text()
 UI = (WEB / "static" / "ui.js").read_text()
 
 
-def test_b1_sort_pill_gives_way_so_the_list_bar_stays_one_row_on_narrow_phones():
-    # flex-basis 0 means the Sort pill never pushes the trash / Select icon onto a second line
-    assert ".lbar .fx-sort, .lbar .inline-label:has(> .fx-sort) { flex: 1 1 0 !important" in CSS
-
-
 def test_b2_person_picker_shows_names_at_once_and_prefetches():
     assert "data = cache[key] || quick(s); render(\"\");" in APP          # never "Loading" when the list holds names
     assert "function quick(s)" in APP and "function load(s, key)" in APP

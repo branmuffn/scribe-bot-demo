@@ -4,14 +4,18 @@ A private, self-hosted app that turns recorded conversations into searchable tra
 notes about people. Speech-to-text runs on my own hardware, so the audio never leaves home. I built it with Claude
 Code, and it runs on a home server.
 
-> This repo is the public version. It has the full app code and tests, plus made-up sample meetings so you can try it
-> in Demo mode. My real recordings, transcripts, and setup notes stay in a separate private repo.
+### [▶ Try it now: scribe-bot.vercel.app](https://scribe-bot.vercel.app)
+
+Made-up meetings, no sign-up. Nothing is recorded, sent to an AI or charged.
 
 | Today (laptop) | A conversation (phone) |
 | --- | --- |
 | ![Today page: counts of what is waiting, your day in time order, late promises](docs/screenshots/today-desktop.png) | ![A made-up conversation with its summary and tasks](docs/screenshots/conversation-phone.png) |
 
 Screenshots are from Demo mode: made-up meetings only. More in [`docs/screenshots/`](docs/screenshots/).
+
+> This repo is the public version. It has the full app code and tests, plus made-up sample meetings so you can try it
+> in Demo mode. My real recordings, transcripts, and setup notes stay in a separate private repo.
 
 ## The problem
 

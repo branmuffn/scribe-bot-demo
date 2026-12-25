@@ -46,7 +46,8 @@ class Rev:
     def __init__(self, path: Path):
         self.path, self.lock, self.conn, self.file, self.seen, self.taps = Path(path), threading.Lock(), None, None, None, 0
         self.start, self.mark = f"{time.time_ns() // 1_000_000:x}", ""   # a new version of the app starts over
-        if os.environ.get("SCRIBE_BOT_PUBLIC_DEMO") and os.environ.get("VERCEL_DEPLOYMENT_ID"):
+        self.many = bool(os.environ.get("SCRIBE_BOT_PUBLIC_DEMO") and os.environ.get("VERCEL_DEPLOYMENT_ID"))
+        if self.many:
             # Vercel runs several copies of the demo side by side. Each had a mark of its own, so every answer from another
             # copy made the browser fetch all its kept pages again (Brian, 2026-12-25: "reloads every few secs").
             self.start = "v" + hashlib.blake2b(os.environ["VERCEL_DEPLOYMENT_ID"].encode(), digest_size=5).hexdigest()
@@ -55,6 +56,13 @@ class Rev:
         """Something was changed through this app: true even if only a long text did."""
         with self.lock:
             self.taps += 1
+
+    def visitor(self, had: str | None, tapped: bool) -> str:
+        """The demo's mark (`many`): this version, the day, and how often this visitor changed something. Each copy fills its own
+        made-up data with its own times, so the tables can't be compared between them."""
+        base = f"{self.start}.{date.today():%y%m%d}."
+        n = (had or "")[len(base):]
+        return base + str((int(n) if (had or "").startswith(base) and re.fullmatch(r"[0-9]{1,6}", n) else 0) + tapped)
 
     def now(self) -> str:
         with self.lock:

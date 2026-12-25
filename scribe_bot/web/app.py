@@ -594,9 +594,10 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
         if a in AREAS:
             response.set_cookie("area", a, max_age=365 * 86400, samesite="lax")
         if not request.url.path.startswith(("/static/", "/audio")):   # what this browser kept counts until something changes
-            if request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400 and request.url.path != "/perf":
+            tapped = request.method not in ("GET", "HEAD", "OPTIONS") and response.status_code < 400 and request.url.path != "/perf"
+            if tapped:
                 rev.tapped()
-            now = await run_in_threadpool(rev.now)
+            now = rev.visitor(request.cookies.get(ahead.COOKIE), tapped) if rev.many else await run_in_threadpool(rev.now)
             if ahead.wanted(request):
                 ahead.keep(request, response)
             if request.cookies.get(ahead.COOKIE) != now:

@@ -35,3 +35,38 @@ def test_the_real_app_still_starts_over_with_every_start(tmp_path, monkeypatch):
 def test_the_tour_can_be_swiped_and_its_ring_stays_on_the_screen():
     assert 'on("touchstart"' in APP and "a swipe never" in APP
     assert "z.top + RING" in APP and "innerHeight - RING" in APP
+
+
+def test_the_demos_mark_follows_the_visitor_not_the_copy(tmp_path, monkeypatch):
+    """Every copy has its own made-up times in its data, so marks made from the data were never the same."""
+    monkeypatch.setenv("SCRIBE_BOT_PUBLIC_DEMO", "1")
+    monkeypatch.setenv("VERCEL_DEPLOYMENT_ID", "dpl_one")
+    a, b = ahead.Rev(tmp_path / "a.db"), ahead.Rev(tmp_path / "b.db")
+    first = a.visitor(None, False)
+    assert b.visitor(first, False) == first, "another copy, nothing changed: the kept pages still count"
+    after = b.visitor(first, True)
+    assert after != first and a.visitor(after, False) == after, "a tap that changes something: new pages, once"
+    assert a.visitor("x" * 40, False) == a.visitor("", True)[:-1] + "0", "a cookie from another version starts at 0"
+
+
+def test_the_demo_as_it_runs_on_vercel_keeps_its_mark_until_something_changes(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from scribe_bot import demo_data
+    from scribe_bot.core import settings
+    from scribe_bot.web.app import create_app
+    monkeypatch.setenv("SCRIBE_BOT_PUBLIC_DEMO", "1")
+    monkeypatch.setenv("VERCEL_DEPLOYMENT_ID", "dpl_one")
+    marks = []
+    for name in ("one", "two"):
+        folder = tmp_path / name
+        folder.mkdir()
+        demo_data.main(["demo_data", str(folder)])
+        monkeypatch.setenv("SCRIBE_BOT_DATA", str(folder))
+        web = TestClient(create_app(settings.load()), base_url="http://localhost")
+        r = web.get("/tasks")
+        marks.append(r.cookies["rev"])
+        assert "rev" not in web.get("/conversations").cookies, "nothing changed: no new mark"
+        web.post("/processing/pause", headers={"origin": "http://localhost"}, follow_redirects=False)
+        assert web.cookies["rev"] != marks[-1], "a change by the visitor: a new one"
+    assert marks[0] == marks[1], marks

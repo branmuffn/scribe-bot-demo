@@ -112,8 +112,8 @@
 <main class="main{% block main_class %}{% endblock %}" id="content">
 {% if public_demo and not in_pane %}{# F46: not again inside the preview. E2 (Brian, 2026-12-24): phones get one line, "About" opens the rest from below #}
 {% set about %}Clickable demo with made-up meetings. Summarize, transcribe and uploads are for show; changes reset on their own. <a href="https://github.com/branmuffn/scribe-bot-demo#run-it-yourself">Run it yourself</a>{% endset %}
-<p class="demo-note demo-long" role="note">{{ about }}</p>
-<details class="fx-sheet demo-short"><summary class="demo-note"><b>Demo</b><span>made-up meetings, resets itself</span><u>About</u></summary>
+<p class="demo-note demo-long" role="note">{{ about }} · <button type="button" class="demo-tour" data-tour-start="{{ demo_tour or '' }}">Tour</button></p>
+<details class="fx-sheet demo-short"><summary class="demo-note"><b>Demo</b><span>made-up meetings<i>, resets itself</i></span>{# Brian, 2026-12-25: the tour stays easy to find after the welcome card is gone #}<button type="button" class="demo-tour" data-tour-start="{{ demo_tour or '' }}">Tour</button><u>About</u></summary>
   <div class="fx-back" data-fx-close aria-hidden="true"></div>
   <div class="fx-body" role="group" aria-label="About this demo"><div class="fx-grab" aria-hidden="true"></div><div class="fx-head"><b>About this demo</b></div>
     <p>{{ about }}</p>

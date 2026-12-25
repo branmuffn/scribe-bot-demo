@@ -40,7 +40,7 @@ def test_e1_the_big_button_opens_a_talk_that_is_there(pages):
 def test_e2_phones_get_one_line_and_the_whole_text_one_tap_away(pages):
     today = pages[1]
     short = today.split('class="fx-sheet demo-short"')[1].split("</details>")[0]
-    assert "<b>Demo</b><span>made-up meetings, resets itself</span><u>About</u>" in short
+    assert "<b>Demo</b><span>made-up meetings<i>, resets itself</i></span><button" in short and "Tour</button><u>About</u></summary>" in short
     assert "changes reset on their own" in short.split("</summary>")[1] and "#run-it-yourself" in short
     assert today.count("demo-long") == 1 and ".demo-short { display: none }" in CSS
     assert "inset: -7px 0 }" in CSS                    # 30 px high, 44 px to tap
@@ -56,8 +56,16 @@ def test_e3_the_demo_tour_starts_with_the_result_and_ends_with_the_way_on(pages)
     assert ">Look around</button>" in end
 
 
+def test_the_tour_stays_easy_to_find(pages):
+    """Brian, 2026-12-25: a small Tour link beside About, on phones and on the long line of a computer."""
+    client, today, _ = pages
+    links = re.findall(r'<button type="button" class="demo-tour" data-tour-start="(\d+)">Tour</button>', today)
+    assert len(links) == 2 and links[0] == links[1] and client.get("/conversations/" + links[0]).status_code == 200
+    assert "z-index: 1; margin: -7px -4px; padding: 0 12px; min-height: 44px" in CSS   # its own 44 px, on top of the line that opens About
+
+
 def test_the_real_app_shows_none_of_it(pages):
-    assert not re.search(r"demo-note|demo-welcome|tour-end|demo-short", pages[2].split("<body")[1])
+    assert not re.search(r"demo-tour|demo-note|demo-welcome|tour-end|demo-short", pages[2].split("<body")[1])
 
 
 def test_the_borrowed_steps_are_still_the_ones_meant():

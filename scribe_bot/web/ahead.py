@@ -13,6 +13,7 @@ needed two or three of them. So taps no longer wait for trips where that can be 
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import sqlite3
 import threading
@@ -45,6 +46,10 @@ class Rev:
     def __init__(self, path: Path):
         self.path, self.lock, self.conn, self.file, self.seen, self.taps = Path(path), threading.Lock(), None, None, None, 0
         self.start, self.mark = f"{time.time_ns() // 1_000_000:x}", ""   # a new version of the app starts over
+        if os.environ.get("SCRIBE_BOT_PUBLIC_DEMO") and os.environ.get("VERCEL_DEPLOYMENT_ID"):
+            # Vercel runs several copies of the demo side by side. Each had a mark of its own, so every answer from another
+            # copy made the browser fetch all its kept pages again (Brian, 2026-12-25: "reloads every few secs").
+            self.start = "v" + hashlib.blake2b(os.environ["VERCEL_DEPLOYMENT_ID"].encode(), digest_size=5).hexdigest()
 
     def tapped(self) -> None:
         """Something was changed through this app: true even if only a long text did."""

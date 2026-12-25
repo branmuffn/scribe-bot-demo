@@ -3,7 +3,7 @@
    reloads (the fragment answers HX-Refresh) and it folds into This week / Last week like the rest. Polls every 5 s (S1, 2026-12-08).
    T19 P2 (Brian picked 2026-12-08): folded to ONE line: "N processing", the first one's step and %, and when all are done.
    One talk: its title, tap = that talk. Several: tap = the Processing page, which lists each one. #}
-<div id="talks-now" data-proc{% if jobs %} hx-get="/progress/talks?n={{ jobs|length }}" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+<div id="talks-now" data-proc{% if jobs %} hx-get="/progress/talks?n={{ jobs|length }}" hx-trigger="every 5s" hx-indicator="this" hx-swap="outerHTML"{% endif %}>
 {% if jobs %}{% set j = jobs[0] %}{% set last = jobs[-1] %}
 <div class="card talks-now" aria-labelledby="g-processing-now"><div class="now-top">
   <a class="row1" id="g-processing-now" href="{{ '/conversations/' ~ j.conversation_id if jobs|length == 1 and j.conversation_id else '/processing#now' }}">

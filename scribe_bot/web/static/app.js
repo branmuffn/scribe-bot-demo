@@ -468,10 +468,13 @@ window.sbSmooth = (function () {
   function placeHole() {
     var hole = document.getElementById("tour-hole"); if (!hole) return;
     if (!tourSpot || !tourState()) { hole.hidden = true; return; }
-    var z = tourZone(), r = tourSpot.getBoundingClientRect(), pad = tourPad(r), top = Math.max(r.top - pad.y, z.top), bot = Math.min(r.bottom + pad.y, z.bot);
+    var z = tourZone(), r = tourSpot.getBoundingClientRect(), pad = tourPad(r), RING = 5;   // the ring is 3 px wide and drawn outside the cut-out
+    // Brian, 2026-12-25: around Search, in the top bar, its upper edge was off the screen. All four sides stay on it now.
+    var top = Math.max(r.top - pad.y, z.top + RING), bot = Math.min(r.bottom + pad.y, z.bot, innerHeight - RING);
+    var left = Math.max(r.left - pad.x, RING), right = Math.min(r.right + pad.x, document.documentElement.clientWidth - RING);
     hole.hidden = false;
-    hole.style.left = (r.left - pad.x) + "px"; hole.style.top = top + "px";
-    hole.style.width = (r.width + pad.x * 2) + "px"; hole.style.height = Math.max(bot - top, 0) + "px";
+    hole.style.left = left + "px"; hole.style.top = top + "px";
+    hole.style.width = Math.max(right - left, 0) + "px"; hole.style.height = Math.max(bot - top, 0) + "px";
   }
   addEventListener("scroll", placeHole, { passive: true }); addEventListener("resize", placeHole);
   /* SB-10 (a11y, 2026-12-08): the tour card and the welcome card take the focus when they show (the card itself, with
@@ -521,6 +524,39 @@ window.sbSmooth = (function () {
     else { st.i = Math.max(0, st.i + (b.dataset.tour === "next" ? 1 : -1)); setTour(st); }
     showTour();
   });
+  /* Brian, 2026-12-25: "I also want to be able to swipe through it". Anywhere on the screen: to the left = Next, to the
+     right = Back; the card moves along with the finger. On the first and last step it only gives a little (a swipe never
+     ends the tour). These listeners run first, so a row or sheet under the dimmed page doesn't move too. */
+  (function () {
+    var s = null, swiped = 0;
+    function card() { var c = document.getElementById("tour"); return c && !c.hidden && tourState() ? c : null; }
+    function calm() { return matchMedia("(prefers-reduced-motion: reduce)").matches; }
+    function on(ev, fn) { addEventListener(ev, function (e) { var c = card(); if (c) fn(e, c); else s = null; }, { capture: true, passive: ev !== "touchmove" }); }
+    function settle(c, from) { c.style.transition = calm() ? "" : "transform .2s ease-out"; c.style.transform = "";
+      if (from && !calm() && c.animate) c.animate([{ transform: "translateX(" + from + "px)", opacity: .3 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "ease-out" }); }
+    on("touchstart", function (e) {
+      e.stopPropagation();
+      s = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, way: "" } : null;
+    });
+    on("touchmove", function (e, c) {
+      e.stopPropagation(); if (!s) return;
+      var dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y, st = tourState();
+      if (!s.way && Math.hypot(dx, dy) > 8) s.way = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (s.way !== "x") return;
+      if (e.cancelable) e.preventDefault();
+      s.dx = dx; s.end = dx < 0 ? st.i >= tourSteps(st).length - 1 : st.i === 0;
+      c.style.transition = "none"; c.style.transform = "translateX(" + (s.end ? dx / 6 : dx) + "px)";
+    });
+    function done(e, c) {
+      e.stopPropagation(); if (!s) return;
+      var was = s, st = tourState(); s = null; if (was.way) swiped = Date.now();
+      if (was.way !== "x") return;
+      if (e.type === "touchcancel" || was.end || Math.abs(was.dx) < 50) { settle(c); return; }
+      st.i += was.dx < 0 ? 1 : -1; setTour(st); showTour(); settle(c, was.dx < 0 ? 80 : -80);
+    }
+    on("touchend", done); on("touchcancel", done);
+    addEventListener("click", function (e) { if (Date.now() - swiped < 350 && card()) { e.preventDefault(); e.stopPropagation(); } }, true);   // the end of a swipe is not a tap
+  })();
   // B26 (Brian, 2026-11-25): a tap anywhere outside the tour card ends the tour, like the ✕ (and Escape).
   // F5 (2026-12-07, Firefox pre-check): it ONLY ends the tour. This listener runs first (capture) and eats the tap,
   // so the talk or button under the dimmed area doesn't open as well.
@@ -2729,6 +2765,7 @@ document.addEventListener("click", function (e) {
    Numbers and page addresses only. Read on the M14 in logs/speed.log. */
 (function () {
   if (!window.performance || !performance.getEntriesByType || !navigator.sendBeacon) return;
+  if (document.getElementById("demo-welcome")) return;   // the public demo: nobody reads its log
   var q = [], timer = null;
   function app(e) { var s = (e.serverTiming || []).filter(function (x) { return x.name === "app"; })[0]; return s ? s.duration : null; }
   function row(e, k) {
@@ -2826,8 +2863,9 @@ document.addEventListener("click", function (e) {
      so watching both screens it looked broken. Now every 5 s while this page is on screen and was used in the last
      3 minutes (a tiny request), every 25 s when idle; any tap, key or mouse move after idling checks at once. */
   var used = Date.now(), lastPing = 0;
+  var demo = !!document.getElementById("demo-welcome");   // the public demo: nobody deletes anything on another device there
   function tick() { if (window.sbLivePaused && window.sbLivePaused()) return;   // V6-3: paused with "Pause updates"
-    var idle = Date.now() - used > 180000; if (Date.now() - lastPing >= (idle ? 25000 : 5000) - 300) { lastPing = Date.now(); ping(); } }
+    var idle = demo || Date.now() - used > 180000; if (Date.now() - lastPing >= (idle ? 25000 : 5000) - 300) { lastPing = Date.now(); ping(); } }
   setInterval(tick, 5000);
   ["pointerdown", "keydown", "mousemove", "touchstart"].forEach(function (ev) { addEventListener(ev, function () {
     var wasIdle = Date.now() - used > 180000; used = Date.now(); if (wasIdle) { lastPing = Date.now(); ping(); } }, { passive: true, capture: true }); });

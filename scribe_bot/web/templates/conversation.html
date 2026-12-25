@@ -150,7 +150,7 @@
 <div class="conv-grid">
 <div class="conv-items">
 {% if processing and not processing.done %}{# still processing: the live card, refreshed every 5 s (S1) #}
-<div id="conv-progress" data-proc hx-get="{{ request.url.path }}" hx-trigger="every 5s" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
+<div id="conv-progress" data-proc hx-get="{{ request.url.path }}" hx-trigger="every 5s" hx-indicator="this" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
   <section class="section"><div class="card">{{ m.progress_item(processing, here=True) }}</div><div class="live-row">{{ m.live_pause() }}</div></section></div>
 {% endif %}
 {% if bare %}{# no AI notes: one short card instead of empty headings (Brian, 2026-11-21) #}
@@ -177,7 +177,7 @@
       <div id="detail-body">{% if c.detailed %}<div class="detail-notes">{{ c.detailed|detail_html }}</div>
         <p class="meta">Made {{ c.detailed_at|local_datetime }}. {{ m.spend_button("/conversations/" ~ c.id ~ "/detail/confirm", "Make them again", "detail-confirm", "linkish") }}</p>
       {% elif detail_pending %}{# P5-03 (2026-11-26): no manual refresh: this checks every 10 s and the notes appear by themselves #}
-      <div id="detail-wait" hx-get="{{ request.url.path }}" hx-trigger="every 10s" hx-select="#detail-body" hx-target="#detail-body" hx-swap="outerHTML" hx-disinherit="*">
+      <div id="detail-wait" hx-get="{{ request.url.path }}" hx-trigger="every 10s" hx-indicator="this" hx-select="#detail-body" hx-target="#detail-body" hx-swap="outerHTML" hx-disinherit="*">
         <p class="meta"><span class="busy">Making detailed notes</span> (about a minute). They appear here when ready.</p></div>
       {% else %}<p class="meta">A longer version by topic: what was said, the reasons, numbers and open questions.</p>
         {{ m.spend_button("/conversations/" ~ c.id ~ "/detail/confirm", "Make detailed notes", "detail-confirm", "btn btn-primary btn-sm", "cloud") }}{% endif %}</div>

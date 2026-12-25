@@ -1,6 +1,6 @@
 {# Live Processing card for Today (DECISION S). Polls itself every 5 s only while something is running (S1, Brian 2026-12-08: was 15 s). #}
 {% import "macros.html" as m %}
-<div id="progress-live" data-proc{% if jobs %} hx-get="/progress/active" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+<div id="progress-live" data-proc{% if jobs %} hx-get="/progress/active" hx-trigger="every 5s" hx-indicator="this" hx-swap="outerHTML"{% endif %}>
 {% if jobs %}
 <section class="section">
   <h2 class="sr-only">Processing · {{ jobs|length }}</h2>{# S5 (Brian, 2026-12-24): only its card, with ❚❚ on it #}

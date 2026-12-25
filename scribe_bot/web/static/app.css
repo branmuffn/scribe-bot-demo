@@ -2926,6 +2926,7 @@ html.tour-on .sidebar, html.tour-on .dtop { z-index: 43 !important }
    the tour, so the extra Skip went); the page doesn't scroll under the tour. */
 .tour .row { flex-wrap: nowrap } .tour .row .btn { flex: none } .tour-dots { min-width: 0 }
 html.tour-on { overflow: hidden; overscroll-behavior: none }
+html.tour-on body, html.tour-on .tour { touch-action: pan-y }   /* a swipe to the side is the tour's (2026-12-25) */
 /* Sheets, round 2 (Brian, 2026-11-28 night: task pop-ups on Today and Tasks still "popping up very weird"). A frame-by-
    frame recording at phone speed showed the sheet appearing all at once: its 0.16 s, 24 px rise was used up by the
    slow first frame, and the dim behind barely showed in dark mode. Every phone sheet now slides the whole way up from

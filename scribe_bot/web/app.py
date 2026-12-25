@@ -582,7 +582,10 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
         if request.url.path.startswith("/static/") and "v=" in request.url.query and response.status_code == 200:
             # versioned file (?v= changes with every deploy): the phone keeps it, no check with the M14 on each page
             # s-maxage: the public demo's CDN (Vercel) keeps it too, so a new visitor gets it without starting Python
-            response.headers["Cache-Control"] = "public, max-age=31536000, s-maxage=31536000, immutable"
+            # Only under its own fingerprint: in the seconds of a switch to a new version, an old copy of the app can be
+            # asked for the new version's file, and phones would keep the old look for a year (2026-12-25)
+            own = request.query_params.get("v") == templates.env.globals["asset_v"]
+            response.headers["Cache-Control"] = "public, max-age=31536000, s-maxage=31536000, immutable" if own else "no-store"
         # R5-07: no other website may show the app inside its own page (a hidden frame could make Brian's clicks press
         # buttons; those clicks count as the app's own, so the cross-site check above wouldn't stop them). The
         # reading pane is the app framing itself, which "self" allows. nosniff: files are only what they say they are.

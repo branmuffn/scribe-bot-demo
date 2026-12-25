@@ -67,7 +67,9 @@ process.exit(read(process.argv[2]) === read(process.argv[3]) ? 0 : 3);
 def test_the_app_sends_the_small_files(tmp_path):
     from scribe_bot.core import settings
     c = TestClient(webapp.create_app(settings.Settings(data_dir=tmp_path)))
-    css = c.get("/static/app.css?v=x")
+    other = c.get("/static/app.css?v=x")   # another version's address: right now yes, but never kept
+    assert other.status_code == 200 and other.headers["cache-control"] == "no-store"
+    css = c.get(f"/static/app.css?v={webapp.templates.env.globals['asset_v']}")
     assert css.status_code == 200 and css.headers["content-type"].startswith("text/css") and "/*" not in css.text
     assert "immutable" in css.headers["cache-control"]
     js = c.get("/static/app.js")

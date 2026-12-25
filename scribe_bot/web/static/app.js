@@ -578,7 +578,8 @@ window.sbSmooth = (function () {
   });
   /* Brian, 2026-12-25: "I also want to be able to swipe through it". Anywhere on the screen: to the left = Next, to the
      right = Back. The next step's words come in beside the finger, a quick flick is enough, and letting go too early slides them
-     back. Before the first and after the last step they only give a little (a swipe never ends the tour). These listeners run first,
+     back. Before the first and after the last step they only give a little (a swipe never goes past the ends). Down = close, like the ✕
+     (same day: "add swiping from top to bottom to close the tour as well"): the card follows the finger. These listeners run first,
      so a row or sheet under the dimmed page doesn't move too. */
   (function () {
     var s = null, swiped = 0;
@@ -591,14 +592,32 @@ window.sbSmooth = (function () {
       if (!t.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) { end(); return; }
       t.animate([{ transform: "translateX(" + from + "px)" }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,.8,.3,1)" }).onfinish = end;
     }
+    function drop(c, y) {   // the card this far down, the dimming lighter with it
+      var h = document.getElementById("tour-hole");
+      c.style.transform = y ? "translate(-50%, " + y + "px)" : ""; if (h) h.style.opacity = y ? Math.max(.25, 1 - y / 320) : "";
+    }
+    function dropTo(y, shut) {   // from where the finger let go: off the screen, or back to its place
+      var c = card(), way = innerHeight - c.getBoundingClientRect().top + 20;
+      var end = function () { if (shut) { setTour(null); showTour(); } };
+      drop(c, 0);
+      if (!c.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) { end(); return; }
+      var a = c.animate([{ transform: "translate(-50%, " + y + "px)" }, { transform: "translate(-50%, " + (shut ? y + way : 0) + "px)" }],
+        { duration: shut ? 180 : 220, easing: shut ? "ease-in" : "cubic-bezier(.22,.8,.3,1)", fill: shut ? "forwards" : "none" });
+      a.onfinish = function () { end(); a.cancel(); };
+    }
     on("touchstart", function (e) {
-      e.stopPropagation(); if (s && s.way === "x") back(s.at);
-      s = e.touches.length === 1 ? { x: e.touches[0].clientX, x0: e.touches[0].clientX, y: e.touches[0].clientY, at: 0, way: "", pts: [] } : null;
+      e.stopPropagation(); if (s && s.way === "x") back(s.at); else if (s && s.way === "y") dropTo(s.at, false);
+      s = e.touches.length === 1 ? { x: e.touches[0].clientX, x0: e.touches[0].clientX, y: e.touches[0].clientY, at: 0, way: "", pts: [] } : null; if (s) s.y0 = s.y;
     });
     on("touchmove", function (e) {
       e.stopPropagation(); if (!s) return;
       var x = e.touches[0].clientX, dx = x - s.x, dy = e.touches[0].clientY - s.y, st = tourState(), t = track();
-      if (!s.way && Math.hypot(dx, dy) > 8) { s.way = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; if (s.way === "x") { if (tourAnim) tourAnim(); s.x = x; dx = 0; s.wide = t.clientWidth; } }
+      if (!s.way && Math.hypot(dx, dy) > 8) { s.way = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; if (s.way === "x") { if (tourAnim) tourAnim(); s.x = x; dx = 0; s.wide = t.clientWidth; } else { if (tourAnim) tourAnim(); s.y = e.touches[0].clientY; dy = 0; } }
+      if (s.way === "y") {
+        if (e.cancelable) e.preventDefault();
+        s.pts = s.pts.filter(function (p) { return e.timeStamp - p.t < 90; }).concat({ x: e.touches[0].clientY, t: e.timeStamp });
+        s.at = Math.max(0, dy); drop(card(), s.at); return;
+      }
       if (s.way !== "x") return;
       if (e.cancelable) e.preventDefault();
       s.pts = s.pts.filter(function (p) { return e.timeStamp - p.t < 90; }).concat({ x: x, t: e.timeStamp });
@@ -613,8 +632,12 @@ window.sbSmooth = (function () {
     function done(e) {
       e.stopPropagation(); if (!s) return;
       var was = s, p = was.pts, first = p[0], last = p[p.length - 1]; s = null; if (was.way) swiped = Date.now();
-      if (was.way !== "x") return;
+      if (!was.way || !last) return;
       var speed = first && last.t > first.t && e.timeStamp - last.t < 90 ? (last.x - first.x) / (last.t - first.t) : 0;   // he stopped before letting go = no speed
+      if (was.way === "y") {
+        if (was.at) dropTo(was.at, e.type !== "touchcancel" && speed > -.3 && (was.at > 90 || speed > .3 && last.x - was.y0 > 24));
+        return;
+      }
       var far = Math.abs(was.at) > was.wide * .3, flick = Math.abs(speed) > .2 && speed * was.at > 0 && Math.abs(last.x - was.x0) > 24,   // counted from where the finger landed: the browser keeps the first pixels to itself
           away = Math.abs(speed) > .3 && speed * was.at < 0;
       if (e.type === "touchcancel" || !was.more || away || !(far || flick)) { back(was.at); return; }

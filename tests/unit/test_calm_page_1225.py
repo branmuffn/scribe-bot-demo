@@ -34,6 +34,7 @@ def test_the_real_app_still_starts_over_with_every_start(tmp_path, monkeypatch):
 
 def test_the_tour_can_be_swiped_and_its_ring_stays_on_the_screen():
     assert 'on("touchstart"' in APP and "a swipe never" in APP
+    assert "function dropTo(y, shut)" in APP and "if (shut) { setTour(null); showTour(); }" in APP, "a swipe down closes it"
     assert "z.top + RING" in APP and "innerHeight - RING" in APP
 
 

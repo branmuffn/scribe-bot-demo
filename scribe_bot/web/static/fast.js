@@ -42,6 +42,11 @@
       }, function () { return false; }).then(function (ok) { clearTimeout(t); delete now[h]; return ok; }) };
     return now[h].done;
   }
+  /* the tour's next page (app.js). now = he is going there: the promise of the one on its way, or nothing when it is here */
+  window.sbAhead = function (h, now_) {
+    if (now_) { hush(h); return now[h] ? now[h].done : null; }
+    if (!good(h) && !now[h] && !down() && !(navigator.connection && navigator.connection.saveData)) load(h);
+  };
   function round() {
     var c = navigator.connection, t = Date.now(), list;
     if (leaving || down() || document.visibilityState !== "visible" || (c && c.saveData) || Object.keys(now).length) return;

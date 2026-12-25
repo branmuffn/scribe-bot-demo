@@ -484,26 +484,78 @@ window.sbSmooth = (function () {
   function leaveCard(card) {
     if (card.contains(document.activeElement) && window.sbKb && window.sbKb() && window.sbFocusBox) window.sbFocusBox(document.getElementById("content"));
   }
+  /* The card is a frame that stands still; only the words in it move (Brian, 2026-12-25: the swipe "looks poorly done, needs to be
+     redone in a more high quality manner"). Before, the whole card was dragged off, snapped back with the old words, and the
+     next page faded in under it. */
+  function tourWords(page, st, i) {
+    var card = document.getElementById("tour"), steps = tourSteps(st), step = steps[i], n = steps.filter(function (s) { return !s.end; }).length;
+    page.querySelector(".tour-step").textContent = step.end ? "Done" : "Step " + (i + 1) + " of " + n;
+    page.querySelector("h2").textContent = step.title;
+    page.querySelector("p").textContent = step.textAuto && card.dataset.ask === "0" ? step.textAuto : step.text;
+  }
+  function tourRow(st) {   // dots and buttons
+    var card = document.getElementById("tour"), steps = tourSteps(st), step = steps[st.i], end = card.querySelector(".tour-end"), dots = document.getElementById("tour-dots");
+    var n = steps.filter(function (s) { return !s.end; }).length;
+    if (end) { end.hidden = !step.end; card.querySelector(".row").hidden = !!step.end; }
+    if (dots.children.length !== n) dots.innerHTML = new Array(n + 1).join("<i></i>");
+    [].forEach.call(dots.children, function (d, i) { d.className = i === st.i ? "on" : ""; });
+    card.querySelector('[data-tour="back"]').hidden = st.i === 0;
+    card.querySelector('[data-tour="next"]').textContent = st.i === steps.length - 1 ? "Finish" : "Next";
+  }
+  function tourGhost(st, i) {   // the words of another step, one card's width to the side
+    var g = document.getElementById("tour-page").cloneNode(true); g.removeAttribute("id");
+    g.querySelectorAll("[id]").forEach(function (x) { x.removeAttribute("id"); });
+    g.setAttribute("aria-hidden", "true"); g.classList.add("tour-ghost"); tourWords(g, st, i); return g;
+  }
+  function tourSize(st) {   // as high as its longest step, so the buttons stay where they are
+    var view = document.getElementById("tour-view"), key = innerWidth + "|" + tourSteps(st).length, high = 0;
+    if (view.dataset.for === key) return;
+    tourSteps(st).forEach(function (_, i) { var g = tourGhost(st, i); view.appendChild(g); high = Math.max(high, g.offsetHeight); g.remove(); });
+    view.style.minHeight = high + "px"; view.dataset.for = key;
+  }
+  addEventListener("resize", function () { var st = tourState(), card = document.getElementById("tour"); if (st && card && !card.hidden) tourSize(st); });
+  function tourOpen(path, st) {   // the next page starts with this very card (base.html), so nothing blinks
+    var card = document.getElementById("tour");
+    try { if (!card.hidden) sessionStorage.setItem("tourCard", JSON.stringify({ i: st.i, path: path, html: card.innerHTML })); else sessionStorage.removeItem("tourCard"); } catch (_) {}
+    var go = function () { var now = tourState(); if (now && now.i === st.i) location.href = path; };   // unless he went on or closed it meanwhile
+    var wait = window.sbAhead && window.sbAhead(path, true);
+    if (wait) Promise.race([wait, new Promise(function (r) { setTimeout(r, 1500); })]).then(go); else go();
+  }
+  var tourAnim = null;   // ends the running move at once
+  /* one step on (1) or back (-1), from where the finger let go (px) at its speed (px/ms) */
+  function tourMove(dir, from, speed) {
+    if (tourAnim) tourAnim();
+    var st = tourState(), track = document.getElementById("tour-track"), page = document.getElementById("tour-page");
+    if (!st || !tourSteps(st)[st.i + dir]) return;
+    var wide = track.clientWidth, left = wide - Math.abs(from || 0), over = false;
+    st.i += dir; setTour(st); tourRow(st);
+    function done() {
+      if (over) return; over = true; tourAnim = null; a && a.cancel();
+      tourWords(page, st, st.i); track.querySelectorAll(".tour-ghost").forEach(function (g) { g.remove(); }); track.style.transform = "";
+      var now = tourState(); if (now && now.i === st.i) showTour();
+    }
+    var a = null;
+    if (!track.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) { done(); return; }
+    track.querySelectorAll(".tour-ghost").forEach(function (g) { g.remove(); });
+    var g = tourGhost(st, st.i); g.style.left = dir * 100 + "%"; track.appendChild(g);
+    a = track.animate([{ transform: "translateX(" + (from || 0) + "px)" }, { transform: "translateX(" + -dir * wide + "px)" }],
+      { duration: Math.max(140, Math.min(280, speed ? 1.6 * left / speed : 280)), easing: "cubic-bezier(.22,.8,.3,1)", fill: "forwards" });
+    tourAnim = done; a.onfinish = done;
+  }
   function showTour() {
     var st = tourState(), card = document.getElementById("tour");
     document.querySelectorAll(".tour-spot").forEach(function (el) { el.classList.remove("tour-spot"); });
-    tourSpot = null; document.documentElement.classList.remove("tour-on");
-    if (!card) return;
+    tourSpot = null;
+    if (!card) { document.documentElement.classList.remove("tour-on", "tour-wait"); return; }
     var steps = tourSteps(st);
-    if (!st || !steps[st.i]) { if (!card.hidden) leaveCard(card); card.hidden = true; placeHole(); return; }
+    if (!st || !steps[st.i]) { if (tourAnim) tourAnim(); document.documentElement.classList.remove("tour-on", "tour-wait"); if (!card.hidden) leaveCard(card); card.hidden = true; placeHole(); return; }
     var step = steps[st.i];
-    if (location.pathname !== tourPath(step, st)) { location.href = tourPath(step, st); return; }
+    if (location.pathname !== tourPath(step, st)) { tourOpen(tourPath(step, st), st); return; }
     closeOtherPops();
-    card.hidden = false; document.documentElement.classList.add("tour-on");
-    var n = steps.filter(function (s) { return !s.end; }).length, end = card.querySelector(".tour-end");
-    document.getElementById("tour-count").textContent = step.end ? "Done" : "Step " + (st.i + 1) + " of " + n;
-    if (end) { end.hidden = !step.end; card.querySelector(".row").hidden = !!step.end; }
-    document.getElementById("tour-title").textContent = step.title;
-    document.getElementById("tour-text").textContent = step.textAuto && card.dataset.ask === "0" ? step.textAuto : step.text;
-    var dots = document.getElementById("tour-dots");
-    if (dots) dots.innerHTML = steps.slice(0, n).map(function (_, i) { return '<i class="' + (i === st.i ? "on" : "") + '"></i>'; }).join("");
-    card.querySelector('[data-tour="back"]').hidden = st.i === 0;
-    card.querySelector('[data-tour="next"]').textContent = st.i === steps.length - 1 ? "Finish" : "Next";
+    card.hidden = false; document.documentElement.classList.add("tour-on"); document.documentElement.classList.remove("tour-wait");
+    tourWords(document.getElementById("tour-page"), st, st.i); tourRow(st); tourSize(st);
+    if (window.sbAhead) setTimeout(function () { [1, -1].forEach(function (d) {   // the page of the next step is here before he goes there
+      var s = steps[st.i + d]; if (s && tourPath(s, st) !== location.pathname) window.sbAhead(tourPath(s, st)); }); }, 200);
     (step.spot || "").split("|").some(function (sel) { tourSpot = sel && document.querySelector(sel); return tourSpot && tourSpot.getClientRects().length; });
     document.documentElement.classList.remove("bars-away");
     if (tourSpot) { tourSpot.classList.add("tour-spot");
@@ -521,38 +573,52 @@ window.sbSmooth = (function () {
     if (!st) return;
     if (!b) return;   // a tap outside the card is handled below, before anything else sees it
     if (b.dataset.tour === "skip" || (b.dataset.tour === "next" && st.i === tourSteps(st).length - 1)) setTour(null);
-    else { st.i = Math.max(0, st.i + (b.dataset.tour === "next" ? 1 : -1)); setTour(st); }
+    else { tourMove(b.dataset.tour === "next" ? 1 : -1); return; }
     showTour();
   });
   /* Brian, 2026-12-25: "I also want to be able to swipe through it". Anywhere on the screen: to the left = Next, to the
-     right = Back; the card moves along with the finger. On the first and last step it only gives a little (a swipe never
-     ends the tour). These listeners run first, so a row or sheet under the dimmed page doesn't move too. */
+     right = Back. The next step's words come in beside the finger, a quick flick is enough, and letting go too early slides them
+     back. Before the first and after the last step they only give a little (a swipe never ends the tour). These listeners run first,
+     so a row or sheet under the dimmed page doesn't move too. */
   (function () {
     var s = null, swiped = 0;
     function card() { var c = document.getElementById("tour"); return c && !c.hidden && tourState() ? c : null; }
-    function calm() { return matchMedia("(prefers-reduced-motion: reduce)").matches; }
-    function on(ev, fn) { addEventListener(ev, function (e) { var c = card(); if (c) fn(e, c); else s = null; }, { capture: true, passive: ev !== "touchmove" }); }
-    function settle(c, from) { c.style.transition = calm() ? "" : "transform .2s ease-out"; c.style.transform = "";
-      if (from && !calm() && c.animate) c.animate([{ transform: "translateX(" + from + "px)", opacity: .3 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "ease-out" }); }
+    function on(ev, fn) { addEventListener(ev, function (e) { if (card()) fn(e); else s = null; }, { capture: true, passive: ev !== "touchmove" }); }
+    function track() { return document.getElementById("tour-track"); }
+    function back(from) {
+      var t = track(), end = function () { if (!s) t.querySelectorAll(".tour-ghost").forEach(function (g) { g.remove(); }); };
+      t.style.transform = "";
+      if (!t.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) { end(); return; }
+      t.animate([{ transform: "translateX(" + from + "px)" }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.22,.8,.3,1)" }).onfinish = end;
+    }
     on("touchstart", function (e) {
-      e.stopPropagation();
-      s = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, way: "" } : null;
+      e.stopPropagation(); if (s && s.way === "x") back(s.at);
+      s = e.touches.length === 1 ? { x: e.touches[0].clientX, x0: e.touches[0].clientX, y: e.touches[0].clientY, at: 0, way: "", pts: [] } : null;
     });
-    on("touchmove", function (e, c) {
+    on("touchmove", function (e) {
       e.stopPropagation(); if (!s) return;
-      var dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y, st = tourState();
-      if (!s.way && Math.hypot(dx, dy) > 8) s.way = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      var x = e.touches[0].clientX, dx = x - s.x, dy = e.touches[0].clientY - s.y, st = tourState(), t = track();
+      if (!s.way && Math.hypot(dx, dy) > 8) { s.way = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; if (s.way === "x") { if (tourAnim) tourAnim(); s.x = x; dx = 0; s.wide = t.clientWidth; } }
       if (s.way !== "x") return;
       if (e.cancelable) e.preventDefault();
-      s.dx = dx; s.end = dx < 0 ? st.i >= tourSteps(st).length - 1 : st.i === 0;
-      c.style.transition = "none"; c.style.transform = "translateX(" + (s.end ? dx / 6 : dx) + "px)";
+      s.pts = s.pts.filter(function (p) { return e.timeStamp - p.t < 90; }).concat({ x: x, t: e.timeStamp });
+      var dir = dx < 0 ? 1 : -1, more = !!tourSteps(st)[st.i + dir];
+      if (dx && dir !== s.dir) {   // the words on the side he pulls from
+        t.querySelectorAll(".tour-ghost").forEach(function (g) { g.remove(); }); s.dir = dir;
+        if (more) { var g = tourGhost(st, st.i + dir); g.style.left = dir * 100 + "%"; t.appendChild(g); }
+      }
+      s.more = more; s.at = more ? Math.max(-s.wide, Math.min(s.wide, dx)) : 48 * dx / (Math.abs(dx) + 120);
+      t.style.transform = "translateX(" + s.at + "px)";
     });
-    function done(e, c) {
+    function done(e) {
       e.stopPropagation(); if (!s) return;
-      var was = s, st = tourState(); s = null; if (was.way) swiped = Date.now();
+      var was = s, p = was.pts, first = p[0], last = p[p.length - 1]; s = null; if (was.way) swiped = Date.now();
       if (was.way !== "x") return;
-      if (e.type === "touchcancel" || was.end || Math.abs(was.dx) < 50) { settle(c); return; }
-      st.i += was.dx < 0 ? 1 : -1; setTour(st); showTour(); settle(c, was.dx < 0 ? 80 : -80);
+      var speed = first && last.t > first.t && e.timeStamp - last.t < 90 ? (last.x - first.x) / (last.t - first.t) : 0;   // he stopped before letting go = no speed
+      var far = Math.abs(was.at) > was.wide * .3, flick = Math.abs(speed) > .2 && speed * was.at > 0 && Math.abs(last.x - was.x0) > 24,   // counted from where the finger landed: the browser keeps the first pixels to itself
+          away = Math.abs(speed) > .3 && speed * was.at < 0;
+      if (e.type === "touchcancel" || !was.more || away || !(far || flick)) { back(was.at); return; }
+      var from = was.at; track().style.transform = ""; tourMove(from < 0 ? 1 : -1, from, Math.abs(speed));
     }
     on("touchend", done); on("touchcancel", done);
     addEventListener("click", function (e) { if (Date.now() - swiped < 350 && card()) { e.preventDefault(); e.stopPropagation(); } }, true);   // the end of a swipe is not a tap

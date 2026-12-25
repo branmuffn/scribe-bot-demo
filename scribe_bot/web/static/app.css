@@ -2927,6 +2927,15 @@ html.tour-on .sidebar, html.tour-on .dtop { z-index: 43 !important }
 .tour .row { flex-wrap: nowrap } .tour .row .btn { flex: none } .tour-dots { min-width: 0 }
 html.tour-on { overflow: hidden; overscroll-behavior: none }
 html.tour-on body, html.tour-on .tour { touch-action: pan-y }   /* a swipe to the side is the tour's (2026-12-25) */
+/* The card stands still and its words move inside it, from edge to edge (2026-12-25) */
+.tour-view { overflow: hidden; margin: 0 -48px 0 calc(-1 * var(--s4)) }
+.tour-track { position: relative; will-change: transform }
+.tour-page { padding: 0 48px 0 var(--s4) }
+.tour-ghost { position: absolute; top: 0; left: 0; width: 100% }
+.tour .tour-x { z-index: 1 }
+.tour-dots i { transition: width .22s, background-color .22s }
+html.tour-wait::before { content: ""; position: fixed; inset: 0; z-index: 44; background: rgba(15, 23, 42, .58); pointer-events: none }
+html.tour-wait :is(.sidebar, .dtop) { z-index: 43 !important }
 /* Sheets, round 2 (Brian, 2026-11-28 night: task pop-ups on Today and Tasks still "popping up very weird"). A frame-by-
    frame recording at phone speed showed the sheet appearing all at once: its 0.16 s, 24 px rise was used up by the
    slow first frame, and the dim behind barely showed in dark mode. Every phone sheet now slides the whole way up from

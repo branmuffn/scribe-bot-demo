@@ -70,3 +70,13 @@ def test_the_demo_as_it_runs_on_vercel_keeps_its_mark_until_something_changes(tm
         web.post("/processing/pause", headers={"origin": "http://localhost"}, follow_redirects=False)
         assert web.cookies["rev"] != marks[-1], "a change by the visitor: a new one"
     assert marks[0] == marks[1], marks
+
+
+def test_the_tours_words_move_inside_a_card_that_stands_still():
+    """Brian, 2026-12-25: the swipe "looks poorly done". The next step comes in beside the finger; the next page starts with the same card."""
+    css, html, fast = (WEB / "static/app.css").read_text(), (WEB / "templates/base.html").read_text(), (WEB / "static/fast.js").read_text()
+    assert 'id="tour-view"' in html and 'id="tour-track"' in html and 'id="tour-page"' in html
+    assert "function tourMove(dir, from, speed)" in APP and "cloneNode(true)" in APP
+    assert "sessionStorage.setItem(\"tourCard\"" in APP and 'sessionStorage.getItem("tourCard")' in html, "the card is there before the scripts are"
+    assert html.count("tour-wait") == 1 and "html.tour-wait::before" in css and 'classList.remove("tour-on", "tour-wait")' in APP
+    assert "window.sbAhead" in fast and "window.sbAhead" in APP, "the page of the next step is fetched ahead"

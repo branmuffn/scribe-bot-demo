@@ -36,7 +36,10 @@
    page you came from goes back in history, which the browser restores at once with its scroll position (ui.js). #}
 <script type="speculationrules">{"prefetch": [{"where": {"href_matches": "/conversations/:id(\\d+)"}, "eagerness": "conservative"},
   {"where": {"selector_matches": ".cv-back, .back-link, .navlist a, .tabbar a, .drawer a"}, "eagerness": "conservative"}]}</script>
-</head>
+{% if not in_pane %}{# The tour goes from page to page: the dim layer is there from the start, without the cross-fade between pages (2026-12-25) #}
+<script>try { if (localStorage.getItem("tour")) { document.documentElement.classList.add("tour-wait");
+  addEventListener("pagereveal", function (e) { var v = e.viewTransition; if (v) { [v.ready, v.finished].forEach(function (p) { p.catch(function () {}); }); v.skipTransition(); } }); } } catch (_) {}</script>
+{% endif %}</head>
 <body hx-indicator=".progress" data-nav="{{ nav }}"{% if in_pane %} data-in-pane{% endif %}>
 <div class="progress" aria-hidden="true"></div>
 <a class="skip" href="#content">Skip to content</a>
@@ -136,16 +139,22 @@
 <div id="tour-hole" class="tour-hole" hidden aria-hidden="true"></div>
 <div id="tour" class="tour" data-ask="{{ 1 if ask_first else 0 }}" role="dialog" aria-labelledby="tour-title" aria-live="polite" tabindex="-1" hidden>
   <button type="button" class="icon-btn tour-x" data-tour="skip" aria-label="End the tour" title="End the tour">{{ m.icon("x") }}</button>
-  <div class="tour-step meta" id="tour-count"></div>
-  <h2 id="tour-title"></h2>
-  <p id="tour-text"></p>
+  <div class="tour-view" id="tour-view"><div class="tour-track" id="tour-track"><div class="tour-page" id="tour-page">
+    <div class="tour-step meta" id="tour-count"></div>
+    <h2 id="tour-title"></h2>
+    <p id="tour-text"></p>
+  </div></div></div>
   <div class="row"><span class="tour-dots" id="tour-dots" aria-hidden="true"></span>
     <button type="button" class="btn" data-tour="back">Back</button>
     <button type="button" class="btn btn-primary" data-tour="next">Next</button></div>
   {% if public_demo %}{# E3: the demo's tour ends with who built it, and where to go from there #}
   <div class="row tour-end" hidden><a class="btn" href="https://github.com/branmuffn/scribe-bot-demo">Code</a><a class="btn" href="https://briantea.vercel.app">Portfolio</a><button type="button" class="btn btn-primary" data-tour="next">Look around</button></div>{% endif %}
 </div>
-
+{% if not in_pane %}<script>try { (function () {   // the same card the last page showed, before anything is drawn
+  var st = JSON.parse(localStorage.getItem("tour") || "null"), k = JSON.parse(sessionStorage.getItem("tourCard") || "null"), c = document.getElementById("tour");
+  if (st && k && k.i === st.i && k.path === location.pathname) { c.innerHTML = k.html; c.hidden = false; document.documentElement.classList.add("tour-on"); }
+})(); } catch (_) {}</script>
+{% endif %}
 {% if public_demo %}{# D-12 (Brian, 2026-11-25): first visit to the public demo. Shown once per browser (app.js), dismissed for good. #}
 <div id="demo-welcome" class="tour demo-welcome" role="dialog" aria-labelledby="demo-welcome-title" tabindex="-1" hidden>
   <button type="button" class="icon-btn tour-x" data-demo-welcome aria-label="Close" title="Close">{{ m.icon("x") }}</button>

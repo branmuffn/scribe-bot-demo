@@ -37,7 +37,7 @@ RANGES = {
     "temp_c": ("CPU temperature", " °C", 80, 90, True, "This chip slows itself down near 100 °C."),
     "speed_limit": ("Speed (heat)", "%", 99, 79, False, "100% means full speed; lower means macOS is slowing it to cool down."),
     "mem_free_pct": ("Memory free (pressure)", "%", 49, 19, False, "macOS's own memory measure. Low means apps are fighting for RAM."),
-    "swap_mb": ("Swap", " MB", 1024, 2048, True, "Memory spilled onto the disk. A lot of it slows everything down."),
+    "swap_mb": ("Swap", " MB", 1024, 2048, True, "Memory parked on the disk. Fine while enough memory is free; a problem once that runs low too."),
     "battery_pct": ("Battery health", "% of new", 79, 59, False, "The battery is a backup if the charger is bumped."),
     "disk_used_pct": ("Disk used", "%", 75, 85, True, "Recordings need room; alerts start at 85%."),
     "wifi_dbm": ("Wi-Fi signal", " dBm", -68, -76, False, "Closer to 0 is stronger. Weak signal causes dropped connections."),
@@ -370,7 +370,10 @@ def maybe_sample(conn: sqlite3.Connection, data_dir: Path, run: Runner = subproc
 
 def _hot(r): return r["temp_c"] is not None and r["temp_c"] >= TEMP_HOT_C
 def _throttled(r): return r["speed_limit"] is not None and r["speed_limit"] < 100
-def _swap_heavy(r): return r["swap_mb"] is not None and r["swap_mb"] > SWAP_HEAVY_MB
+def _swap_heavy(r):
+    """Old swap with plenty of memory free is normal after weeks without a restart (Brian, 2026-12-26: Scribe Bot said
+    "Swap heavy" while the M14 page and Discord said nothing is wrong). The same rule as the M14 Health watcher."""
+    return r["swap_mb"] is not None and r["swap_mb"] > SWAP_HEAVY_MB and pressure_level(r["mem_free_pct"]) != "green"
 def _pressure_red(r): return pressure_level(r["mem_free_pct"]) == "red"
 def _smart_bad(r): return r["smart_ok"] == 0
 
@@ -420,6 +423,8 @@ def card(data: dict | None) -> dict:
                                       ("speed_limit", d["speed_limit"]), ("mem_free_pct", d["mem_free_pct"]),
                                       ("swap_mb", d["swap_mb"]), ("battery_pct", b.get("health_pct")),
                                       ("disk_used_pct", d["disk_used_pct"]), ("wifi_dbm", d["wifi_dbm"]))}
+    if lv["mem_free_pct"] == "ok" and lv["swap_mb"] != "unknown":
+        lv["swap_mb"] = "ok"   # the same rule as _swap_heavy
     if b.get("failed"):
         lv["battery_pct"] = "bad"
     lv["smart"] = "unknown" if d["smart_ok"] is None and not d["smart"] else "ok" if d["smart_ok"] in (True, 1) else "bad"

@@ -276,7 +276,10 @@ def test_m14_problem_shows_on_today_and_header(tmp_path):
     client, c = make_client(tmp_path, fake())
     assert "alert-dot" not in client.get("/").text
     machine.sample(c, tmp_path, fake(), datetime.now(timezone.utc))
-    c.execute("UPDATE machine_sample SET swap_mb = 4096")
+    c.execute("UPDATE machine_sample SET swap_mb = 6000, mem_free_pct = 73")   # old swap, plenty free: fine (Brian, 2026-12-26)
+    assert "alert-dot" not in client.get("/").text and machine.needs_attention(c) == []
+    assert machine.card({"swap_mb": 6000, "mem_free_pct": 73})["overall"] == "ok"
+    c.execute("UPDATE machine_sample SET swap_mb = 4096, mem_free_pct = 40")
     page = client.get("/").text
     assert "The M14 needs attention" in page and "Swap heavy" in page and "alert-dot" in page
 

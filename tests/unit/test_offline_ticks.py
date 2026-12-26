@@ -5,7 +5,7 @@ from tests.unit.jsrun import js
 
 NORMAL = ('<html><body><header class="topbar"></header><header class="dtop" style="display:none"></header>'
           '<main id="content"></main></body></html>')
-OFFLINE = ('<html><body><header class="ov-top" data-off-host></header><main id="ov"></main><div id="ov-say"></div>'
+OFFLINE = ('<html><body><header class="ov-top" data-off-host><span id="ov-name"></span><div id="ov-area"></div></header><main id="ov"></main><div id="ov-say"></div>'
            '</body></html>')
 PACK = {"v": 1, "saved_at": "2026-12-22T14:00:00+00:00", "days": 30, "talks": [], "tasks": [
     {"id": 1, "title": "Task one", "who": "Me", "mine": True, "due": None, "done": False},

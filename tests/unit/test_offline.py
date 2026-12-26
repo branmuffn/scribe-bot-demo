@@ -1,4 +1,5 @@
 """Offline mode (Brian, 2026-12-20): the saved copy, the offline page and worker, and that normal pages stay fast."""
+from pathlib import Path
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -284,3 +285,21 @@ def test_a_late_tick_still_counts_when_nothing_changed_since(env):
 def test_a_late_tick_for_a_task_that_is_gone(env):
     r = late(env[0], 999, "done", 60)
     assert r.status_code == 404 and r.json()["detail"] == "That task isn't here any more"
+
+
+def test_the_offline_page_wears_the_online_look():
+    """His pick, 2026-12-26: the same colours (they are written in both files), the same five places, Inbox greyed."""
+    import re
+    web = Path(__file__).parents[2] / "scribe_bot/web"
+    app, off, html = ((web / "static" / f).read_text() for f in ("app.css", "offline.css", "offline.html"))
+    same = {"bg": "bg", "card": "surface", "ink": "ink", "ink-2": "ink-2", "muted": "muted", "line": "line", "line-ctl": "line-ctl", "brand": "acc", "red": "bad"}
+
+    def colour(name, css, dark):
+        found = re.findall(rf"--{name}: ?(#[0-9a-f]{{3,6}})", css)
+        value = found[1 if dark else 0]
+        return "#" + "".join(c * 2 for c in value[1:]) if len(value) == 4 else value
+    for mine, theirs in same.items():
+        for dark in (False, True):
+            assert colour(mine, off, dark) == colour(theirs, app, dark), (mine, dark)
+    assert re.findall(r"</svg>(\w+)</", html) == ["Today", "Inbox", "Talks", "People", "Tasks"]
+    assert '<button type="button" class="ov-no" aria-disabled="true">' in html and 'href="#/inbox"' not in html

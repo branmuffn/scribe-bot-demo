@@ -27,11 +27,11 @@
   var AREAS = { all: "All", work: "Work", personal: "Home", school: "School", other: "Other" };
   function area() { var m = document.cookie.match(/(?:^|; )area=(\w+)/); return m && AREAS[m[1]] ? m[1] : "all"; }
   function inArea(x) { var a = area(); return a === "all" || !x.area || x.area === a; }   // not filed yet: shows everywhere, like the app
-  function head(title, sub) {
-    var a = area();
-    return '<div class="ov-head"><div><h1>' + title + '</h1><p class="ov-sub">' + sub + '</p></div><details class="ov-area"><summary aria-label="Showing: ' + AREAS[a] + '. Change">' +
-      AREAS[a] + ' ▾</summary><div class="ov-menu">' + Object.keys(AREAS).map(function (k) {
-        return '<button type="button" data-area="' + k + '"' + (k === a ? ' class="on" aria-current="true"' : "") + ">" + AREAS[k] + (k === a ? " ✓" : "") + "</button>"; }).join("") + "</div></details></div>";
+  function head(title, sub) { return '<h1 class="ov-h">' + title + '</h1><p class="ov-sub">' + sub + "</p>"; }   // the name shows in the top bar
+  function pill(on) {   // the Work / Home choice stands in the top bar, where the online page has it
+    var a = area(), box = document.getElementById("ov-area"); if (!box) return;
+    box.innerHTML = !on ? "" : '<details class="ov-area"><summary aria-label="Showing: ' + AREAS[a] + '. Change">' + AREAS[a] + ' ▾</summary><div class="ov-menu">' + Object.keys(AREAS).map(function (k) {
+      return '<button type="button" data-area="' + k + '"' + (k === a ? ' class="on" aria-current="true"' : "") + ">" + AREAS[k] + (k === a ? " ✓" : "") + "</button>"; }).join("") + "</div></details>";
   }
   function where() { var a = area(); return a === "all" ? "" : " in " + AREAS[a]; }
   function since(id) { return window.sbOffline ? window.sbOffline.state(id) : ""; }   // sent after this copy was saved
@@ -51,7 +51,8 @@
       esc(when(c.when)) + (c.min ? " · " + c.min + " min" : "") + "</div>" + (bit ? '<div class="m">' + esc(bit) + "</div>" : "") + "</div></a>";
   }
   function card(rows, empty) { return '<div class="ov-card">' + (rows.length ? rows.join("") : '<div class="ov-empty">' + empty + "</div>") + "</div>"; }
-  function nav(k) { [].forEach.call(document.querySelectorAll("[data-nav]"), function (a) { var on = a.dataset.nav === k; a.classList.toggle("on", on);
+  var NAMES = { today: "Today", talks: "Talks", people: "People", tasks: "Tasks" };
+  function nav(k, name) { var n = document.getElementById("ov-name"); if (n) n.textContent = name || NAMES[k]; pill(!name); [].forEach.call(document.querySelectorAll("[data-nav]"), function (a) { var on = a.dataset.nav === k; a.classList.toggle("on", on);
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }); }
 
   function talk(t) { return t.talk ? " · " + esc(t.talk) : ""; }
@@ -89,7 +90,7 @@
     var n = lists().talks.length;
     return head("Talks", n + (n === 1 ? " talk" : " talks") + " saved on this phone") +
       '<input class="ov-find" type="search" enterkeyhint="search" autocomplete="off" placeholder="Search talks, people, tasks" aria-label="Search the saved copy" value="' + esc(q || "") + '">' +
-      '<p class="ov-links"><a href="#/people">People ›</a></p><div id="ov-hits">' + (q ? "" : months(lists().talks)) + "</div>";
+      '<div id="ov-hits">' + (q ? "" : months(lists().talks)) + "</div>";
   }
 
   // ---- People: who they are in the saved copy, what they owe, and their talks
@@ -101,11 +102,11 @@
     return '<a class="ov-row" href="#/person/' + p.id + '"><div><div class="t">' + esc(p.name) + '</div><div class="m">' + n + (n === 1 ? " talk" : " talks") + "</div></div></a>";
   }
   function viewPeople() {
-    nav("talks");
-    return '<a class="ov-back" href="#/talks">‹ Talks</a><h1>People</h1>' + card(people().map(personRow), "No people saved" + where() + ".");
+    nav("people");
+    return head("People", people().length + " saved on this phone") + card(people().map(personRow), "No people saved" + where() + ".");
   }
   function viewPerson(id) {
-    nav("talks");
+    nav("people", "Person");
     var p = person(id), back = '<a class="ov-back" href="#/people">‹ People</a>';
     if (!p) return back + "<p class=\"ov-empty\">This person isn't in the copy saved on this phone.</p>";
     var owes = pack.tasks.filter(function (t) { return here(t) && inArea(t) && String(t.pid) === String(p.id); });
@@ -116,7 +117,7 @@
 
   var list = "#/talks";   // Talks as he left it: with its search, if there was one
   function viewTalk(id) {
-    nav("talks");
+    nav("talks", "Talk");
     var c = pack.talks.filter(function (x) { return String(x.id) === String(id); })[0];
     if (!c) return '<a class="ov-back" href="#/talks">‹ Talks</a><p class="ov-empty">This talk isn\'t in the copy saved on this phone.</p>';
     var out = '<a class="ov-back" href="' + esc(list) + '">‹ Talks</a><h1>' + esc(c.title) + '</h1><p class="ov-sub">' + esc(when(c.when)) + (c.min ? " · " + c.min + " min" : "") + "</p>", known = {};
@@ -208,9 +209,13 @@
     var b = at && main.querySelector('[data-task="' + at + '"]'); if (b) b.focus();   // the list was drawn again: the keyboard stays where it was
   }
   function words(s) { try { return decodeURIComponent(s); } catch (_) { return s; } }
-  main.addEventListener("click", function (e) {
-    var a = e.target.closest("[data-area]");
+  document.addEventListener("click", function (e) {   // the top bar and the menu
+    var t = e.target.closest ? e.target : null, a = t && t.closest("[data-area]");
     if (a) { document.cookie = "area=" + a.dataset.area + "; path=/; max-age=31536000; samesite=lax"; show(); return; }
+    if (t && t.closest(".ov-no") && window.sbOffline) { window.sbOffline.say("The Inbox needs the M14."); return; }
+    if (t && t.closest(".ov-search")) setTimeout(function () { var f = document.querySelector(".ov-find"); if (f) f.focus(); }, 60);   // once Talks is drawn
+  });
+  main.addEventListener("click", function (e) {
     var u = e.target.closest("[data-untick]");
     if (u && window.sbOffline) { window.sbOffline.remove(u.dataset.untick); tell("Tick removed."); show(); return; }
     var b = e.target.closest("[data-task]"); if (!b || !window.sbOffline) return;
@@ -246,11 +251,6 @@
     down = !fresh && !/^#\/(talk|person)\//.test(location.hash) && places[location.hash] || 0; fresh = false;
     show(); scrollTo(0, down); if (!/^#\/find\//.test(location.hash)) down = 0;
   });
-  function fit() {   // the name goes when the row is too full, as with large phone text (look S5)
-    var bar = document.querySelector(".ov-bar"); if (!bar) return;
-    bar.classList.remove("ov-tight"); if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add("ov-tight");
-  }
-  fit(); window.addEventListener("resize", fit); window.addEventListener("load", fit);
   window.addEventListener("sb-offline-sent", load);   // a tick was sent, or another page saved a newer copy
   function load() {
     if (!("caches" in window)) { show(); return; }

@@ -1,7 +1,7 @@
 // Offline worker (Brian, 2026-12-20). Its scope is /offline/ only, so it never wakes for the app's normal pages (the
-// main /sw.js keeps having no fetch handler: 2026-11-22, slow taps on Android). It answers:
+// main /sw.js looks after those). It answers:
 //   /offline/start  the installed app's start address: the M14's answer (a redirect to Today) when it answers within
-//                   4 s, else the offline page.
+//                   0.8 s, else the saved copy, which fetches the live page behind it (2026-12-26; it was 4 s).
 //   /offline/...    the offline page and the files it uses: always the copy kept when this worker was installed, so they
 //                   open at once and always belong together (web review, 2026-12-22: each waited up to 4 s for the M14).
 // The version below is the page code's fingerprint, filled in by routes/offline.py: every deploy makes a new worker,
@@ -27,9 +27,9 @@ async function kept(path, request) {
   const r = await (await caches.open(SHELL)).match(path);
   return r || fetch(request).catch(NOTHING);
 }
-async function start(e) {   // 4 s in all, whichever way the M14 is asked
+async function start(e) {   // 0.8 s in all, whichever way the M14 is asked
   const answer = Promise.resolve(e.preloadResponse).then((r) => r || fetch(e.request));
-  const slow = new Promise((_, no) => setTimeout(() => no(new Error("slow")), 4000));
+  const slow = new Promise((_, no) => setTimeout(() => no(new Error("slow")), 800));
   try {
     const r = await Promise.race([answer, slow]);
     if (r && (r.ok || r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400))) return r;

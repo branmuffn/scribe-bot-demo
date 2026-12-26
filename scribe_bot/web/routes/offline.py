@@ -1,9 +1,9 @@
 """Offline copy (Brian, 2026-12-20: "offline versions"; his answers: the last 30 days of talks + open tasks readable on
 the phone with no internet, ticking tasks works and is sent when back online).
 
-How it stays fast: the app's own service worker (/sw.js) still has NO fetch handler (2026-11-22: a fetch handler made
-Android wake the worker before every page change, once for 172 s). The offline part has its own worker whose scope is
-only /offline/, so it never wakes for normal pages. It answers just three things: the offline page, its files, and the
+Two workers. The app's own (/sw.js) looks only at pages being opened: it sends him to the saved copy when the M14 can't be
+reached or is slow (2026-12-26), and is kept awake while he uses the app, because Android can be slow to wake one
+(2026-11-22, once 172 s). The offline part has its own worker whose scope is only /offline/. It answers just three things: the offline page, its files, and the
 app's start address (/offline/start), which goes straight on to the real Today page whenever the M14 answers.
 
   GET /offline/pack.json  the saved copy: every talk (summary, tasks, decisions), the people and the open tasks, without

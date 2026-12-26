@@ -89,14 +89,15 @@ def test_offline_page_worker_and_start_address(env):
 
 
 def test_normal_pages_stay_fast_and_load_the_offline_strip(env):
-    """The app's own worker still has no fetch handler (2026-11-22: slow taps), and keeps the offline copy on update."""
+    """The app's own worker keeps the offline copy on update, and is kept awake so that taps never wait for it (2026-12-26)."""
     client = env[0]
     sw = client.get("/sw.js").text
-    assert 'addEventListener("fetch"' not in sw and 'startsWith("sb-off-")' in sw
+    assert 'startsWith("sb-off-")' in sw and "race-network-and-fetch-handler" in sw
     page = client.get("/").text
     assert "/static/offline.js?v=" in page
     js = client.get("/static/offline.js").text
     assert 'register("/offline/sw.js", { scope: "/offline/" })' in js
+    assert 'postMessage("awake")' in js
     assert "QUEUEABLE = /^\\/tasks\\/(\\d+)\\/(done|reopen)$/" in js   # only ticks are ever kept to send later
     css = client.get("/static/app.css").text
     assert ".off-strip.off-fold" in css and ".off-strip.off-ok" in css
@@ -164,12 +165,12 @@ await life("install");
 """
 
 
-def test_offline_worker_never_waits_longer_than_4_seconds(env):
+def test_offline_worker_never_waits_longer_than_a_moment(env):
     """M3: with Tailscale off the browser's own early request (preload) could hang for a minute; and the page's own files
     waited another 4 s. Firefox has no such request here: the same must hold without it."""
     from tests.unit.jsrun import js
     r = js(SW + """const hang = new Promise(() => {});
-      const out = { preload: await go("/offline/start", hang, 4000), without: await go("/offline/start", undefined, 4000),
+      const out = { preload: await go("/offline/start", hang, 800), without: await go("/offline/start", undefined, 800),
         css: await go("/static/offline.css", undefined, 0), page: await go("/offline/", undefined, 0) };
       net = async () => ({ status: 0, type: "opaqueredirect" }); out.online = await go("/offline/start", undefined, 0);
       out.preloaded = await go("/offline/start", Promise.resolve({ status: 0, type: "opaqueredirect" }), 0);
@@ -180,6 +181,44 @@ def test_offline_worker_never_waits_longer_than_4_seconds(env):
     assert r["preload"] == r["without"] == r["page"] == r["refused"] == r["broken"] == page
     assert r["css"] == "kept /static/offline.css reload"
     assert r["online"] == r["preloaded"] == {"status": 0, "type": "opaqueredirect"}   # straight on to Today
+
+
+MAIN = """
+const H = {}, timers = []; let now = 0, net, had = true;
+const w = { self: { addEventListener: (k, f) => { H[k] = f; }, skipWaiting() {}, clients: { claim() {} } }, location: { origin: "https://x" }, URL, Promise, Boolean,
+  Response: { redirect: (to) => ({ to }) }, setTimeout: (f, ms) => { timers.push([now + ms, f]); }, fetch: () => net(),
+  caches: { keys: async () => (had ? ["sb-off-shell-v1", "sb-off-data"] : []), match: async () => (had ? "pack" : undefined) } };
+const vm = require("vm"); vm.createContext(w); vm.runInContext(WORKER, w);
+const tick = () => new Promise((r) => setImmediate(r)), live = { status: 200 }, hang = () => new Promise(() => {}), dead = async () => { throw new Error("no line"); };
+const go = async (path, ms, from, more) => { let out = "waiting"; timers.length = 0; const at = now;
+  H.fetch({ request: { url: "https://x" + path, method: "GET", mode: "navigate", referrer: from ? "https://x" + from : "", ...more }, respondWith: (p) => p.then((r) => { out = r.to || r.status; }, () => { out = "browser error"; }) , notOurs: true });
+  for (let i = 0; i < 6; i++) await tick(); now = at + ms; timers.filter((t) => t[0] <= now).forEach((t) => t[1]()); for (let i = 0; i < 6; i++) await tick(); return out; };
+"""
+
+
+def test_every_page_opens_without_a_connection(env):
+    """Brian, 2026-12-26: "even when I open from home screen icon, it fails with vpn off". The phone brought back the page he
+    had open (Talks), and only the start address had a saved copy behind it."""
+    from tests.unit.jsrun import js
+    r = js(MAIN + """const out = {}; net = dead;
+      for (const p of ["/", "/conversations", "/conversations/7", "/tasks", "/people", "/people/2", "/search?q=a%20b", "/status", "/conversations?trash=1"]) out[p] = await go(p, 0);
+      had = false; out.none = await go("/", 0); had = true; net = hang;
+      out.icon = [await go("/tasks?area=work", 799), await go("/tasks?area=work", 800)];
+      out.tap = [await go("/tasks", 3999, "/"), await go("/tasks", 4000, "/")];
+      out.asked = await go("/tasks", 60000, "/offline/?f=x"); out.unsaved = await go("/status", 60000);
+      had = false; out.empty = await go("/", 60000); had = true;
+      net = async () => live; out.live = await go("/", 0); net = async () => ({ status: 502 }); out.broken = await go("/", 0);
+      net = async () => ({ status: 500 }); out.own = await go("/", 0);
+      out.post = await go("/", 0, "", { method: "POST" }); out.file = await go("/static/a.js", 0, "", { mode: "no-cors" }); return out;""",
+           WORKER=env[0].get("/sw.js").text)
+    o = "/offline/"
+    assert [r[p] for p in ("/", "/conversations", "/conversations/7", "/tasks", "/people", "/people/2", "/search?q=a%20b", "/status", "/conversations?trash=1")] == [
+        o + "#/", o + "#/talks", o + "#/talk/7", o + "#/tasks", o + "#/people", o + "#/person/2", o + "#/find/a%20b", o + "#/", o + "#/"]
+    assert r["none"] == "browser error"
+    assert r["icon"] == ["waiting", o + "?f=%2Ftasks%3Farea%3Dwork#/tasks"] and r["tap"] == ["waiting", o + "?f=%2Ftasks#/tasks"]
+    assert r["asked"] == r["unsaved"] == r["empty"] == "waiting"      # never sent back to the copy he just left; nothing saved to show
+    assert r["live"] == 200 and r["broken"] == o + "#/" and r["own"] == 500
+    assert r["post"] == r["file"] == "waiting"                         # not touched: the browser does those itself
 
 
 def test_offline_worker_drops_the_older_page_but_keeps_the_saved_copy(env):

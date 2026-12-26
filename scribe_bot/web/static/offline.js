@@ -15,7 +15,9 @@
         an error   kept and tried again, with a growing pause; the other ticks don't wait for it
         no answer  kept, tagged "⏳ will send", sent once the M14 answers again
       Nothing else is ever kept to send later.
-   4. With no connection, tapping a link opens the offline page at the same place (a talk, Tasks, Today). */
+   4. With no connection, tapping a link opens the offline page at the same place (a talk, Tasks, Today).
+   5. The saved copy first (2026-12-26): when the live page isn't here at once, the workers open the saved copy (f=the page he opened). This
+      page then fetches the live one and changes over by itself, unless he already tapped or scrolled: then he gets the button. */
 (function () {
   var Q = "sb-off-queue", FOLD = "sb-off-fold", SAVED = "sb-off-saved", STALE = "sb-off-stale", TICKS = "sb-off-ticks", BUILT = "sb-off-built", ASKED = "sb-off-asked", COPY = "sb-off-copy", LEFT = "sb-off-left";
   var DATA = "sb-off-data", PACK = "/offline/pack.json", LINES = "/offline/lines/", AT_ONCE = 5, STUCK = 5;
@@ -25,6 +27,7 @@
   var down = onOffline || !navigator.onLine;   // the offline page opened because the M14 was slow or away: not "online" until it answers
   var VERSION = ((document.currentScript || {}).src || "").split("?v=")[1] || "";
   var KEPT = "Saved on this phone. It will be sent when you're back online.";
+  var asked = onOffline && (location.pathname === "/offline/start" ? "/" : new URLSearchParams(location.search).get("f")) || "", first = /^\/(?!\/)/.test(asked), busy = first;   // busy: the live page is on its way
   var strip = null, back = 0, sentNow = 0, said = "", canOpen;
 
   function get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }
@@ -174,7 +177,7 @@
     strip = document.createElement("div");
     strip.innerHTML = '<span class="off-main" role="status"></span><a class="off-go" hidden>Open Scribe Bot</a><button type="button" class="off-chev"></button>';
     strip.addEventListener("click", function (e) {
-      if (!down || e.target.closest("a")) return;
+      if (!down || busy || e.target.closest("a")) return;
       set(FOLD, folded() ? "0" : "1"); render();
     });
     if (window.ResizeObserver) new ResizeObserver(pinned).observe(strip);
@@ -192,16 +195,17 @@
       : said ? "📴 Offline · " + said
       : f ? "📴 Offline" + (n ? " · " + n + " waiting" : "")
       : "📴 Offline · " + copy + (n ? ". " + changes(n, " waits", " wait") + " to send" : "") + ".";
-    strip.className = "off-strip" + (old ? " off-saved" : !down ? " off-ok" : f ? " off-fold" : "");
-    strip.title = !down ? "" : f ? "Offline. Tap for details" : "Tap to make this smaller";
+    if (busy) text = copy + ". Getting the newest…";
+    strip.className = "off-strip" + (busy || old ? " off-saved" : !down ? " off-ok" : f ? " off-fold" : "");
+    strip.title = !down || busy ? "" : f ? "Offline. Tap for details" : "Tap to make this smaller";
     var main = strip.querySelector(".off-main"), go = strip.querySelector(".off-go"), chev = strip.querySelector(".off-chev");
-    var head = old ? s ? "Saved copy" : "Back online" : "";
+    var head = busy ? "Saved copy" : old ? s ? "Saved copy" : "Back online" : "";
     if (main.textContent !== head + text) {
       main.textContent = head ? "" : text;
       if (head) [["b", head], ["span", text]].forEach(function (x) { var el = document.createElement(x[0]); el.textContent = x[1]; main.appendChild(el); });
     }
-    go.hidden = !old; go.setAttribute("href", liveHref());
-    chev.hidden = !down; chev.textContent = f ? "▾" : "▴";
+    go.hidden = !old || busy; go.setAttribute("href", liveHref());
+    chev.hidden = !down || busy; chev.textContent = f ? "▾" : "▴";
     chev.setAttribute("aria-expanded", f ? "false" : "true"); chev.setAttribute("aria-label", f ? "Show details" : "Make this smaller");
     pinned();
   }
@@ -401,8 +405,40 @@
     if (!sw || !sw.getRegistration) { canOpen = false; return; }
     sw.getRegistration("/offline/").then(function (r) { canOpen = !!(r && r.active); }, function () {});
   }
+  // The live page behind the saved copy. Asked the way fast.js does (X-Ahead), so the browser keeps it and changing over
+  // needs no second trip. The first answer may only bring the mark it is kept under ("rev"): then it is asked once more.
+  function newest() {
+    var used = false, touch = function () { used = true; }, evs = ["pointerdown", "keydown", "wheel", "touchmove"], stop = new AbortController();
+    evs.forEach(function (ev) { addEventListener(ev, touch, { passive: true, capture: true }); });
+    var late = setTimeout(function () { stop.abort(); }, 20000), at = location.hash;
+    function ask(again) {
+      return realFetch(asked, { headers: { "X-Ahead": "1" }, credentials: "same-origin", cache: "reload", signal: stop.signal }).then(function (r) {
+        return r.text().then(function () { return !r.ok ? false : /max-age/.test(r.headers.get("cache-control") || "") || !again ? true : ask(false); });
+      });
+    }
+    ask(true).catch(function () { return false; }).then(function (ok) {
+      clearTimeout(late); evs.forEach(function (ev) { removeEventListener(ev, touch, true); });
+      busy = false;
+      if (ok && !used && at === location.hash && !queue().length) { location.replace(asked); return; }
+      if (ok) setDown(false); else { render(); probe(); }
+    });
+  }
+  // The app's worker (sw.js) sleeps after about half a minute and Android can be slow to wake it, so it is kept awake while he uses the app
+  var woke = 0, used = 0;
+  function awake() {
+    var c = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (c && document.visibilityState === "visible" && Date.now() - woke > 10000) { woke = Date.now(); c.postMessage("awake"); }
+  }
+  if (!onOffline) {
+    ["pointerdown", "touchstart", "scroll"].forEach(function (ev) { addEventListener(ev, function () { used = Date.now(); awake(); }, { passive: true, capture: true }); });
+    addEventListener("pageshow", function () { used = Date.now(); awake(); });
+    document.addEventListener("visibilitychange", awake);
+    setInterval(function () { if (Date.now() - used < 120000) awake(); }, 15000);
+  }
+
   function start() {
     render();
+    if (first) { newest(); return; }
     if (onOffline) { probe(); return; }
     worker();
     if (down) return;

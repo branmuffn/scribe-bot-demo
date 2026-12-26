@@ -1453,7 +1453,7 @@ def test_tappable_rows_have_no_dead_spots_and_keepalive(env):
     css = client.get("/static/app.css").text
     assert ".tap-row :is(.item-sub, .cr-end, .cr-ic, .badge, .item-actions, .tag-mini, .meta) { pointer-events: none }" in css
     assert client.get("/ping").status_code == 204
-    assert "addEventListener(\"fetch\"" not in client.get("/sw.js").text   # no worker wake-up before each page
+    assert 'r.mode !== "navigate"' in client.get("/sw.js").text   # the worker only looks at pages being opened (2026-12-26)
 
 
 def test_tap_highlight_is_rounded_and_chrome_flash_off(env):

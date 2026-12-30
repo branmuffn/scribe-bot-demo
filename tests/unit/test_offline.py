@@ -303,3 +303,17 @@ def test_the_offline_page_wears_the_online_look():
             assert colour(mine, off, dark) == colour(theirs, app, dark), (mine, dark)
     assert re.findall(r"</svg>(\w+)</", html) == ["Today", "Inbox", "Talks", "People", "Tasks"]
     assert '<button type="button" class="ov-no" aria-disabled="true">' in html and 'href="#/inbox"' not in html
+
+
+def test_the_offline_page_goes_on_only_to_this_site():
+    """2026-12-30: "/\\evil.com" passed the old check, and a browser reads it as another site."""
+    import re, shutil, subprocess
+    import pytest
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("no node here")
+    js = (Path(__file__).parents[2] / "scribe_bot/web/static/offline.js").read_text()
+    fn = re.search(r"  function ownPage\(f\) \{.*?\n  \}\n", js, re.S).group(0)
+    ask = ["/\\evil.com", "/\t/evil.com", "//evil.com", "https://evil.com", "javascript:alert(1)", "/offline/?f=/", "", "/talks/3?at=5#line"]
+    out = subprocess.run([node, "-e", f"var location = {{ origin: 'https://own.example' }};\n{fn}\nconsole.log(JSON.stringify({json.dumps(ask)}.map(ownPage)))"], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [""] * 7 + ["/talks/3?at=5#line"]

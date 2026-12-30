@@ -27,7 +27,14 @@
   var down = onOffline || !navigator.onLine;   // the offline page opened because the M14 was slow or away: not "online" until it answers
   var VERSION = ((document.currentScript || {}).src || "").split("?v=")[1] || "";
   var KEPT = "Saved on this phone. It will be sent when you're back online.";
-  var asked = onOffline && (location.pathname === "/offline/start" ? "/" : new URLSearchParams(location.search).get("f")) || "", first = /^\/(?!\/)/.test(asked), busy = first;   // busy: the live page is on its way
+  // Only a page of this very site: a browser reads "/\\evil.com" and "/<tab>/evil.com" as another one (2026-12-30).
+  function ownPage(f) {
+    try {
+      var u = new URL(f, location.origin);
+      return f.charAt(0) === "/" && u.origin === location.origin && u.pathname.indexOf("/offline/") !== 0 ? u.pathname + u.search + u.hash : "";
+    } catch (_) { return ""; }
+  }
+  var asked = ownPage(onOffline && (location.pathname === "/offline/start" ? "/" : new URLSearchParams(location.search).get("f")) || ""), first = !!asked, busy = first;   // busy: the live page is on its way
   var strip = null, back = 0, sentNow = 0, said = "", canOpen;
 
   function get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } }

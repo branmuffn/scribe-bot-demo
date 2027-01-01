@@ -274,9 +274,10 @@ window.sbSmooth = (function () {
   });
   addEventListener("pageshow", function () { document.querySelectorAll("form[data-sent-at]").forEach(function (f) { delete f.dataset.sentAt; }); });
 
-  // Fallback for full-page form posts: come back to the same scroll position instead of the top.
+  // Fallback for full-page form posts: come back to the same scroll position instead of the top. A search or a filter (a
+  // "get" form) opens another list: that one starts at its top.
   document.addEventListener("submit", function (e) {
-    if (!e.target.hasAttribute("hx-target")) {
+    if (!e.target.hasAttribute("hx-target") && (e.target.getAttribute("method") || "").toLowerCase() === "post") {
       try { sessionStorage.setItem("scroll", JSON.stringify({ path: location.pathname, y: window.scrollY, at: Date.now() })); } catch (_) {}
     }
   });
@@ -323,7 +324,7 @@ window.sbSmooth = (function () {
     if (Date.now() - goAt < 1500 && GO[e.key]) { goAt = 0; location.href = GO[e.key]; return; }   // "g" then a letter
     goAt = 0;
     var a = player();
-    if (e.key === " " && a && !(document.activeElement && document.activeElement.tagName === "BUTTON")) {
+    if (e.key === " " && a && !(document.activeElement && /^(BUTTON|SUMMARY)$/.test(document.activeElement.tagName))) {
       e.preventDefault();
       if (a.paused) a.play(); else a.pause();
     } else if ((e.key === "j" || e.key === "k") && (lines().length || txLater())) {
@@ -685,9 +686,11 @@ window.sbSmooth = (function () {
 
   // Long lists: a card with data-limit="5" shows its first 5 rows and a "Show all N" button.
   // Folded sections with data-remember stay open or closed the way Brian left them (this browser only).
+  var opened = {};   // the cards opened with "Show all": they stay open when the list is drawn again after a tick
+  function cardKey(c) { var p = c.parentElement && c.parentElement.closest("[id]"); return p ? p.id + ":" + [].indexOf.call(p.querySelectorAll(".card[data-limit]"), c) : ""; }
   function tidy() {
     document.querySelectorAll(".card[data-limit]").forEach(function (c) {
-      if (c.dataset.showAll) return;
+      if (c.dataset.showAll || opened[cardKey(c)]) return;
       var rows = Array.prototype.filter.call(c.children, function (x) { return x.classList.contains("item"); });
       var n = +c.dataset.limit, old = c.querySelector(":scope > .show-all");
       if (old) old.remove();
@@ -695,7 +698,7 @@ window.sbSmooth = (function () {
       if (rows.length > n) {
         var b = document.createElement("button"); b.type = "button"; b.className = "item show-more show-all";
         b.textContent = "Show all " + rows.length;
-        b.onclick = function () { c.dataset.showAll = "1"; rows.forEach(function (r) { r.hidden = false; }); b.remove(); };
+        b.onclick = function () { c.dataset.showAll = opened[cardKey(c)] = "1"; rows.forEach(function (r) { r.hidden = false; }); b.remove(); };
         c.appendChild(b);
       }
     });
@@ -1012,29 +1015,42 @@ window.sbSmooth = (function () {
     var rec = root.querySelector("#record");
     if (!rec || !window.MediaRecorder || rec.dataset.bound) return;
     rec.dataset.bound = "1";
-    var mr = null, chunks = [];
+    var mr = null, asking = false, chunks = [], live = false;   // live: a note is being recorded, sent or waiting for another try
     rec.hidden = false;
+    // 2026-12-31: a tap on a tab or Back while recording lost the note without a word
+    window.addEventListener("beforeunload", function (e) { if (live) { e.preventDefault(); e.returnValue = ""; } });
+    window.addEventListener("click", function (e) {
+      var a = live && e.target.closest && e.target.closest("a[href]");
+      if (!a || a.target || a.hasAttribute("download") || (a.getAttribute("href") || "").charAt(0) === "#" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      window.sbConfirm("Your voice note isn't saved yet. Leave and lose it?", "Leave").then(function (ok) {
+        if (ok) { live = false; location.href = a.href; }
+      });
+    }, true);
     rec.addEventListener("click", function () {
       if (document.documentElement.hasAttribute("data-demo")) { window.sbNote("Demo: voice notes aren't recorded here. Nothing was uploaded."); return; }   // D-11
       if (rec.dataset.retry && rec._retry) { delete rec.dataset.retry; rec._retry(); return; }
       if (mr && mr.state === "recording") { mr.stop(); return; }
+      if (asking || rec.classList.contains("busy")) return;   // the last note is still on its way: a new one would be lost when that is done
       var type = recType();
       if (!type) { window.sbNote("This browser can't record in a format Scribe Bot reads. Use your phone's recorder app and share the file here."); return; }
-      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      asking = true;
+      navigator.mediaDevices.getUserMedia({ audio: true }).finally(function () { asking = false; }).then(function (stream) {
         chunks = [];
         mr = new MediaRecorder(stream, { mimeType: type });
         mr.ondataavailable = function (e) { chunks.push(e.data); };
         mr.onstop = function () {
           stream.getTracks().forEach(function (t) { t.stop(); });
           var f = new FormData();
-          var stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "_");
+          var d = new Date(), two = function (n) { return ("0" + n).slice(-2); };   // his own clock, not world time
+          var stamp = d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + " " + two(d.getHours()) + "_" + two(d.getMinutes());
           f.append("file", new Blob(chunks, { type: type.split(";")[0] }), "Voice note " + stamp + (/ogg/.test(type) ? ".ogg" : ".m4a"));
           // R5-13: a failed upload kept saying Uploading for good; now it says so and the next tap sends the same note again
           var up = function () {
             rec.textContent = "Uploading"; rec.classList.add("busy");
             fetch("/capture/upload", { method: "POST", body: f }).then(function (r) {
               if (!r.ok) throw r.status;
-              location.href = "/capture?saved=audio";
+              live = false; location.href = "/capture?saved=audio";
             }).catch(function (st) {
               rec.classList.remove("busy"); rec.textContent = "Didn't save · Tap to try again"; rec.dataset.retry = "1"; rec._retry = up;
               window.sbNote(window.sbFail(typeof st === "number" ? st : 0));
@@ -1042,7 +1058,7 @@ window.sbSmooth = (function () {
           };
           up();
         };
-        mr.start();
+        mr.start(); live = true;
         rec.textContent = "■ Stop and save";
       }).catch(function () { window.sbNote("The microphone isn't allowed. Allow it for this site in the browser's settings."); });
     });
@@ -1353,13 +1369,10 @@ window.sbSmooth = (function () {
     var x = l.querySelector("[data-edit-url]");
     if (x) { x.textContent = r.text; x.dataset.editUrl = "/segments/" + r.id + "/text"; x.dataset.editValue = r.text; delete x.dataset.wrapped; }
     var d = l.querySelector("details.line-edit");
-    if (d && d.getAttribute("hx-get") !== "/segments/" + r.id + "/edit") {
-      var fresh = document.createElement("details");
-      fresh.className = "line-edit"; fresh.setAttribute("hx-get", "/segments/" + r.id + "/edit"); fresh.setAttribute("hx-trigger", "toggle once");
-      fresh.setAttribute("hx-target", "find .chip-panel"); fresh.setAttribute("hx-swap", "outerHTML");
+    if (d) {   // filled when it opens (U12 above), and only there: asked from the M14 too, its late answer wiped what he typed
+      var fresh = document.createElement("details"); fresh.className = "line-edit";
       fresh.innerHTML = d.querySelector("summary").outerHTML + '<div class="chip-panel"><p class="meta busy">Loading</p></div>';
       d.replaceWith(fresh);
-      if (window.htmx) htmx.process(fresh);
     }
     l.classList.remove("moving-line");
   }
@@ -1548,6 +1561,7 @@ window.ScribeUpload = (function () {
   }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && card && busy !== true) close(); });
   document.addEventListener("pointerdown", function (e) { if (card && busy !== true && !card.contains(e.target)) close(); }, true);
+  var more = null;   // takes files that are added while a run goes on
   window.addEventListener("beforeunload", function (e) { if (busy === true) { e.preventDefault(); e.returnValue = ""; } });
   var LABEL = { audio: ["ok", "Added"], older: ["ok", "Added (you had it, never processed)"], transcript: ["ok", "Transcript saved"],
     known: ["dup", "Already in Scribe Bot, skipped"], pending: ["dup", "Already uploaded, skipped"], failed: ["bad", "Didn't upload"],
@@ -1594,8 +1608,8 @@ window.ScribeUpload = (function () {
     });
   }
   function choose(files) {
-    var audio = files.filter(function (f) { return !/\.(txt|vtt|srt)$/i.test(f.name); });
-    if (!audio.length) return Promise.resolve(false);
+    var audio; function sounds() { audio = files.filter(function (f) { return !/\.(txt|vtt|srt)$/i.test(f.name); }); }
+    sounds(); if (!audio.length) return Promise.resolve(false);
     var c = el(), last = null; try { last = localStorage.getItem("upChoice"); } catch (_) {}
     c.querySelector(".up-title").textContent = "Upload " + audio.length + " recording" + (audio.length > 1 ? "s" : "");
     c.querySelector(".up-list").innerHTML = ""; c.querySelector(".up-now").textContent = ""; c.classList.add("up-done");
@@ -1607,11 +1621,14 @@ window.ScribeUpload = (function () {
     var pick = last === "1" ? "1" : "0";
     function paintPick() { acts.querySelectorAll(".up-opt").forEach(function (b) { var on = b.dataset.upAi === pick; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); }); }
     paintPick();
-    Promise.all(audio.map(lengthOf)).then(function (secs) {
+    function price() { var asked = audio; Promise.all(audio.map(lengthOf)).then(function (secs) {
+      if (asked !== audio) return;   // more files came since
       var mins = secs.reduce(function (a, b) { return a + b; }, 0) / 60, known = secs.every(Boolean);
       var cost = Math.max(0.01, mins * 0.0011);
       var el2 = acts.querySelector(".up-cost"); if (el2) el2.textContent = "Summary, tasks and decisions · " + (mins ? (known ? "about $" : "at least $") + cost.toFixed(2) : "about $0.001 a minute");
-    });
+    }); }
+    price();
+    more = function (added) { files.push.apply(files, added); sounds(); c.querySelector(".up-title").textContent = "Upload " + audio.length + " recording" + (audio.length > 1 ? "s" : ""); price(); };
     return new Promise(function (ok) {
       acts.addEventListener("click", function (e) {
         var o = e.target.closest(".up-opt"); if (o) { pick = o.dataset.upAi; paintPick(); return; }
@@ -1621,8 +1638,9 @@ window.ScribeUpload = (function () {
     });
   }
   function run(files, ai) {
-    if (busy || !files.length) return;
+    if (!files.length) return;
     files = Array.prototype.slice.call(files);
+    if (busy) { if (more && !stop) more(files); return; }   // added while others are on their way: they join the line (2026-12-31)
     if (ai === undefined) { busy = "choosing"; return choose(files).then(function (v) { busy = false; if (v === null) { close(); return; } run(files, v); }); }
     withAi = !!ai;
     var c = el(), list = c.querySelector(".up-list"), bar = c.querySelector(".up-bar i"), now = c.querySelector(".up-now"),
@@ -1631,6 +1649,10 @@ window.ScribeUpload = (function () {
     var rows = files.map(function (f) { var li = row(f); list.appendChild(li); return li; });
     var total = files.reduce(function (a, f) { return a + f.size; }, 0) || 1, before = 0, out = [];
     busy = true; stop = false;
+    more = function (added) {
+      added.forEach(function (f) { files.push(f); total += f.size; var li = row(f); rows.push(li); list.appendChild(li); });
+      if (i < files.length && /^Uploading/.test(title.textContent)) title.textContent = "Uploading " + (i + 1) + " of " + files.length;
+    };
     var i = 0, pre = {};
     // Fingerprint each file here first and ask which ones Scribe Bot already has, so duplicates are skipped at once
     // instead of after a full upload (Brian, 2026-11-23). Needs crypto.subtle (https); without it every file is sent.
@@ -1673,7 +1695,7 @@ window.ScribeUpload = (function () {
       });
     }
     function finish() {
-      busy = false; xhr = null;
+      busy = false; xhr = null; more = null;
       rows.slice(out.length).forEach(function (li) { li.querySelector(".up-st").textContent = "Not sent (stopped)"; });
       var n = function (k) { return out.filter(function (o) { return k.indexOf(o.res.result) >= 0; }).length; };
       var added = n(["audio", "older"]), dup = n(["known", "pending"]), bad = n(["failed"]), unread = n(["badtype"]), tx = n(["transcript"]), demo = n(["demo"]);
@@ -2121,13 +2143,17 @@ function holdBackup(rowSel) {
         rows.forEach(function (r) { r.hidden = true; });
         picking = false; picked = {}; paint();
         var mf = new FormData(); mf.append("ids", ids.join(","));
-        fetch("/inbox/merge", { method: "POST", body: mf, credentials: "same-origin" }).then(function (r) {
+        fetch("/inbox/merge", { method: "POST", body: mf, credentials: "same-origin", headers: { "X-Quick": "1" } }).then(function (r) {
           if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { throw new Error(j.detail || window.sbFail(r.status)); });
-          return fetch(r.url, { credentials: "same-origin" }).then(function (x) { return x.text(); }).then(function (html) {
+          return r.json();
+        }).then(function (j) {
+          return fetch(j.to, { credentials: "same-origin" }).then(function (x) { if (!x.ok) throw x.status; return x.text(); }).then(function (html) {
             var doc = new DOMParser().parseFromString(html, "text/html"), fresh = doc.getElementById("inbox-list"), cur = document.getElementById("inbox-list");
             if (fresh && cur) { cur.replaceWith(fresh); if (window.htmx) htmx.process(fresh); }
-            var nid = (r.url.split("#rec-")[1] || ""), nr = nid && document.getElementById("rec-" + nid);
+            var nid = (j.to.split("#rec-")[1] || ""), nr = nid && document.getElementById("rec-" + nid);
             if (nr) { nr.classList.add("jump-glow"); nr.scrollIntoView({ block: "center", behavior: window.sbSmooth() }); }
+          }).catch(function () {   // merged and saved, only the new list didn't come: the old rows would say it failed
+            ph.querySelector(".ib").classList.remove("spin"); ph.querySelector(".item-sub span").textContent = "Merged. Reload the page to see it.";
           });
         }).catch(function (err) {
           ph.remove(); rows.forEach(function (r) { r.hidden = false; });
@@ -2385,6 +2411,11 @@ document.addEventListener("click", function (e) {
     e.preventDefault();
     try { inp.showPicker(); } catch (_) { inp.focus(); inp.click(); }
   });
+  // Which fields were changed on this page: only those are saved, so an old page can't put old values back (2026-12-31)
+  document.addEventListener("change", function (e) {
+    var o = e.target.form && e.target.name && e.target.form.querySelector("[data-only]"); if (!o) return;
+    var had = o.value ? o.value.split(",") : []; if (had.indexOf(e.target.name) < 0) o.value = had.concat(e.target.name).join(",");
+  }, true);
   function save(f) { if (f && !f.dataset.saving) { f.dataset.saving = "1"; var b = f.querySelector("[data-qp-submit]"); if (b) f.requestSubmit(b); else f.requestSubmit(); setTimeout(function () { delete f.dataset.saving; }, 800); } }
   document.addEventListener("change", function (e) {
     var t = e.target; if (!t.matches || !t.matches("[data-autosave]")) return;
@@ -2888,6 +2919,7 @@ document.addEventListener("click", function (e) {
   addEventListener("pagehide", send);
   var stuck = [];
   document.addEventListener("click", function (e) {   // when a link was tapped (the next page measures tap -> start)
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // it opens in a new tab: this page stays
     var a = e.target.closest && e.target.closest("a[href]"); if (!a || e.defaultPrevented || a.target || a.hasAttribute("download") || a.matches("[hx-get], [hx-post], [hx-delete], [hx-put], [hx-patch]")) return;
     var u = new URL(a.href, location.href); if (u.origin !== location.origin || u.hash && u.pathname === location.pathname) return;
     try { sessionStorage.setItem("sbTap", JSON.stringify({ p: u.pathname + u.search, at: performance.timeOrigin + e.timeStamp, wall: Date.now() })); } catch (_) {}
@@ -3264,7 +3296,7 @@ document.addEventListener("click", function (e) {
 /* R4-18: a speaker's Voice button (macros.voice). One shared player: tap to play, tap again to stop; the button fills
    as it plays. Starting it pauses the talk's own player, and the talk's player stops it. */
 (function () {
-  var au = null, btn = null;
+  var au = null, btn = null, turn = 0;
   function label(b, on) { b.classList.toggle("playing", on); b.querySelector(".vb-t").textContent = on ? "Stop" : "Voice";
     b.setAttribute("aria-label", on ? "Stop their voice" : "Play their voice"); if (!on) b.style.removeProperty("--vp"); }
   function stop() { if (au) au.pause(); if (btn) { btn.classList.remove("loading"); label(btn, false); } btn = null; }
@@ -3284,7 +3316,7 @@ document.addEventListener("click", function (e) {
     var main = document.getElementById("player"); if (main && !main.paused) main.pause();
     btn = b; label(b, true); b.classList.add("loading");
     au.src = b.dataset.voice; au.currentTime = 0;
-    var p = au.play(); if (p && p.catch) p.catch(function () { stop(); });
+    var t = ++turn, p = au.play(); if (p && p.catch) p.catch(function () { if (t === turn) stop(); });   // not when another voice took over
   }, true);
   document.addEventListener("play", function (e) { if (e.target && e.target.id === "player") stop(); }, true);
   document.addEventListener("htmx:beforeSwap", function (e) { if (!window.sbBgSwap(e)) stop(); });   // V6-3: a self-refresh doesn't stop it
@@ -3296,7 +3328,7 @@ document.addEventListener("click", function (e) {
    (Back showed a task still open that he had just finished), and when a row changed on another device. It waits while he
    types, has text in a box, a sheet or menu open, rows picked, or a finger down; and says nothing when it fails. */
 (function () {
-  var want = false, timer = 0, finger = false, sent = null, was = null, root = document.documentElement, URLS = /^\/($|(tasks|conversations|inbox|people)$|people\/\d+$)/;
+  var want = false, timer = 0, finger = false, loading = 0, sent = null, was = null, root = document.documentElement, URLS = /^\/($|(tasks|conversations|inbox|people)$|people\/\d+$)/;
   function parts() {   // a talk has its player and transcript: there only the task lists change
     var ids = document.getElementById("conv") ? ["sec-owe"] : URLS.test(location.pathname) ? ["content"] : [];
     return ids.filter(function (id) { return document.getElementById(id); });
@@ -3342,6 +3374,15 @@ document.addEventListener("click", function (e) {
     if (ev === "htmx:afterSettle") setTimeout(function () { if (was && !finger) put(); was = null; root.style.overflowAnchor = ""; }, 60);
   }); });
   function put() { if (Math.abs(scrollY - was.y) > 1) scrollTo({ top: was.y, behavior: "instant" }); }
+  // A talk he has open while it is processed: when that is done its card has nothing to show any more, and the summary,
+  // transcript and tasks are there. The page loads again, or, while he types, listens or has something open, the card
+  // stays and asks again in 5 s (2027-01-01: it vanished and "Summary on its way" stayed).
+  document.addEventListener("htmx:beforeSwap", function (e) {
+    var c = e.detail && e.detail.requestConfig, el = c && c.elt, a = document.getElementById("player");
+    if (!el || el.id !== "conv-progress" || !e.detail.shouldSwap || /id="conv-progress"/.test(e.detail.serverResponse || "")) return;
+    e.detail.shouldSwap = false;
+    if (!busy() && !(a && !a.paused) && Date.now() - loading > 30000) { loading = Date.now(); location.reload(); }   // once: on a slow line the next check comes before the page does
+  });
   window.sbRefresh = function () { want = true; clearTimeout(timer); timer = setTimeout(go, 20); };
   document.addEventListener("pointerdown", function () { finger = true; }, true);
   ["pointerup", "pointercancel"].forEach(function (ev) { document.addEventListener(ev, function () { finger = false; }, true); });
@@ -3398,7 +3439,7 @@ document.addEventListener("click", function (e) {
    Web review (2026-12-22): with no connection a tick is kept on the phone (offline.js) in all three, with Undo; and
    nothing here reloads the page any more, so a failed Undo can't throw away what he's typing. */
 (function () {
-  var back = {}, busy = 0, empty = [];
+  var back = {}, busy = 0, empty = [], marks = [], last = null, crossed = false;   // marks: ticks on a talk that wait for their answer
   function rowOf(f) { return f.closest("[data-quick-row]") || f.closest(".item, .in-row"); }
   function note(t) { if (window.sbNote) window.sbNote(t); }
   function fail(err) { return err instanceof TypeError ? window.sbFail(0) : (err && err.message) || window.sbFail(500); }
@@ -3513,6 +3554,8 @@ document.addEventListener("click", function (e) {
       }
       // heard on the form itself: when the new rows arrive the form leaves the page before htmx says it's done
       f.removeEventListener("htmx:afterRequest", marked); f.addEventListener("htmx:afterRequest", marked);
+      last = f; if (marks.indexOf(f) < 0) marks.push(f);
+      if (marks.length > 1) crossed = true;
       row.classList.toggle("qa-flip"); return;
     }
     e.preventDefault(); e.stopImmediatePropagation();
@@ -3539,8 +3582,16 @@ document.addEventListener("click", function (e) {
     row.classList.toggle("qa-flip");
     if (!again) bar({ kept: url, note: window.sbOffline.KEPT }, [{ flip: row }]); else document.getElementById("undo-bar").hidden = true;
   }
+  // Two ticks quickly after each other: the first answer drew the whole list again, without the second tick and without the
+  // place its answer had to go. Only the answer to the last tick draws the list (2027-01-01).
+  document.addEventListener("htmx:beforeSwap", function (e) {
+    var c = e.detail && e.detail.requestConfig, f = c && c.elt;
+    if (f !== last && marks.indexOf(f) >= 0) e.detail.shouldSwap = false;
+  });
   // mark: refused, or an error: the circle goes back as it was (htmx shows the note). No answer: the tick is kept.
   function marked(e) {
+    marks = marks.filter(function (x) { return x !== this; }, this);
+    if (crossed && !marks.length) { crossed = false; window.sbRefresh(); }   // the last one failed, or was saved before the others: how it is now
     var f = this, it = f._tick, o = window.sbOffline, how = it ? o.end(it, e.detail.xhr ? e.detail.xhr.status : 0) : ""; f._tick = null;
     var r = rowOf(f);
     if (how === "kept") { f._tickKept = true; bar({ kept: it.url, note: o.KEPT }, [{ flip: r }]); o.probe(); return; }

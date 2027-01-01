@@ -16,7 +16,7 @@ from pathlib import Path
 from scribe_bot.ai import extract
 from scribe_bot.core import settings
 from scribe_bot.core.db import now, transaction
-from scribe_bot.pipeline import ingest, paths, speech
+from scribe_bot.pipeline import identify, ingest, paths, speech
 
 WAITING = ("awaiting_approval", "backlog")
 
@@ -32,8 +32,11 @@ def _to_wav(src: Path, dst: Path) -> None:
 def _encode(src_wav: Path, dst: Path) -> None:
     """The archive format (HE-AAC mono 24 kbit/s .m4a): plays everywhere, ~11 MB per audio hour. Plain AAC at 64 kbit/s
     is refused for 16 kHz mono audio (found testing on the M14, 2026-11-21)."""
-    tmp = dst.with_name(dst.stem + ".tmp.m4a")
-    subprocess.run(["afconvert", "-f", "m4af", "-d", "aach", "-c", "1", "-b", "24000", str(src_wav), str(tmp)], check=True)
+    tmp = src_wav.with_name("joined.tmp.m4a")   # in the work folder: half a file in uploads was picked up as a new recording
+    try:
+        subprocess.run(["afconvert", "-f", "m4af", "-d", "aach", "-c", "1", "-b", "24000", str(src_wav), str(tmp)], check=True)
+    except (OSError, subprocess.SubprocessError):   # a full disk: say so, not an error page
+        raise MergeError("The joined audio can't be saved, so nothing was merged") from None
     tmp.replace(dst)
 
 
@@ -115,9 +118,27 @@ def merge(conn: sqlite3.Connection, cfg: settings.Settings, rec_ids: list[int]) 
         dst = _free_name(paths.uploads(cfg) / f"{title.replace('/', '-')}.m4a")
         dst.parent.mkdir(parents=True, exist_ok=True)
         _encode(joined, dst)
-        new_id = ingest.add_file(conn, cfg, dst, wait=True)
+        try:
+            new_id = ingest.add_file(conn, cfg, dst, wait=True)
+        except OSError:   # the disk filled up: left in uploads it would come in as a new recording
+            dst.unlink(missing_ok=True)
+            raise MergeError("The joined audio can't be saved, so nothing was merged") from None
         if new_id is None:
+            dst.unlink(missing_ok=True)
             raise MergeError("Those recordings were already merged")
+        with transaction(conn):
+            now_at = [conn.execute("SELECT status FROM recording WHERE id = ?", (r["id"],)).fetchone() for r in rows]
+            taken = any(s is None or s[0] not in WAITING for s in now_at)   # the worker took one while the sound was joined
+            if taken:
+                made = conn.execute("SELECT original_path, vault_path FROM recording WHERE id = ?", (new_id,)).fetchone()
+                conn.execute("DELETE FROM review_item WHERE kind = 'approval' AND ref_id = ?", (new_id,))
+                conn.execute("DELETE FROM job WHERE recording_id = ? AND status = 'pending'", (new_id,))
+                conn.execute("DELETE FROM recording WHERE id = ?", (new_id,))
+        if taken:
+            for f in made:
+                if f and Path(f).resolve().is_relative_to(cfg.data_dir.resolve()):
+                    Path(f).unlink(missing_ok=True)
+            raise MergeError("One of those recordings just started processing, so nothing was merged")
         with transaction(conn):
             conn.execute("UPDATE recording SET title = ?, private = ? WHERE id = ?",
                          (title, int(any(r["private"] for r in rows)), new_id))
@@ -149,6 +170,9 @@ def unmerge(conn: sqlite3.Connection, cfg: settings.Settings, rec_id: int) -> li
                                 (p["source_id"],)).fetchone()
             if item:
                 conn.execute("UPDATE review_item SET status = 'open', resolved_at = NULL WHERE id = ?", (item[0],))
+                # A "Process at" time that passed while they were merged: it waits for him, it doesn't start by itself
+                conn.execute("UPDATE review_item SET snoozed_until = NULL, payload = json_remove(payload, '$.process_at', '$.process_ai', "
+                             "'$.process_type') WHERE id = ? AND json_extract(payload, '$.process_at') <= ?", (item[0], now()))
         conn.execute("DELETE FROM review_item WHERE kind = 'approval' AND ref_id = ?", (rec_id,))
         conn.execute("DELETE FROM recording WHERE id = ?", (rec_id,))
     for f, home in ((rec["vault_path"], paths.vault(cfg)), (rec["original_path"], paths.uploads(cfg))):
@@ -220,6 +244,12 @@ def merge_talks(conn: sqlite3.Connection, cfg: settings.Settings, cids: list[int
     title = " + ".join(_short(c["short_title"] or c["title"], 40 if len(convs) == 2 else 24) for c in convs)
     t = now()
     with transaction(conn):
+        # Joining takes minutes: the same talks may have been merged on another device meanwhile (2026-12-31)
+        left = conn.execute(f"SELECT count(*) FROM conversation WHERE deleted_at IS NULL AND id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
+        if left != len(ids):
+            if any(audio):
+                dst.unlink(missing_ok=True)
+            raise MergeError("These talks were merged or deleted meanwhile")
         if any(audio):
             # archive_path only (no vault_path): the 30-day original cleanup never touches it
             new_rec = conn.execute(
@@ -235,8 +265,10 @@ def merge_talks(conn: sqlite3.Connection, cfg: settings.Settings, cids: list[int
             "INSERT INTO conversation (recording_id, title, started_at, duration_s, type, area, status, processed_by, created_at, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?, 'transcribed', 'local', ?, ?)",
             (new_rec, title, first["started_at"], round(offset, 2), first["type"], first["area"], t, t)).lastrowid
-        sp_map, by_person, cluster = {}, {}, 0
+        sp_map, by_person, cluster, voices = {}, {}, 0, {}
         for c in convs:
+            numbers = identify.embeddings_file(cfg, c["id"])
+            heard = json.loads(numbers.read_text()) if numbers.exists() else {}
             for s in conn.execute("SELECT * FROM speaker WHERE conversation_id = ? ORDER BY cluster", (c["id"],)):
                 if s["person_id"] and s["person_id"] in by_person:
                     sp_map[s["id"]] = by_person[s["person_id"]]
@@ -245,6 +277,8 @@ def merge_talks(conn: sqlite3.Connection, cfg: settings.Settings, cids: list[int
                 new = conn.execute("INSERT INTO speaker (conversation_id, cluster, person_id, match_score, confirmed, talk_seconds, clip_path, color, unknown) "
                                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (cid, cluster, s["person_id"], s["match_score"], s["confirmed"],
                                                                           s["talk_seconds"], s["clip_path"], s["color"], s["unknown"])).lastrowid
+                if str(s["cluster"]) in heard:
+                    voices[cluster] = heard[str(s["cluster"])]
                 cluster += 1
                 sp_map[s["id"]] = new
                 if s["person_id"]:
@@ -264,6 +298,8 @@ def merge_talks(conn: sqlite3.Connection, cfg: settings.Settings, cids: list[int
         for c in convs:
             copy_notes(conn, c["id"], cid, sp_map, seg_map)
         extract.reindex_ai_text(conn, cid)
+        if voices:   # naming a voice here teaches it, as in any talk (2027-01-01: the next recording didn't know them)
+            identify.save_embeddings(cfg, cid, voices)
     return cid
 
 

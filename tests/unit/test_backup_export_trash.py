@@ -1,3 +1,4 @@
+import hashlib
 import json
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -139,11 +140,11 @@ def _rec(conn, tmp_path, rid, status, outside=None):
     for sub in ("inbound", "vault", "archive"):
         f = tmp_path / sub / f"r{rid}.m4a"
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_bytes(b"fake audio")
+        f.write_bytes(f"fake audio {rid}".encode())
         files.append(f)
     conn.execute("INSERT INTO recording (id, source, original_path, sha256, received_at, status, vault_path, archive_path) "
                  "VALUES (?, 'recorder', ?, ?, ?, ?, ?, ?)",
-                 (rid, str(outside or files[0]), f"sha{rid}", T, status, str(files[1]), str(files[2])))
+                 (rid, str(outside or files[0]), hashlib.sha256(f"fake audio {rid}".encode()).hexdigest(), T, status, str(files[1]), str(files[2])))
     return files
 
 
@@ -164,7 +165,7 @@ def test_trash_purge_deletes_audio_too(conn, tmp_path):
     conn.execute("INSERT INTO review_item (kind, ref_id, status, resolved_at, created_at) VALUES ('approval', 4, 'dismissed', ?, ?)", (new_at, T))
     waiting = _rec(conn, tmp_path, 5, "awaiting_approval")
     elsewhere = tmp_path.parent / f"{tmp_path.name}-outside.m4a"
-    elsewhere.write_bytes(b"not ours")
+    elsewhere.write_bytes(b"fake audio 6")   # the same content: only its place keeps it
     _rec(conn, tmp_path, 6, "declined", outside=elsewhere)
     conn.execute("INSERT INTO review_item (kind, ref_id, status, resolved_at, created_at) VALUES ('approval', 6, 'dismissed', ?, ?)", (old_at, T))
     assert trash.purge(conn, now, cfg=cfg) == 1
@@ -245,6 +246,7 @@ def test_nothing_of_a_purged_talk_stays(conn, tmp_path):
     cfg = Settings(tmp_path)
     cid, files, clips = _private_talk(conn, cfg)
     assert "Zebra" in _everything(conn)
+    conn.execute("UPDATE undo_action SET created_at = '2026-11-29T00:00:00+00:00'")   # young enough to stay (7 days)
     trash.purge(conn, datetime(2026, 11, 30, tzinfo=timezone.utc), cfg=cfg)
     assert "Zebra" not in _everything(conn)
     assert not clips.exists() and not (tmp_path / "uploads" / "r1.txt").exists() and not any(f.exists() for f in files)

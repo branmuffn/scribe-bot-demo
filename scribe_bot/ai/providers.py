@@ -71,8 +71,18 @@ def load_litellm():
         for name in ("callbacks", "success_callback", "failure_callback", "input_callback", "service_callback",
                      "_async_success_callback", "_async_failure_callback"):
             setattr(litellm, name, [])
+        teach(litellm)
         _litellm = litellm
     return _litellm
+
+
+def teach(litellm) -> None:
+    """LiteLLM drops the effort without a word for a model it doesn't know (1.103.4 knows no Claude 5.5 or 5.6)."""
+    from scribe_bot.ai.router import CHOICES
+    new = [m for m, _ in CHOICES["anthropic"] if m not in litellm.model_cost]
+    litellm.register_model({m: {"litellm_provider": "anthropic", "mode": "chat", "max_output_tokens": 128000,
+                                "supports_reasoning": True, "supports_output_config": True,
+                                "supports_xhigh_reasoning_effort": True, "supports_max_reasoning_effort": True} for m in new})
 
 
 class LiteLLM:
@@ -85,7 +95,7 @@ class LiteLLM:
         self.store = store or KeychainStore()
         self._completion = completion
 
-    def call(self, model: str, system: str, user: str, max_tokens: int = 16000) -> Result:
+    def call(self, model: str, system: str, user: str, max_tokens: int = 16000, effort: str | None = None) -> Result:
         completion = self._completion
         if completion is None:
             lib = load_litellm()
@@ -93,11 +103,14 @@ class LiteLLM:
                 raise ProviderError("LiteLLM is not installed", 500)
             completion = lib.completion
         key = self.store.get(self.secret_ref.removeprefix("scribe-bot."))
+        think: dict = {}
+        if effort:
+            think = {"output_config": {"effort": effort}} if self.name == "anthropic" else {"reasoning_effort": effort}
         t = time.monotonic()
         try:
             resp = completion(model=f"{LITELLM_PREFIX[self.name]}/{model}", api_key=key, max_tokens=max_tokens,
                               timeout=600, num_retries=0,  # the router does fallbacks and records each attempt
-                              messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+                              messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], **think)
         except Exception as e:  # LiteLLM maps provider errors to exceptions carrying status_code
             status = getattr(e, "status_code", None)
             if type(e).__name__ in ("APIConnectionError", "Timeout") and status in (None, 500):
@@ -121,11 +134,13 @@ class Anthropic:
         self.opener = opener
         self.fallbacks = fallbacks
 
-    def call(self, model: str, system: str, user: str, max_tokens: int = 16000) -> Result:
+    def call(self, model: str, system: str, user: str, max_tokens: int = 16000, effort: str | None = None) -> Result:
         body: dict = {"model": model, "max_tokens": max_tokens, "system": system,
                       "messages": [{"role": "user", "content": user}]}
         headers = {"x-api-key": self.store.get(self.secret_ref.removeprefix("scribe-bot.")),
                    "anthropic-version": API_VERSION, "content-type": "application/json"}
+        if effort:
+            body["output_config"] = {"effort": effort}
         if self.fallbacks:
             body["fallbacks"] = "default"
             headers["anthropic-beta"] = FALLBACK_BETA

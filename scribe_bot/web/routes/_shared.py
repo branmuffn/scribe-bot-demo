@@ -14,10 +14,11 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BeforeValidator
 
-from scribe_bot.ai import accounts, costs, extract, jobs as ai_jobs, prompts, router as ai_router
+from scribe_bot.ai import accounts, costs, extract, jobs as ai_jobs, ledger, prompts, router as ai_router
+from scribe_bot.backup.restic import KEEP_MONTHS
 from scribe_bot.backup.trash import TRASH_DAYS, purge_due as trash_purge_due
 from scribe_bot.core.names import first_name
-from scribe_bot.core import cleanup, cleanup_devices, db, queue, machine, people as people_svc, progress, tags as tags_svc, talk
+from scribe_bot.core import cleanup, cleanup_devices, db, queue, machine, people as people_svc, progress, tags as tags_svc, talk, zone
 from scribe_bot.discord_bot import notify, sender
 from scribe_bot.pipeline import control, identify, ingest, merge as merge_svc, pace, peek, recorder_names, voicememo
 from scribe_bot.web import ahead, export, inbox as inbox_svc, undo
@@ -75,41 +76,43 @@ AWAKE = "(r.snoozed_until IS NULL OR r.snoozed_until <= ?)"   # review items not
 REVIEW_FROM = "review_item r LEFT JOIN conversation c ON c.id = r.conversation_id"
 
 
-# Snooze ("Remind me") choices for Needs you items. Times are the M14's local time; stored as UTC ISO like db.now().
+# Snooze ("Remind me") choices for Needs you items. Times are on the reader's clock (zone.py); stored as UTC ISO like db.now().
 EVENING, MORNING = time(18), time(8)
 
 
 def snooze_options(now: datetime | None = None) -> list[tuple[str, str]]:
     """(value, label) for the ⋯ menu. "This evening" only while it's still a while away (before 5 PM)."""
-    now = (now or datetime.now()).astimezone()
+    now = zone.local(now)
+    there = f", {zone.away()}" if zone.away() else ""   # "8 AM, Tokyo time" while the M14 is elsewhere
     monday = now.date() + timedelta(days=(7 - now.weekday()) % 7 or 7)
-    return [("1h", "In 1 hour"), *([("evening", "This evening (6 PM)")] if now.hour < 17 else []),
-            ("tomorrow", "Tomorrow morning (8 AM)"), ("monday", f"Next Monday, {monday:%b} {monday.day} (8 AM)")]
+    return [("1h", "In 1 hour"), *([("evening", f"This evening (6 PM{there})")] if now.hour < 17 else []),
+            ("tomorrow", f"Tomorrow morning (8 AM{there})"), ("monday", f"Next Monday, {monday:%b} {monday.day} (8 AM{there})")]
 
 
 def snooze_until(choice: str, at: str = "", now: datetime | None = None) -> str:
     """When a snoozed item comes back. choice: 1h, evening, tomorrow, monday, or pick (at = 'YYYY-MM-DDTHH:MM', local)."""
-    now = (now or datetime.now()).astimezone()
+    now = zone.local(now)
     today = now.date()
     if choice == "1h":
         t = now + timedelta(hours=1)
     elif choice == "pick":
         try:
-            t = datetime.fromisoformat(at).astimezone()   # naive = local time (DST-aware)
+            t = zone.local(datetime.fromisoformat(at))   # naive = local time (DST-aware)
         except ValueError:
             raise HTTPException(400, "Pick a date and time")
         if t <= now:
             raise HTTPException(400, "Pick a time in the future")
     elif choice == "evening" and now.time() < EVENING:
-        t = datetime.combine(today, EVENING).astimezone()
+        t = zone.local(datetime.combine(today, EVENING))
     elif choice == "monday":
-        t = datetime.combine(today + timedelta(days=(7 - today.weekday()) % 7 or 7), MORNING).astimezone()
+        t = zone.local(datetime.combine(today + timedelta(days=(7 - today.weekday()) % 7 or 7), MORNING))
     else:   # tomorrow (and "evening" once it's past 6 PM)
-        t = datetime.combine(today + timedelta(days=1), MORNING).astimezone()
+        t = zone.local(datetime.combine(today + timedelta(days=1), MORNING))
     return t.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 templates.env.globals["snooze_options"] = snooze_options
+templates.env.globals["backup_months"] = KEEP_MONTHS
 
 
 TASKS_PER_PAGE = 100   # the rest behind "Show more": keeps big lists under the page-speed budget
@@ -183,7 +186,7 @@ def day_clauses(start: str | None, end: str | None) -> list[tuple[str, str]]:
         try:
             midnight = datetime.combine(date.fromisoformat((day or "")[:10]) + timedelta(days=extra), datetime.min.time())
             out.append((f"datetime(coalesce(c.started_at, c.created_at)) {op} ?",
-                        midnight.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")))
+                        zone.local(midnight).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")))
         except (ValueError, OverflowError):
             continue
     return out
@@ -191,8 +194,8 @@ def day_clauses(start: str | None, end: str | None) -> list[tuple[str, str]]:
 
 def render(request: Request, name: str, nav: str, conn: sqlite3.Connection | None = None, **ctx) -> HTMLResponse:
     area = area_of(request)
-    page = {"nav": nav, "area": area, "area_used": name in AREA_PAGES and not ctx.get("trash"), "today": date.today().isoformat(), "now_iso": db.now(),
-            "toast": NOTES.get(request.query_params.get("note", "")), "today_label": date.today().strftime("%A, %B %-d")}
+    page = {"nav": nav, "area": area, "area_used": name in AREA_PAGES and not ctx.get("trash"), "today": zone.today().isoformat(), "now_iso": db.now(),
+            "toast": NOTES.get(request.query_params.get("note", "")), "today_label": zone.today().strftime("%A, %B %-d")}
     if conn:   # the header, tab bar and sidebar counts every page shows
         m14 = machine.needs_attention(conn)
         notify.tidy(conn)   # done things leave the bell before its count is read
@@ -222,8 +225,12 @@ def gone_mark(conn: sqlite3.Connection) -> int:
 def gone(since: int = 0, conn: sqlite3.Connection = Conn) -> JSONResponse:
     """B7 (Brian, 2026-11-25): what was removed since this page was drawn, on any device: kinds and ids only, no
     content. app.js asks every 25 s (it's also the keep-alive) and takes those rows off the screen."""
-    rows = conn.execute("SELECT id, kind, ref_id FROM removal WHERE id > ? ORDER BY id LIMIT 200", (since,)).fetchall()
-    last = rows[-1][0] if rows else gone_mark(conn)
+    mark = gone_mark(conn)
+    rows = conn.execute("SELECT id, kind, ref_id FROM removal r WHERE id > ? AND id <= ? AND NOT (CASE kind "   # Undo brought it back: nothing to take away
+                        "WHEN 'task' THEN EXISTS (SELECT 1 FROM task WHERE id = r.ref_id AND status != 'dropped') "
+                        "WHEN 'talk' THEN EXISTS (SELECT 1 FROM conversation WHERE id = r.ref_id AND deleted_at IS NULL) "
+                        "WHEN 'person' THEN EXISTS (SELECT 1 FROM person WHERE id = r.ref_id) ELSE 0 END) ORDER BY id LIMIT 200", (since, mark)).fetchall()
+    last = rows[-1][0] if len(rows) == 200 else mark
     return JSONResponse({"last": last, "gone": [{"k": r[1], "id": r[2]} for r in rows]},
                         headers={"Cache-Control": "no-store"})
 
@@ -267,7 +274,8 @@ def status_sheet(request: Request, conn: sqlite3.Connection = Conn):
 @router.get("/cleanup", response_class=HTMLResponse)
 def cleanup_page(request: Request, conn: sqlite3.Connection = Conn):
     """Delete-from-your-devices checklist (Brian, 2026-11-21), grouped by device."""
-    return render(request, "cleanup.html", "more", conn, rows=cleanup_devices.checklist(conn), devices=cleanup_devices.DEVICES)
+    return render(request, "cleanup.html", "more", conn, rows=cleanup_devices.checklist(conn), devices=cleanup_devices.DEVICES,
+                  ask=cleanup_devices.counts(conn).get("ask", 0))
 
 
 @router.post("/cleanup/answer")
@@ -308,7 +316,7 @@ def notifications_page(request: Request, tab: str = "current", sent: int = 0, n:
         set_setting(conn, "notifications_seen_at", db.now())
     return render(request, "notifications.html", "more", conn, rows=rows, total=total, seen=seen, tab=tab,
                   n_current=n_current, n_dismissed=n_dismissed, sent=bool(sent),
-                  quiet=sender.in_quiet_hours(datetime.now().astimezone()))
+                  quiet=sender.in_quiet_hours(zone.on_phone(conn)))
 
 
 @router.post("/notifications/{nid}/dismiss")
@@ -368,6 +376,7 @@ NOTES = {
     # U1 (Brian, 2026-11-25): the Summarize note ran off the phone screen. Notes stay short (PREFERENCES §3) and wrap.
     "transcribing": "Started transcribing. It shows under Talks › Processing.",
     "summarizing": "Started summarizing. The talk shows Summarizing until it's ready.",
+    "voice-merged": "Named here. The voice can't be learned from a merged talk.",
     # D-11: the public demo (scribe-bot-demo on Vercel) runs none of these; the button ends in one of these notes
     "demo-ai": "Demo: the AI doesn't run here. Nothing was sent or charged.",
     "demo-run": "Demo: nothing is transcribed or summarized here. Nothing was sent.",
@@ -432,12 +441,12 @@ def unindex(conn: sqlite3.Connection, kind: str, ref_id: int) -> None:
 
 def local_midnight() -> str:
     """The start of today on the M14's clock, as UTC ISO: what "today" means on Costs and in Settings."""
-    return datetime.combine(date.today(), time()).astimezone(timezone.utc).isoformat(timespec="seconds")
+    return zone.local(datetime.combine(zone.today(), time())).astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 def month_start() -> str:
-    d = datetime.now(timezone.utc)
-    return d.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+    """The 1st on the M14's clock, as the monthly cap counts it (until 2027-01-01 it turned over at midnight in London)."""
+    return ledger.month_bounds()[0]
 
 
 def spend(conn: sqlite3.Connection, since: str) -> float:
@@ -453,7 +462,7 @@ def people_pick(request: Request, sid: int = 0, cid: int = 0, conn: sqlite3.Conn
     """The person picker (Brian picked A, 2026-11-22 night): everyone A-Z with how often they appear, plus up to 5
     suggestions: a voice match for this speaker, people from talks the same week, then the people named most often."""
     rows = conn.execute(
-        "SELECT p.id, p.name, count(DISTINCT s.conversation_id) AS n, max(coalesce(c.started_at, c.created_at)) AS last "
+        "SELECT p.id, p.name, count(DISTINCT c.id) AS n, max(coalesce(c.started_at, c.created_at)) AS last "
         "FROM person p LEFT JOIN speaker s ON s.person_id = p.id LEFT JOIN conversation c ON c.id = s.conversation_id AND c.deleted_at IS NULL "
         "WHERE p.stands_for_speaker IS NULL GROUP BY p.id ORDER BY p.name COLLATE NOCASE").fetchall()
     def sub(r):
@@ -576,8 +585,8 @@ def overnight_seen(conn: sqlite3.Connection) -> None:
     """The card leaves Today, and a copy goes to Notifications › Dismissed so it can be opened again later
     (Brian, 2026-11-22). App only, never Discord; once per morning."""
     card = overnight_card(conn)
-    set_setting(conn, "overnight_seen", date.today().isoformat())
-    if card:
+    if card:   # only what was there: at 12:10 AM it is still yesterday's, and the morning's card has to come
+        set_setting(conn, "overnight_seen", date.today().isoformat())
         nid = notify.enqueue(conn, "bot", f"Overnight: {card['headline']} ({card['hours']} h of audio)"
                              + (f", {card['bad']} failed" if card["bad"] and card["ok"] else ""),
                              f"/conversations?night={date.today().isoformat()}", discord=False)
@@ -725,6 +734,11 @@ def confirmed(confirm: str) -> bool:
 
 def _talk_ids(ids: str) -> list[int]:
     return _id_list(ids)[:200]
+
+
+def typed_new(conn: sqlite3.Connection, new_name: str) -> bool:
+    """Will this typed name make a new person? Then Undo takes the person away again (2027-01-01: a wrong name stayed)."""
+    return bool(new_name.strip()) and people_svc.find(conn, new_name.strip()) is None
 
 
 def person_from_form(conn: sqlite3.Connection, person_id: int | None, new_name: str) -> int:

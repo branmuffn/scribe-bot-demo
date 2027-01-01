@@ -135,8 +135,12 @@ def test_tap_then_tap_back_gives_hi_hi_how_are_you(env):
 def test_flip_needs_a_pick_with_three_people_and_keeps_task_links(env):
     client, conn, _ = env
     sid = setup_line(conn)
-    if one(conn, "SELECT count(DISTINCT speaker_id) FROM segment WHERE conversation_id = 1") > 2:
-        assert client.post(f"/segments/{sid}/flip", data={"at": 1}).status_code == 400
+    third = conn.execute("INSERT INTO speaker (conversation_id, cluster, talk_seconds) VALUES (1, 77, 3)").lastrowid
+    conn.execute("UPDATE segment SET speaker_id = CASE WHEN idx = 0 THEN ? WHEN idx % 2 = 0 THEN 1 ELSE 2 END WHERE conversation_id = 1", (third,))
+    assert one(conn, "SELECT count(DISTINCT speaker_id) FROM segment WHERE conversation_id = 1") == 3
+    before = state(conn)
+    r = client.post(f"/segments/{sid}/flip", data={"at": 1})
+    assert r.status_code == 400 and "Pick who said it" in r.text and state(conn) == before
     two_person(conn)
     client.post(f"/segments/{sid}/flip", data={"at": 2})
     piece = one(conn, "SELECT id FROM segment WHERE conversation_id = 1 AND idx = 2")

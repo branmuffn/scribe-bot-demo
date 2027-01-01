@@ -1,6 +1,6 @@
 """Health check for the deploy script and the Status page (M1): numbers and states only, never content.
 
-Unhealthy (non-zero exit) when the database can't be opened or has unapplied migrations, or the disk is over 85% used.
+Unhealthy (non-zero exit) when the database can't be opened or has unapplied migrations, or less than 2 GB is free.
 Running on battery is reported but isn't a deploy failure (the on-battery alert handles that).
 """
 from __future__ import annotations
@@ -16,6 +16,7 @@ from scribe_bot.core import db
 from scribe_bot.core.settings import Settings
 
 DISK_ALERT_PCT = 85
+DISK_MIN_GB = 2
 Runner = Callable[..., subprocess.CompletedProcess]
 
 
@@ -62,5 +63,7 @@ def database(path: Path) -> dict:
 def check(settings: Settings, run: Runner = subprocess.run) -> dict:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     result = {"db": database(settings.db_path), "disk": disk(settings.data_dir), "power": power(run)}
-    result["ok"] = result["db"]["ok"] and result["disk"]["ok"]
+    # Over 85% full is a warning of its own (disk.ok, and Discord says it). Only a disk that is really full makes Scribe Bot
+    # unwell: at 86% every good new version was rolled back, and "web app or worker down" was sent (2027-01-01).
+    result["ok"] = result["db"]["ok"] and result["disk"]["free_gb"] >= DISK_MIN_GB
     return result

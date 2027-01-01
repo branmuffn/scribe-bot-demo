@@ -80,13 +80,25 @@
   {{ m.section("", id="ai") }}
   <div class="card">
     <div class="item"><div class="item-main"><div class="item-title">Meetings</div>
-      <div class="item-sub">Speech and speakers on {{ machine_label() }} · summary, tasks and people notes by the model you pick below</div></div>
+      <div class="item-sub">Speech and speakers on {{ machine_label() }} · summary, tasks and people notes by the models you pick below</div></div>
       <span class="badge badge-cloud">{{ m.icon("cloud") }}Cloud default</span></div>
     <div class="item"><div class="item-main"><div class="item-title">Transcript only</div>
       <div class="item-sub">Never leaves {{ machine_label() }}. Summarize the talk any time later.</div></div>
       <span class="badge badge-outline">Local</span></div>
   </div>
-  <h2 class="sub-head">Who writes your meeting notes</h2>
+  {% for job in ai.jobs %}
+  <h2 class="sub-head">{{ job.title }}</h2>
+  <form method="post" action="/settings/ai-pick" class="card ai-pick" aria-label="{{ job.title }}">
+    <input type="hidden" name="job" value="{{ job.key }}">
+    {% for name, label, now, all in [("provider", "Company", job.provider, job.companies), ("model", "Model", job.model, job.models), ("effort", "Effort", job.effort, job.efforts)] if all %}
+    <label class="field"><span>{{ label }}</span><select name="{{ name }}" onchange="this.form.requestSubmit()">
+      {% if name == "effort" and not now %}<option value="" selected>The model's own</option>{% endif %}
+      {% for k, text in all %}<option value="{{ k }}"{{ ' selected' if k == now }}>{{ text }}</option>{% endfor %}</select></label>
+    {% endfor %}
+    <p class="meta">{{ job.cost }} a talk.{% if loop.first %} A bigger model or more effort costs more. Your monthly cap still holds.{% endif %}</p>
+  </form>
+  {% endfor %}
+  <details class="fold-sec ai-ready"><summary class="section-head"><span class="chev">{{ m.icon("chev") }}</span><h2>Ready-made choices</h2></summary>
   <form method="post" action="/settings/profile" class="ai-cards" aria-label="AI model">
     {% for card in ai.cards %}
     <button class="ai-card{{ ' on' if card.on }}" name="profile" value="{{ card.key }}" aria-pressed="{{ 'true' if card.on else 'false' }}">
@@ -94,13 +106,14 @@
       <span><b>{{ card.name }}</b><span class="meta">{{ card.note }} · {{ card.cost }} per meeting{{ ' · key missing' if card.missing }}</span></span></button>
     {% endfor %}
   </form>
+  </details>
   {% if ai.missing %}<p class="meta">{# F90 (500 pass): it said "Only models with a connected key are listed" above a model marked "key missing" #}Other models show up here once their key is connected. <a href="/settings/keys">Add a {{ ai.missing|or_list }} key</a></p>{% endif %}
   <h2 class="sub-head">If it fails</h2>
   <div class="card">
     {% if ai.connected > 1 and ai.fallback_key %}
     <div class="item"><div class="item-main"><div class="item-title">Try another company automatically</div>
       <div class="item-sub">If the first model is down or refuses, the next company's model writes the notes.</div></div>
-      <div class="item-actions"><form method="post" action="/settings/profile"><input type="hidden" name="profile" value="{{ ai.fallback_key }}">
+      <div class="item-actions"><form method="post" action="/settings/profile"><input type="hidden" name="profile" value="{{ ai.fallback_key }}"><input type="hidden" name="keep" value="1">
         <button class="btn {{ 'btn-primary' if ai.fallback_on }}" aria-pressed="{{ 'true' if ai.fallback_on else 'false' }}">{{ 'On' if ai.fallback_on else 'Off' }}</button></form></div></div>
     {% else %}
     <div class="item"><div class="item-main"><div class="item-sub">Try another model automatically: available once you connect a second AI company{% if ai.missing %} ({{ ai.missing|or_list }}){% endif %}.</div></div></div>
@@ -109,7 +122,7 @@
   <p class="meta">Saves as soon as you tap. Applies to the next AI run; finished notes stay as they are (use Compare on a talk to try the other model).</p>
   <div class="card">
     {% if offline %}<div class="item"><div class="item-main"><div class="item-title">Offline switch is on</div>
-      <div class="item-sub">No AI runs until it's turned off in <a href="#privacy">Privacy</a></div></div>
+      <div class="item-sub">No AI runs until it's turned off in <a href="/settings/privacy">Privacy</a></div></div>
       <span class="badge badge-warn">On · AI blocked</span></div>{% endif %}
     <div class="item" id="proc-row" data-proc><div class="item-main"><div class="item-title">Processing</div>
       <div class="item-sub">{{ 'Paused: new recordings wait on ' ~ machine_label() if paused else 'New recordings are picked up automatically' }}</div></div>
@@ -263,7 +276,7 @@
       {% else %}<span class="badge badge-bad" title="{{ s.status }}">Failed</span>{% endif %}</div>
     {% else %}{{ m.empty("clock", "No schedules yet") }}{% endfor %}
   </div>
-  <p class="meta" style="margin-top:var(--s2)">Quiet hours 11 PM–7 AM. Anything missed while {{ machine_label() }} was off runs once when it's back.</p>
+  <p class="meta" style="margin-top:var(--s2)">Quiet hours 11 PM–7 AM{{ quiet_zone }}. Anything missed while {{ machine_label() }} was off runs once when it's back.</p>
 </section>
 {% endif %}
 

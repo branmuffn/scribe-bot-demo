@@ -46,11 +46,12 @@ def _failed_twice(conn: sqlite3.Connection, destination: str) -> bool:
 
 
 def monthly_restore_test(conn: sqlite3.Connection, cfg: settings.Settings, run=None, at: datetime | None = None) -> list[dict]:
-    if not restic.restore_test_due(conn, at or datetime.now().astimezone()):
+    at = at or datetime.now().astimezone()
+    if not (due := restic.restore_tests_due(conn, at)):
         return []
-    results = restic.restore_test(conn, cfg, *([run] if run else []))
+    results = restic.restore_test(conn, cfg, *([run] if run else []), only=due)
     for r in results:  # a pass is shown on Status only (no ping, Brian 2026-10-21); a failure alerts
-        if not r["ok"]:
+        if not r["ok"] and restic.restore_failure_is_news(conn, r["destination"]):
             enqueue(conn, "alerts", f"🔴 Monthly restore test from {r['destination']} failed ({r['error']})"[:150], "/settings/backups")
     return results
 

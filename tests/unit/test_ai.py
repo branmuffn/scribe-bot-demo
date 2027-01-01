@@ -233,6 +233,17 @@ def test_parse_extract_accepts_good_and_rejects_bad():
 
 # --- extract_conversation ---
 
+@pytest.mark.parametrize("owner", ["the whole team", "Unassigned", "our group", "All of us", "someone", "?"])
+def test_a_task_nobody_owns_waits_in_the_inbox(conn, owner):
+    """It stood on Brian's own list as his (he chose the Inbox first, 2027-01-01)."""
+    cid, _ = make_conversation(conn)
+    sure = {**GOOD["tasks"][0], "title": "Water the plants", "owner": owner, "confidence": 0.99}
+    extract.extract_conversation(conn, cid, factory=factory([{**GOOD, "tasks": [sure], "waiting_on": []}], []))
+    assert conn.execute("SELECT inbox FROM task WHERE title = 'Water the plants'").fetchone()[0] == 1
+    assert "no clear owner" in conn.execute("SELECT payload FROM review_item WHERE kind = 'inbox'").fetchone()[0]
+    assert not conn.execute("SELECT 1 FROM person WHERE name = ?", (owner,)).fetchone(), "a group is no person"
+
+
 def test_private_conversation_makes_no_call(conn):
     cid, _ = make_conversation(conn, private=1)
     calls = []

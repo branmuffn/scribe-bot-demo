@@ -171,12 +171,21 @@ def run_all(conn: sqlite3.Connection, pipelines: dict[str, Pipeline], jobs_dir: 
     return ran
 
 
+def deleted_for_good(conn: sqlite3.Connection, job_id: int) -> bool:
+    """Brian deleted the talk of this job's recording forever: it waits out its Undo time (purge_at), or it was purged
+    (backup/trash.py marks the recording 'done' then). Its audio goes too, and the later steps can't run without the talk."""
+    return conn.execute("SELECT 1 FROM job j JOIN recording r ON r.id = j.recording_id WHERE j.id = ? AND (r.audio_deleted_at IS NOT NULL "
+                        "OR (r.status = 'done' AND NOT EXISTS (SELECT 1 FROM conversation c WHERE c.recording_id = r.id)) "
+                        "OR EXISTS (SELECT 1 FROM conversation c WHERE c.recording_id = r.id AND c.purge_at IS NOT NULL))", (job_id,)).fetchone() is not None
+
+
 def retry(conn: sqlite3.Connection, job_id: int) -> bool:
     """Try a failed job again from the step that failed (Brian, 2026-11-22: a failed recording could only be cancelled,
-    which threw away the finished transcript). Steps already done are kept. False if the job isn't failed."""
+    which threw away the finished transcript). Steps already done are kept. False if the job isn't failed, or its
+    talk was deleted for good."""
     with transaction(conn):
         row = conn.execute("SELECT status FROM job WHERE id = ?", (job_id,)).fetchone()
-        if not row or row[0] != "failed":
+        if not row or row[0] != "failed" or deleted_for_good(conn, job_id):
             return False
         conn.execute("UPDATE stage_run SET attempts = 0 WHERE job_id = ? AND status = 'failed'", (job_id,))
         conn.execute("UPDATE job SET status = 'pending', error = NULL, updated_at = ? WHERE id = ?", (now(), job_id))

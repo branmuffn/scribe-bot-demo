@@ -75,13 +75,17 @@ def test_status_tiles_offer_pause_when_live(tmp_path):
     c.close()
 
 
-def test_processing_parts_offer_pause(demo):
+def test_processing_parts_offer_pause(env):
     """Since 2026-12-24 the ❚❚ there pauses the processing itself (it only stopped the page's updates)."""
-    today, talks = page(demo, "/"), page(demo, "/conversations")
+    client, conn, _ = env
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    conn.execute("INSERT INTO recording (id, source, original_path, sha256, received_at, status) VALUES (71, 'recorder', '/x71', 'sha71', ?, 'queued')", (now,))
+    conn.execute("INSERT INTO job (kind, recording_id, status, created_at, updated_at) VALUES ('recording', 71, 'pending', ?, ?)", (now, now))
+    today, talks = page(client, "/"), page(client, "/conversations")
     for p, box in ((today, "progress-live"), (talks, "talks-now")):
-        if 'id="%s" hx-get' % box in p:   # only while something is processing (the demo has one)
-            part = p.split('id="%s"' % box)[1].split('id="conv-list"' if box == "talks-now" else 'class="tday"')[0]
-            assert 'action="/processing/pause"' in part and 'aria-label="Pause processing"' in part and "data-live-pause" not in part, box
+        assert 'id="%s" data-proc hx-get' % box in p, box
+        part = p.split('id="%s"' % box)[1].split('id="conv-list"' if box == "talks-now" else 'class="tday"')[0]
+        assert 'action="/processing/pause"' in part and 'aria-label="Pause processing"' in part and "data-live-pause" not in part, box
 
 
 def test_pause_cancels_only_self_refreshes():

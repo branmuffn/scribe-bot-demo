@@ -106,8 +106,8 @@
   <span class="meta">Kept on {{ machine_label() }} only.</span></div>
 {% else %}
 <div class="card">{{ m.empty("search", "Search everything", "Every transcript, summary, task, decision, person and note, all on " ~ machine_label() ~ ".") }}</div>
-<div class="row history-foot"><span class="meta">Search history is {{ 'on: your searches will show here' if history_on else 'off' }}.</span>
+{% if not public_demo %}<div class="row history-foot"><span class="meta">Search history is {{ 'on: your searches will show here' if history_on else 'off' }}.</span>
   <form method="post" action="/search/history/keep"><input type="hidden" name="on" value="{{ 'off' if history_on else 'on' }}">
-    <button class="btn btn-ghost">{{ 'Turn off history' if history_on else 'Turn on history' }}</button></form></div>
+    <button class="btn btn-ghost">{{ 'Turn off history' if history_on else 'Turn on history' }}</button></form></div>{% endif %}
 {% endif %}
 {% endblock %}

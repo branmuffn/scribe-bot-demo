@@ -9,8 +9,10 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import random
 import shutil
 import sqlite3
 import subprocess
@@ -21,6 +23,7 @@ from pathlib import Path
 
 from scribe_bot.core.db import now as utc_now
 from scribe_bot.core.settings import Settings
+from scribe_bot.pipeline import paths
 
 Runner = Callable[..., subprocess.CompletedProcess]
 REPO_FOLDER = "scribe-bot-backup"
@@ -29,7 +32,12 @@ STAGING = "backup-staging"
 # Under the data folder. Only the working copies in jobs/ are left out, not every .wav: a .wav Brian recorded or uploaded
 # is the original (L4: it wasn't in any backup until it was processed).
 EXCLUDES = ["scribe-bot.db", "scribe-bot.db-wal", "scribe-bot.db-shm", "tmp", "jobs/**/*.wav"]
-KEEP = ["--keep-daily", "7", "--keep-weekly", "5", "--keep-monthly", "24"]
+KEEP_MONTHS = 24
+KEEP = ["--keep-daily", "7", "--keep-weekly", "5", "--keep-monthly", str(KEEP_MONTHS)]
+# Old copies count as one line, wherever the data folder stood when they were made. restic's own way is one line per folder: after a
+# move of the data folder the line of the old one would have kept its last copies, with talks deleted since, for good.
+GROUP = ["--group-by", "host,tags"]
+LIMITS = {"backup": 3 * 3600, "forget": 3 * 3600, "restore": 3600}   # seconds; anything else half an hour
 RESTORE_EVERY_DAYS = 28
 BACKUP_STALE_HOURS = 36
 
@@ -67,8 +75,12 @@ def _env(dest: dict) -> dict:
 
 
 def _restic(run: Runner, dest: dict, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    # Never without an end (2026-12-31): the backup runs in the same line as the recordings, so one that hangs on a dead
+    # connection held up everything until somebody restarted the worker.
     try:
-        p = run(["restic", *args], env=_env(dest), capture_output=True, text=True)
+        p = run(["restic", *args], env=_env(dest), capture_output=True, text=True, timeout=LIMITS.get(args[0], 1800))
+    except subprocess.TimeoutExpired as e:
+        raise BackupError(f"restic {args[0]} stopped: no end after {e.timeout / 3600:g} h") from e
     except OSError as e:
         raise BackupError(f"restic not available ({type(e).__name__})") from e
     if check and p.returncode != 0:
@@ -81,6 +93,12 @@ def _unlock(run: Runner, dest: dict) -> None:
     removed it by hand. Plain `unlock` only removes stale locks (their process is gone, or over 30 minutes old), never
     one in use. A new destination has nothing to unlock, so the result doesn't matter."""
     _restic(run, dest, "unlock", check=False)
+
+
+def real_data(cfg: Settings) -> Path:
+    """Where the data really is. Handed a link, restic saves the link and nothing behind it, and calls that a good backup
+    (2026-12-31)."""
+    return Path(cfg.data_dir).resolve()
 
 
 def snapshot_db(cfg: Settings) -> Path:
@@ -135,8 +153,8 @@ def run_backup(conn: sqlite3.Connection, cfg: Settings, run: Runner = subprocess
             _unlock(run, d)
             if _restic(run, d, "cat", "config", check=False).returncode != 0:
                 _restic(run, d, "init")
-            excludes = [a for e in EXCLUDES for a in ("--exclude", str(cfg.data_dir / e))]
-            p = _restic(run, d, "backup", "--json", "--tag", "scribe-bot", *excludes, str(cfg.data_dir))
+            excludes = [a for e in EXCLUDES for a in ("--exclude", str(real_data(cfg) / e))]
+            p = _restic(run, d, "backup", "--json", "--tag", "scribe-bot", *excludes, str(real_data(cfg)))
             nbytes = _summary_bytes(p.stdout)
         except BackupError as e:
             _finish(conn, run_id, f"failed: {e}")
@@ -145,17 +163,40 @@ def run_backup(conn: sqlite3.Connection, cfg: Settings, run: Runner = subprocess
         _finish(conn, run_id, "ok", nbytes)
         results.append({"destination": d["nickname"], "ok": True, "bytes": nbytes})
         try:   # M5: clearing out old copies is its own thing: tonight's backup is safe either way
-            _restic(run, d, "forget", *KEEP, *(["--prune"] if at.weekday() == 6 else []))
+            _restic(run, d, "forget", *GROUP, *KEEP, *(["--prune"] if at.weekday() == 6 else []))
         except BackupError as e:
             results[-1]["tidy_error"] = str(e)
     return results
 
 
-def restore_test(conn: sqlite3.Connection, cfg: Settings, run: Runner = subprocess.run) -> list[dict]:
-    """Restore the database snapshot from each destination into a scratch folder and check that it opens cleanly."""
-    staged = cfg.data_dir / STAGING / "scribe-bot.db"
+def _check_a_sound(run: Runner, d: dict, cfg: Settings, scratch: Path) -> None:
+    """One random talk's sound comes back too, exactly as it is here (until 2026-12-31 only the database was tried)."""
+    folder = str(paths.archive(cfg).resolve())
+    listed = _restic(run, d, "ls", "latest", "--recursive", folder).stdout.splitlines()
+    here = [Path(x) for x in listed if x.startswith(folder + os.sep) and Path(x).is_file()]
+    if not here:
+        return
+    live = random.choice(here)
+    _restic(run, d, "restore", "latest", "--target", str(scratch), "--include", str(live))
+    back = scratch / live.relative_to(live.anchor)
+    if not back.is_file():
+        raise BackupError("a sound file from the backup could not be restored")
+    if _sha256(back) != _sha256(live):
+        raise BackupError("a restored sound file is not the same as the one here")
+
+
+def _sha256(f: Path) -> str:
+    with f.open("rb") as h:
+        return hashlib.file_digest(h, "sha256").hexdigest()
+
+
+def restore_test(conn: sqlite3.Connection, cfg: Settings, run: Runner = subprocess.run, only: list[str] | None = None) -> list[dict]:
+    """Restore the database snapshot from each destination (or only those named) into a scratch folder and check that it opens cleanly."""
+    staged = real_data(cfg) / STAGING / "scribe-bot.db"
     results = []
     for d in destinations(conn):
+        if only is not None and d["nickname"] not in only:
+            continue
         run_id = _start(conn, d["nickname"], "restore_test")
         (cfg.data_dir / "tmp").mkdir(parents=True, exist_ok=True)  # tmp/ is excluded from backups
         scratch = Path(tempfile.mkdtemp(prefix="restore-test-", dir=cfg.data_dir / "tmp"))
@@ -176,6 +217,7 @@ def restore_test(conn: sqlite3.Connection, cfg: Settings, run: Runner = subproce
             if not ok:
                 raise BackupError("restored database failed its integrity check")
             nbytes = restored.stat().st_size
+            _check_a_sound(run, d, cfg, scratch)
         except BackupError as e:
             _finish(conn, run_id, f"failed: {e}")
             results.append({"destination": d["nickname"], "ok": False, "error": str(e)})
@@ -187,9 +229,23 @@ def restore_test(conn: sqlite3.Connection, cfg: Settings, run: Runner = subproce
     return results
 
 
-def restore_test_due(conn: sqlite3.Connection, at: datetime) -> bool:
-    last = conn.execute("SELECT max(finished_at) FROM backup_run WHERE kind = 'restore_test' AND status = 'ok'").fetchone()[0]
-    return last is None or datetime.fromisoformat(last) < at.astimezone(timezone.utc) - timedelta(days=RESTORE_EVERY_DAYS)
+def restore_tests_due(conn: sqlite3.Connection, at: datetime) -> list[str]:
+    """The backup places without a good test for 28 days (one good one used to hide the other)."""
+    good = dict(conn.execute("SELECT destination, max(finished_at) FROM backup_run WHERE kind = 'restore_test' AND status = 'ok' GROUP BY destination").fetchall())
+    old = at.astimezone(timezone.utc) - timedelta(days=RESTORE_EVERY_DAYS)
+    return [d["nickname"] for d in destinations(conn) if not (x := good.get(d["nickname"])) or datetime.fromisoformat(x) < old]
+
+
+def restore_failure_is_news(conn: sqlite3.Connection, destination: str) -> bool:
+    """A place that stays broken is tried every night but told once a week: False when its test also failed in the nights before."""
+    rows = conn.execute("SELECT status FROM backup_run WHERE kind = 'restore_test' AND destination = ? AND finished_at IS NOT NULL "
+                        "ORDER BY id DESC LIMIT -1 OFFSET 1", (destination,)).fetchall()
+    nights = 0
+    for (status,) in rows:
+        if status == "ok":
+            break
+        nights += 1
+    return nights % 7 == 0
 
 
 def status(conn: sqlite3.Connection, at: datetime | None = None) -> dict:

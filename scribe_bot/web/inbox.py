@@ -8,6 +8,7 @@ Plain code, no AI and nothing sent anywhere:
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -36,8 +37,9 @@ SPEAKER = re.compile(r"^\[(.{1,40})\]$")       # Recorder writes "[Speaker 1]" o
 
 
 def norm(name: str) -> str:
-    """'Team Sync _ Demo - Jan 2 at 09_00' and '... - Jan 2 at 09-00' compare equal."""
-    return " ".join(re.findall(r"[a-z0-9]+", name.lower()))
+    """'Team Sync _ Demo - Jan 2 at 09_00' and '... - Jan 2 at 09-00' compare equal. Letters of every script
+    count (with their vowel signs: Thai): only a-z did, so all names in Thai or Chinese were one and the same."""
+    return " ".join("".join(c if unicodedata.category(c)[0] in "LMN" else " " for c in unicodedata.normalize("NFC", name).lower()).split())
 
 
 def transcript_index(folders: list[Path]) -> dict[str, Path]:
@@ -54,8 +56,8 @@ def transcript_index(folders: list[Path]) -> dict[str, Path]:
 
 def find(index: dict[str, Path], title: str | None, original_path: str | None) -> Path | None:
     for name in (Path(original_path).stem if original_path else None, title):
-        if name and norm(name) in index:
-            return index[norm(name)]
+        if name and (key := norm(name)) and key in index:   # no key: nothing but signs ("???"), so it says nothing
+            return index[key]
     return None
 
 

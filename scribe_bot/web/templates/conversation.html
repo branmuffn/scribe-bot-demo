@@ -149,10 +149,7 @@
               + [("processing", "How it was processed"), ("transcript", "Transcript")]) }}
 <div class="conv-grid">
 <div class="conv-items">
-{% if processing and not processing.done %}{# still processing: the live card, refreshed every 5 s (S1) #}
-<div id="conv-progress" data-proc hx-get="{{ request.url.path }}" hx-trigger="every 5s" hx-indicator="this" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
-  <section class="section"><div class="card">{{ m.progress_item(processing, here=True) }}</div><div class="live-row">{{ m.live_pause() }}</div></section></div>
-{% endif %}
+{% include "_conv_progress.html" %}
 {% if bare %}{# no AI notes: one short card instead of empty headings (Brian, 2026-11-21) #}
 <section class="section" id="sec-plain">
   <div class="card pad plain-card">
@@ -195,12 +192,15 @@
 {% if takeaways %}
 Key points:
 {% for t in takeaways %}- {{ t }}
-{% endfor %}{% endif %}{% if mine %}
+{% endfor %}{% endif %}{% set open_mine = mine|selectattr('status', 'equalto', 'open')|list %}{% set open_theirs = theirs|selectattr('status', 'equalto', 'open')|list %}{% if open_mine %}
 Brian will:
-{% for t in mine %}- {{ t.title }}{% if t.due %} (by {{ t.due|day }}){% endif %}
-{% endfor %}{% endif %}{% if theirs %}
+{% for t in open_mine %}- {{ t.title }}{% if t.due %} (by {{ t.due|day }}){% endif %}
+{% endfor %}{% endif %}{% if open_theirs %}
 Others will:
-{% for t in theirs %}- {{ t.owner_name }}: {{ t.title }}{% if t.due %} (by {{ t.due|day }}){% endif %}
+{% for t in open_theirs %}- {{ t.owner_name }}: {{ t.title }}{% if t.due %} (by {{ t.due|day }}){% endif %}
+{% endfor %}{% endif %}{% set did = (mine + theirs)|selectattr('status', 'equalto', 'done')|rejectattr('closed_as', 'equalto', 'not_needed')|list %}{% if did %}
+Done:
+{% for t in did %}- {{ t.title }}
 {% endfor %}{% endif %}{% if decisions %}
 Decisions:
 {% for d in decisions %}- {{ d.text }}

@@ -52,9 +52,9 @@ def test_lists_have_date_headings_and_talks_open_quickly(env):
     client, conn, _ = env
     assert 'class="list-head"' in client.get("/conversations").text
     cid = one(conn, "SELECT id FROM conversation WHERE summary IS NOT NULL AND summary != '' LIMIT 1")
-    if cid:
-        page = client.get(f"/conversations/{cid}").text
-        assert page.count("<div") == page.count("</div>")   # the page's boxes still close after the old card was taken out (12-22)
+    assert cid
+    page = client.get(f"/conversations/{cid}").text
+    assert page.count("<div") == page.count("</div>")   # the page's boxes still close after the old card was taken out (12-22)
 
 
 def test_school_and_other_areas(env):

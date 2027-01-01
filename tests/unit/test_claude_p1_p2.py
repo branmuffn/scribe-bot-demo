@@ -131,7 +131,7 @@ def test_every_page_script_parses():
     import pytest
     node = shutil.which("node")
     if not node:
-        pytest.skip("node is not installed here")
+        __import__("jsrun").no_node()
     for js in sorted((WEB / "static").glob("*.js")):
         r = subprocess.run([node, "--check", str(js)], capture_output=True, text=True)
         assert r.returncode == 0, (js.name, r.stderr[-400:])

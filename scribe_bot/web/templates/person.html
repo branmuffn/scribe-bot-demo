@@ -31,6 +31,7 @@
 <div class="action-panel" id="pa-edit" hidden>
   <form method="post" action="/people/{{ p.id }}/edit" hx-post="/people/{{ p.id }}/edit" hx-trigger="change" hx-swap="none" data-autosave
         style="display:grid;gap:var(--s3);max-width:32rem">
+    <input type="hidden" name="only" value="" data-only>
     <label class="field"><span>Name</span><input name="name" value="{{ p.name|keep }}" required></label>
     <label class="field"><span>Aliases</span><input name="aliases" value="{{ aliases|keep }}" placeholder="Comma separated"></label>
     <label class="field"><span>Area</span><select name="area">{% for a, l in [("both", "Any"), ("work", "Work"), ("personal", "Home"), ("school", "School"), ("other", "Other")] %}<option value="{{ a }}" {{ 'selected' if p.area == a }}>{{ l }}</option>{% endfor %}</select></label>

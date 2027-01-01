@@ -15,6 +15,14 @@ from scribe_bot.core.db import now
 # pings on #scribe-bot, "New recording waiting for your OK" and "Ready". Processing started and briefings pass
 # discord=False and stay in the app's 🔔 list.
 DISCORD_CHANNELS = ("alerts", "bot")
+TITLE_MAX = 150   # a longer one is never posted (sender.py): it may hold content
+
+
+def fit(before: str, name: str, after: str = "") -> str:
+    """A note with a name in it, the name cut so that the whole fits: a busy talk with a long title had its "Ready" held back
+    for good, because the counts came on top (2027-01-01)."""
+    room = max(TITLE_MAX - len(before) - len(after), 1)
+    return before + (name if len(name) <= room else name[:room - 1].rstrip() + "…") + after
 
 
 def enqueue(conn: sqlite3.Connection, channel: str, title: str, link: str | None = None, discord: bool = True) -> int:

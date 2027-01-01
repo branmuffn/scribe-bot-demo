@@ -19,7 +19,7 @@ def week(request: Request, conn: sqlite3.Connection) -> dict:
     since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
     a, args = area_clause(area_of(request), "c.area")
     ta, targs = area_clause(area_of(request), "t.area")
-    first = (date.today() - timedelta(days=7)).isoformat()
+    first = (zone.today() - timedelta(days=7)).isoformat()
     from_day, at = day_clauses(first, None)[0]   # the same whole days as the list the tile opens
     return {"since": first, "speaking": talk.speaking_trend(conn, 7),
             "conversations": conn.execute("SELECT count(*) FROM conversation c WHERE c.deleted_at IS NULL "
@@ -44,7 +44,7 @@ def _when_label(day: str, today: date) -> str:
 def your_day(conn: sqlite3.Connection, area: str, overdue_theirs: list[dict], now: datetime | None = None) -> dict:
     """L7 (Brian picked C2a, 2026-12-08): the day in time order. What's late first (your oldest overdue task, the oldest
     late promise to you), then what you recorded today by time, then a Now line, then what's due today and the next 2."""
-    now = (now or datetime.now()).astimezone()
+    now = zone.local(now)
     today = now.date()
     iso = today.isoformat()
     a, args = area_clause(area, "t.area")
@@ -109,7 +109,7 @@ def overnight_dismiss(request: Request, conn: sqlite3.Connection = Conn):
 def today_page(request: Request, conn: sqlite3.Connection = Conn):
     area = area_of(request)
     a, args = area_clause(area, "t.area")
-    today = date.today().isoformat()
+    today = zone.today().isoformat()
     due = conn.execute(
         "SELECT t.*, coalesce(nullif(c.short_title, ''), c.title) AS conv_title, "
         "(SELECT idx FROM segment g WHERE g.id = t.source_segment_id) AS line "   # F96: its link jumped to "#L" (no line)
@@ -250,14 +250,14 @@ def processing_history(request: Request, conn: sqlite3.Connection = Conn):
     rows = []
     active = {p["job_id"]: p for p in progress.active_jobs(conn)}   # B39: queue-aware times
     for j in conn.execute("SELECT j.id, j.status, j.payload, j.created_at, j.updated_at, j.recording_id, r.title AS rec_title, "
-                          "r.duration_s, c.id AS cid, c.title, c.private, c.deleted_at, c.summary, pk.text AS peek FROM job j "
+                          "r.duration_s, r.status AS rec_status, r.audio_deleted_at, c.id AS cid, c.title, c.private, c.deleted_at, c.purge_at, c.summary, pk.text AS peek FROM job j "
                           "LEFT JOIN recording r ON r.id = j.recording_id LEFT JOIN conversation c ON c.recording_id = j.recording_id "
                           "LEFT JOIN recording_peek pk ON pk.recording_id = j.recording_id "   # F88: was 2 reads a row
                           "WHERE j.kind = 'recording' ORDER BY j.id DESC LIMIT 60"):
         pay = json.loads(j["payload"] or "{}")
         first = conn.execute("SELECT min(started_at) FROM stage_run WHERE job_id = ?", (j["id"],)).fetchone()[0]
         p = active.get(j["id"]) if j["status"] in ("running", "pending") else None
-        rows.append({"id": j["id"], "status": j["status"], "cid": j["cid"] if not j["deleted_at"] else None,
+        rows.append({"id": j["id"], "status": j["status"], "gone": bool(j["audio_deleted_at"] or j["purge_at"]) or (j["rec_status"] == "done" and j["cid"] is None), "cid": j["cid"] if not j["deleted_at"] else None,
                      "title": j["title"] or progress._quick((j["peek"] or "").strip()) or j["rec_title"] or "Recording",
                      "preview": progress._preview((j["peek"] or "").strip()), "minutes": round((j["duration_s"] or 0) / 60),
                      "ai": bool(j["summary"]) or (j["status"] != "done" and pay.get("ai") is not False and not j["private"]), "sent": j["created_at"], "started": first,

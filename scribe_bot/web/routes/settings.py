@@ -25,13 +25,34 @@ SHORT_PROVIDER = {"anthropic": "Claude", "google": "Gemini", "openai": "ChatGPT"
 FALLBACK_OF = {"all_claude": "quality_mix", "quality_mix": "all_claude"}
 
 
+TYPICAL_TALK_TOKENS = (9_000, 2_000)   # 40 minutes: what goes in, what comes back
+
+
+def ai_picks(conn: sqlite3.Connection, connected: set[str]) -> list[dict]:
+    """His picks in Settings (2027-01-01): for each job the company, the exact model and the effort."""
+    jobs = []
+    for job, title in ai_router.JOBS.items():
+        chain = ai_router.names_chain(conn) if job == "names" else ai_router.task_config(conn, "extract")["chain"]
+        provider, model = chain[0][:2]
+        effort = ai_router.effort_of(chain[0])
+        size = TYPICAL_TALK_TOKENS if job == "extract" else (400, 200)
+        usd = costs.prices.cost(model, size[0], int(size[1] * costs.EFFORT_FACTOR.get(effort, 1)))
+        names = dict(ai_router.CHOICES[provider])
+        jobs.append({"key": job, "title": title, "provider": provider, "model": model, "effort": effort,
+                     "companies": [(k, SHORT_PROVIDER[k]) for k, _ in PROVIDERS if k in connected or k == provider],
+                     "models": list(names.items()) + ([] if model in names else [(model, model_label(model))]),
+                     "efforts": [(e, ai_router.EFFORT_NAMES[e]) for e in ai_router.EFFORTS[provider]],
+                     "cost": "Less than a cent" if usd < 0.0095 else f"About {usd * 100:.0f} cent{'s' if round(usd * 100) != 1 else ''}"})
+    return jobs
+
+
 def ai_cards(conn: sqlite3.Connection, providers: list[dict], current: str) -> dict:
     connected = {p["key"] for p in providers
                  if any(a["enabled"] and a.get("key_present") is not False for a in p["accounts"])}
     avg = {r[0]: r[1] for r in conn.execute(
         "SELECT model, sum(cost_usd) / count(DISTINCT conversation_id) FROM ledger_entry "
         "WHERE task = 'extract' AND status = 'ok' AND conversation_id IS NOT NULL GROUP BY model")}
-    first = ai_router.PROFILES.get(current, {}).get("chains", {}).get("extract", [[None, None]])[0][1]
+    first = None if ai_router.pick(conn, "extract") else ai_router.PROFILES[current]["chains"]["extract"][0][1]
     cards = []
     for key, (prov, model), note, guess in AI_CARDS:
         if prov not in connected and key != current:
@@ -40,7 +61,7 @@ def ai_cards(conn: sqlite3.Connection, providers: list[dict], current: str) -> d
         cards.append({"key": key, "name": ai_router.MODEL_NAMES.get(model, model), "note": note,
                       "cost": f"about ${usd:.3f}".rstrip("0") if usd < 0.01 else f"about ${usd:.2f}",
                       "on": model == first, "missing": prov not in connected})
-    return {"cards": cards, "connected": len(connected), "fallback_on": current in ("quality_mix", "budget_mix"),
+    return {"jobs": ai_picks(conn, connected), "cards": cards, "connected": len(connected), "fallback_on": current in ("quality_mix", "budget_mix"),
             "fallback_key": FALLBACK_OF.get(current), "missing": [SHORT_PROVIDER[k] for k, _ in PROVIDERS if k not in connected]}
 
 
@@ -118,7 +139,7 @@ def settings_page(request: Request, group: str = "home", tested: int | None = No
                   backups=conn.execute("SELECT * FROM backup_run ORDER BY started_at DESC LIMIT 20").fetchall(),
                   schedules=sorted(conn.execute("SELECT * FROM schedule_run").fetchall(),
                                    key=lambda r: list(SCHEDULE_INFO).index(r["job_name"]) if r["job_name"] in SCHEDULE_INFO else 99),
-                  schedule_info=SCHEDULE_INFO,
+                  schedule_info=SCHEDULE_INFO, quiet_zone=f", {zone.label(z)}" if (z := zone.phone(conn)) else "",
                   glossary=glossary)
 
 
@@ -128,16 +149,16 @@ CONSOLE_USAGE_URL = "https://console.anthropic.com/settings/usage"
 def cost_days(conn: sqlite3.Connection, days: int = 30) -> dict:
     """B19 (Brian picked ⭐, 2026-11-25): the last 30 days of AI spend, one bar a day (the M14's own days), split by
     account. Spend matched to the Anthropic console and key tests (no account) count as "Other"."""
-    end = date.today()
+    end = zone.today()
     start = end - timedelta(days=days - 1)
-    since = datetime.combine(start, time()).astimezone(timezone.utc).isoformat(timespec="seconds")
+    since = zone.local(datetime.combine(start, time())).astimezone(timezone.utc).isoformat(timespec="seconds")
     rows = conn.execute("SELECT l.time, l.cost_usd, a.nickname FROM ledger_entry l LEFT JOIN account a ON a.id = l.account_id "
                         "WHERE l.time >= ? AND l.cost_usd > 0", (since,)).fetchall()
     per: dict[date, dict[str, float]] = {}
     names: dict[str, float] = {}
     for t, usd, nick in rows:
         try:
-            d = datetime.fromisoformat(t.replace("Z", "+00:00")).astimezone().date()
+            d = zone.local(datetime.fromisoformat(t.replace("Z", "+00:00"))).date()
         except ValueError:
             continue
         if d < start or d > end:
@@ -243,12 +264,29 @@ def test_account(request: Request, aid: int, confirm: str = Form(""), conn: sqli
 
 
 @router.post("/settings/profile")
-def set_profile(request: Request, profile: str = Form(...), conn: sqlite3.Connection = Conn):
-    """Router profile (SPEC §8.2): which provider and models each AI task uses."""
+def set_profile(request: Request, profile: str = Form(...), keep: int = Form(0), conn: sqlite3.Connection = Conn):
+    """Router profile (SPEC §8.2): which provider and models each AI task uses. A ready-made choice replaces his own
+    pick for the notes; the switch "Try another company" keeps it (keep=1)."""
     try:
         ai_router.set_profile(conn, profile)
     except ValueError:
         raise HTTPException(400, "Unknown profile")
+    if not keep:
+        ai_router.clear_pick(conn, "extract")
+    return back(request, "/settings/ai")
+
+
+@router.post("/settings/ai-pick")
+def set_ai_pick(request: Request, job: str = Form(...), provider: str = Form(...), model: str = Form(...), effort: str = Form(""),
+                conn: sqlite3.Connection = Conn):
+    """The exact model and effort for one job. Another company: its first model, because the old one isn't theirs."""
+    offered = ai_router.CHOICES.get(provider)
+    if not offered or job not in ai_router.JOBS:
+        raise HTTPException(400, "Unknown company or job")
+    fallback = ai_router.falls_back(conn)
+    ai_router.set_pick(conn, job, model if model in dict(offered) else offered[0][0], effort or None)
+    if job == "extract":
+        ai_router.set_profile(conn, "quality_mix" if fallback else "all_claude")
     return back(request, "/settings/ai")
 
 
@@ -294,7 +332,7 @@ def processing_retry(request: Request, job_id: int, conn: sqlite3.Connection = C
     if stop := demo_stop(request, "run", "/processing"):
         return stop
     if not queue.retry(conn, job_id):
-        raise HTTPException(409, "Only a failed recording can be tried again.")
+        raise HTTPException(409, "Only a failed recording that you haven't deleted can be tried again.")
     return back(request, "/processing")
 
 
@@ -303,7 +341,7 @@ def processing_cancel(request: Request, job_id: int, conn: sqlite3.Connection = 
     """Back to the Inbox, half-done files deleted (only while paused and before the transcript is saved)."""
     rec_id = control.cancel(conn, job_id, request.app.state.cfg.jobs_dir)
     if rec_id is None:
-        raise HTTPException(409, "That one can't be cancelled now (it's running or nearly done). Pause it first.")
+        raise HTTPException(409, "That one can't be cancelled now (it's running, nearly done or deleted). Pause it first.")
     return RedirectResponse(f"/inbox#rec-{rec_id}", status_code=303)
 
 

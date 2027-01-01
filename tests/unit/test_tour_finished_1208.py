@@ -47,7 +47,7 @@ def test_inbox_step_text_follows_the_processing_mode():
 
 
 def test_s1_live_processing_views_refresh_every_5_seconds():
-    for f in ("_progress.html", "_talks_now.html", "conversation.html"):
+    for f in ("_progress.html", "_talks_now.html", "_conv_progress.html"):
         t = (WEB / "templates" / f).read_text()
         assert 'hx-trigger="every 5s"' in t and "every 15s" not in t, f
 

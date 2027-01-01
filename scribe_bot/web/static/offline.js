@@ -27,11 +27,12 @@
   var down = onOffline || !navigator.onLine;   // the offline page opened because the M14 was slow or away: not "online" until it answers
   var VERSION = ((document.currentScript || {}).src || "").split("?v=")[1] || "";
   var KEPT = "Saved on this phone. It will be sent when you're back online.";
-  // Only a page of this very site: a browser reads "/\\evil.com" and "/<tab>/evil.com" as another one (2026-12-30).
+  // Only a page of this very site: a browser reads "/\\evil.com" and "/<tab>/evil.com" as another one (2026-12-30), and the
+  // path of "/.//evil.com" comes out as "//evil.com" (2027-01-01).
   function ownPage(f) {
     try {
       var u = new URL(f, location.origin);
-      return f.charAt(0) === "/" && u.origin === location.origin && u.pathname.indexOf("/offline/") !== 0 ? u.pathname + u.search + u.hash : "";
+      return f.charAt(0) === "/" && u.origin === location.origin && !/^\/(\/|offline\/)/.test(u.pathname) ? u.pathname + u.search + u.hash : "";
     } catch (_) { return ""; }
   }
   var asked = ownPage(onOffline && (location.pathname === "/offline/start" ? "/" : new URLSearchParams(location.search).get("f")) || ""), first = !!asked, busy = first;   // busy: the live page is on its way
@@ -41,7 +42,8 @@
   function set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (_) { return false; } }
   function json(k, or) { try { return JSON.parse(get(k)) || or; } catch (_) { return or; } }
 
-  // ---- The ticks kept on this phone: { id, url, at (when he tapped), busy (being sent since), tried, tries (errors), next (not before), direct (being made now, by its own page) }
+  // ---- The ticks kept on this phone: { id, url, at (when he tapped), busy (being sent since), tried, tries (errors), next (not before), direct (being made now, by its own page),
+  //   seen (the M14 may have an earlier tick of this task), was (the kept ticks a direct one took the place of) }
   function taskOf(url) { return QUEUEABLE.exec(url)[1]; }
   function opposite(url) { return url.replace(/(done|reopen)$/, function (w) { return w === "done" ? "reopen" : "done"; }); }
   function queue() {
@@ -60,7 +62,7 @@
     var sending = was && isBusy(was);
     if (was && !sending) q.splice(q.indexOf(was), 1);
     // The opposite of a tick the M14 can't have seen: nothing to send. If it may have seen it, the new one is sent too.
-    if (!was || sending || was.tried) q.push(fresh(url));
+    if (!was || sending || was.tried || was.seen) q.push(Object.assign(fresh(url), was && !sending ? { seen: 1 } : {}));
     if (!setQueue(q)) return false;
     render(); if (!down) flush();
     return true;
@@ -68,15 +70,15 @@
   function begin(url) {   // a tick this page is about to send itself: written down first
     var q = queue(), t = taskOf(url), same = q.filter(function (i) { return taskOf(i.url) === t; });
     if (same.some(isBusy)) return null;
-    var it = Object.assign(fresh(url), { busy: Date.now(), tried: 1, direct: 1 });
+    var it = Object.assign(fresh(url), { busy: Date.now(), tried: 1, direct: 1, was: same });
     q = q.filter(function (i) { return same.indexOf(i) < 0; }); q.push(it);
     return setQueue(q) ? it : null;
   }
   function end(it, status) {   // its answer. status 0 = none came
     if (!it) return status ? "" : "lost";
-    if (!status) { edit(it.id, { busy: 0, direct: 0, next: Date.now() + RETRY }); render(); return "kept"; }
-    var ok = status < 400, t = taskOf(it.url);
-    setQueue(queue().filter(function (i) { return i.id !== it.id; }).map(function (i) {
+    if (!status) { edit(it.id, { busy: 0, direct: 0, next: Date.now() + RETRY, was: undefined }); render(); return "kept"; }
+    var ok = status < 400, t = taskOf(it.url), old = it.direct && !ok && status !== 404 && status !== 410 && it.was || [];   // it failed: what waited before it still does
+    setQueue(old.concat(queue().filter(function (i) { return i.id !== it.id; })).map(function (i) {
       if (ok && taskOf(i.url) === t) i.at = Date.now();   // tapped while this one was on its way: it's the newer wish
       return i;
     }));
@@ -95,12 +97,12 @@
     delete m[all.filter(function (k) { return String(m[k][2]) === String(id); })[0] || all[0]];
     set(TICKS, JSON.stringify(m)); set(STALE, "1");
   }
-  function state(task) { var x = json(TICKS, {})[task]; return x && x[1] >= savedAt() ? x[0] : ""; }
+  function state(task) { var x = json(TICKS, {})[task]; return x && (x[1] >= savedAt() || savedAt() > Date.now()) ? x[0] : ""; }   // a copy from "later than now": the clock was put right since
 
   function send(it) {
     var c = new AbortController(), t = setTimeout(function () { c.abort(); }, ANSWER), fd = new FormData();
     fd.append("waited", String(Math.max(0, Date.now() - it.at) / 1000));   // seconds since the tap: a newer change on the M14 wins
-    edit(it.id, { busy: Date.now(), tried: 1 });
+    delete it.was; edit(it.id, { busy: Date.now(), tried: 1, was: undefined });   // its own page is gone: only the last wish counts
     return realFetch(it.url, { method: "POST", body: fd, credentials: "same-origin", headers: { "X-Quick": "1" }, signal: c.signal }).then(function (r) {
       if (r.status >= 500 || r.status === 408 || r.status === 429) {
         var n = (it.tries || 0) + 1;
@@ -273,7 +275,8 @@
   // ---- The saved copy (not on the offline page itself, and never while offline)
   function save() {
     if (down || onOffline || !("caches" in window)) return;
-    if (!get(STALE) && Date.now() - savedAt() < EVERY) { fill(); return; }
+    var age = Date.now() - savedAt();
+    if (!get(STALE) && age >= 0 && age < EVERY) { fill(); return; }
     var from = Date.now(), box; set(STALE, null);
     caches.open(DATA).then(function (c) { box = c; return c.match(PACK); }).then(function (had) {
       return realFetch(PACK + (had && get(COPY) ? "?have=" + get(COPY) : ""), { cache: "no-store", credentials: "same-origin" });
@@ -282,7 +285,7 @@
       var code = r.headers.get("X-Copy"), same = r.status === 204;   // 204: the phone has the newest copy already
       return Promise.resolve(same ? null : box.put(PACK, r)).then(function () {
         if (!same) { set(COPY, code || null); set(LEFT, "1"); }
-        var m = json(TICKS, {}); Object.keys(m).forEach(function (k) { if (m[k][1] < from) delete m[k]; });   // the new copy has these
+        var m = json(TICKS, {}); Object.keys(m).forEach(function (k) { if (m[k][1] < from || m[k][1] > Date.now()) delete m[k]; });   // the new copy has these
         set(TICKS, JSON.stringify(m)); set(SAVED, String(from));
         fill();
       });

@@ -133,12 +133,19 @@ class InvalidOutput(ValueError):
     pass
 
 
-def _items(data: dict, key: str, fields: dict[str, tuple]) -> list[dict]:
+def _items(data: dict, key: str, fields: dict[str, tuple], forgiving: bool = False) -> list[dict]:
+    """forgiving: leave out an item with a fault instead of refusing the whole answer."""
     rows = data.get(key)
     if not isinstance(rows, list):
         raise InvalidOutput(f"{key} is not a list")
     out = []
     for r in rows:
+        if forgiving:
+            try:
+                out += _items({key: [r]}, key, fields)
+            except InvalidOutput:
+                pass
+            continue
         if not isinstance(r, dict):
             raise InvalidOutput(f"{key} item is not an object")
         for f, types in fields.items():
@@ -159,8 +166,9 @@ def clean_title(value) -> str | None:
     return title[:TITLE_MAX].rstrip() or None
 
 
-def parse_extract(text: str) -> dict:
-    """Pull the JSON object out of the reply and check its shape. Raises InvalidOutput."""
+def parse_extract(text: str, forgiving: bool = False) -> dict:
+    """Pull the JSON object out of the reply and check its shape. Raises InvalidOutput. forgiving (the second try): one
+    bad item is left out, the rest of an answer that was paid for stays."""
     try:
         data = json.loads(text[text.index("{"): text.rindex("}") + 1])
     except ValueError as e:
@@ -175,10 +183,10 @@ def parse_extract(text: str) -> dict:
         "area": area,
         "area_confidence": float(conf) if area and isinstance(conf, (int, float)) and not isinstance(conf, bool) else None,
         "summary": data["summary"].strip(),
-        "decisions": _items(data, "decisions", {"text": (str,), "line": (int,)}),
-        "tasks": _items(data, "tasks", item),
-        "waiting_on": _items(data, "waiting_on", item),
-        "people_facts": _items(data, "people_facts", {"person": (str,), "fact": (str,), "line": (int,)}),
+        "decisions": _items(data, "decisions", {"text": (str,), "line": (int,)}, forgiving),
+        "tasks": _items(data, "tasks", item, forgiving),
+        "waiting_on": _items(data, "waiting_on", item, forgiving),
+        "people_facts": _items(data, "people_facts", {"person": (str,), "fact": (str,), "line": (int,)}, forgiving),
         "tags": [t.strip() for t in (data.get("tags") or [])[:3] if isinstance(t, str) and t.strip()]
         if isinstance(data.get("tags"), list) else [],
         "short_title": _short(data.get("short_title"), SHORT_MAX),

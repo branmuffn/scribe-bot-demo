@@ -4,6 +4,7 @@
 
 The scenario is the body of an async function; what it returns comes back as Python data."""
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,11 +14,18 @@ import pytest
 PAGE = Path(__file__).with_name("js") / "page.js"
 
 
+def no_node():
+    """Without node about a hundred checks would be left out without a red word. SCRIBE_NO_NODE=1 leaves them out on purpose."""
+    if os.environ.get("SCRIBE_NO_NODE"):
+        pytest.skip("node is not installed here")
+    pytest.fail("node is missing, so the pages' own code was not checked: brew install node")
+
+
 def js(scenario: str, **values) -> dict:
     """values: extra constants for the scenario, given by name (TASKS="<html>")."""
     node = shutil.which("node")
     if not node:
-        pytest.skip("node is not installed here")
+        no_node()
     consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in values.items())
     code = (f"const {{ World, Ev, parse }} = require({json.dumps(str(PAGE))});\n{consts}"
             f"(async () => {{\n{scenario}\n}})().then((r) => {{ console.log('\\n@@' + JSON.stringify(r === undefined ? null : r)); process.exit(0); }},"

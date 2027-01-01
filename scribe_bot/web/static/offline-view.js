@@ -70,8 +70,8 @@
   }
   function viewTasks() {
     nav("tasks");
-    var l = lists();
-    return head("Tasks", (l.mine.length + l.theirs.length) + " open") +
+    var l = lists(), p = pending();
+    return head("Tasks", l.mine.concat(l.theirs).filter(function (t) { return !isDone(t, p); }).length + " open") +
       "<h2>Yours</h2>" + card(l.mine.map(function (t) { return taskRow(t, talk(t)); }), "No open tasks" + where() + ".") +
       "<h2>Owed to you</h2>" + card(l.theirs.map(function (t) { return taskRow(t, talk(t)); }), "Nothing owed to you" + where() + ".");
   }

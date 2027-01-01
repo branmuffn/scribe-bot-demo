@@ -26,7 +26,7 @@ from urllib.parse import unquote, urlsplit
 from starlette.requests import Request
 from starlette.responses import Response
 
-from scribe_bot.core import machine
+from scribe_bot.core import machine, zone
 
 KEEP_S = 300
 PAGES = re.compile(r"/|/(inbox|conversations|people|tasks)|/conversations/\d+")
@@ -60,7 +60,7 @@ class Rev:
     def visitor(self, had: str | None, tapped: bool) -> str:
         """The demo's mark (`many`): this version, the day, and how often this visitor changed something. Each copy fills its own
         made-up data with its own times, so the tables can't be compared between them."""
-        base = f"{self.start}.{date.today():%y%m%d}."
+        base = f"{self.start}.{zone.today():%y%m%d}."
         n = (had or "")[len(base):]
         return base + str((int(n) if (had or "").startswith(base) and re.fullmatch(r"[0-9]{1,6}", n) else 0) + tapped)
 
@@ -92,7 +92,7 @@ class Rev:
             (t.isoformat(timespec="seconds"), (t - timedelta(seconds=180)).isoformat(timespec="seconds"))).fetchone()
         rows = self.conn.cursor()
         rows.row_factory = sqlite3.Row
-        said = repr((date.today(), late, machine.needs_attention(rows)))
+        said = repr((zone.today(), late, machine.needs_attention(rows)))
         return hashlib.blake2b(said.encode(), digest_size=3).hexdigest()
 
     def _read(self) -> str:

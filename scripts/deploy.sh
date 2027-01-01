@@ -33,6 +33,7 @@ UV='~/.local/bin/uv'
 DATA='SCRIBE_BOT_DATA=~/scribe-bot-data'   # the same data folder the launchd services use, whatever this shell has set
 SERVICES="com.scribebot.worker com.scribebot.web"
 HEALTH_TRIES=5
+STEADY_S="${DEPLOY_STEADY_S:-15}"   # the worker must be the same one this much later (launchd restarts a crashed one every 10 s)
 
 short() { case "$1" in "<"*) echo "$1" ;; *) echo "${1:0:7}" ;; esac; }   # a commit's short form (dry-run stand-ins whole)
 say() { if [ "$DRY_RUN" = 1 ]; then echo "[deploy] DRY RUN: $*"; else echo "[deploy] $*"; fi; }
@@ -92,10 +93,22 @@ services_up() {  # the web app answers /health and the worker is running
   remote "launchctl print gui/\$(id -u)/com.scribebot.worker 2>/dev/null | grep -q 'state = running' && echo worker running"
 }
 
+worker_pid() {
+  run "launchctl print gui/\$(id -u)/com.scribebot.worker 2>/dev/null | sed -n 's/^[[:space:]]*pid = //p' | head -1"
+}
+
+steady() {  # one good look isn't enough: a worker that dies after 3 seconds is "running" again and again (2027-01-01)
+  [ "$DRY_RUN" = 1 ] && return 0
+  local first; first=$(worker_pid || true)
+  sleep "$STEADY_S"
+  services_up >/dev/null && [ "$(worker_pid || true)" = "$first" ] && return 0
+  say "the worker was restarted in between: it keeps stopping"; return 1
+}
+
 healthy() {
   for i in $(seq 1 "$HEALTH_TRIES"); do
     [ "$DRY_RUN" = 1 ] || sleep 3
-    if remote "cd $REPO && $DATA $UV run python -m scribe_bot.health" && services_up; then
+    if remote "cd $REPO && $DATA $UV run python -m scribe_bot.health" && services_up && steady; then
       return 0
     fi
     say "health check failed (try $i of $HEALTH_TRIES)"
@@ -112,7 +125,10 @@ if [ "$DRY_RUN" = 1 ]; then
 fi
 say "mode: $MODE"
 PREV=$(probe "cd $REPO && git rev-parse HEAD" "<current-commit>")
-probe "cd $REPO && git fetch -q origin"
+if ! probe "cd $REPO && git fetch -q origin"; then   # no line: a commit that is here already (a rollback) still works
+  if [ "$TARGET" = origin/main ]; then say "STOPPED, nothing changed: GitHub can't be reached"; exit 1; fi
+  say "GitHub can't be reached; going on with what is on the M14"
+fi
 NEW=$(probe "cd $REPO && git rev-parse --verify $TARGET^{commit}" "<target-commit>")
 
 # Safety checks before anything changes

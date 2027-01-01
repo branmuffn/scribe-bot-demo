@@ -94,9 +94,19 @@ def merge(conn: sqlite3.Connection, from_id: int, into_id: int, own_transaction:
     if src is None or dst is None:
         raise LookupError("No such person")
     with transaction(conn) if own_transaction else nullcontext(conn):
+        for keep, sid in _same_voices(conn, from_id, into_id):   # both in one talk: one voice, as naming them there does
+            conn.execute("UPDATE segment SET speaker_id = ? WHERE speaker_id = ?", (keep, sid))
+            conn.execute("UPDATE speaker SET talk_seconds = coalesce(talk_seconds, 0) + coalesce((SELECT talk_seconds FROM speaker "
+                         "WHERE id = ?), 0) WHERE id = ?", (sid, keep))
+            conn.execute("UPDATE speaker SET talk_seconds = 0 WHERE id = ?", (sid,))
         conn.execute("UPDATE speaker SET person_id = ? WHERE person_id = ?", (into_id, from_id))
         conn.execute("UPDATE task SET owner_person_id = ? WHERE owner_person_id = ?", (into_id, from_id))
+        moved = conn.execute("SELECT id, conversation_id, value FROM person_fact WHERE person_id = ? AND coalesce(confirmed, 1) != 0", (from_id,)).fetchall()
         conn.execute("UPDATE person_fact SET person_id = ?, person_name = ? WHERE person_id = ?", (into_id, dst["name"], from_id))
+        for f in moved:   # search finds them under the name that stays (2027-01-01)
+            conn.execute("DELETE FROM search_index WHERE kind = 'fact' AND ref_id = ?", (f["id"],))
+            conn.execute("INSERT INTO search_index (kind, ref_id, conversation_id, text) VALUES ('fact', ?, ?, ?)",
+                         (f["id"], f["conversation_id"], f"{dst['name']}: {f['value']}"))
         for did, people in conn.execute("SELECT id, people FROM decision").fetchall():
             ids = json.loads(people or "[]")
             if from_id in ids:
@@ -122,6 +132,15 @@ def merge(conn: sqlite3.Connection, from_id: int, into_id: int, own_transaction:
         conn.execute("DELETE FROM search_index WHERE kind = 'person' AND ref_id = ?", (from_id,))
         conn.execute("DELETE FROM person WHERE id = ?", (from_id,))
         reindex(conn, into_id)
+
+
+def _same_voices(conn: sqlite3.Connection, a: int, b: int) -> list[tuple[int, int]]:
+    """(voice that stays, voice whose lines join it) for every talk where both people speak; the first to speak stays."""
+    talks: dict[int, list] = {}
+    for r in conn.execute("SELECT s.id, s.conversation_id AS cid, s.person_id AS pid FROM speaker s JOIN segment g ON g.speaker_id = s.id "
+                          "WHERE s.person_id IN (?, ?) GROUP BY s.id ORDER BY min(g.idx)", (a, b)):
+        talks.setdefault(r["cid"], []).append(r)
+    return [(v[0]["id"], x["id"]) for v in talks.values() if len({r["pid"] for r in v}) == 2 for x in v[1:]]
 
 
 def _merge_voiceprints(conn: sqlite3.Connection, from_id: int, into_id: int) -> None:
@@ -208,6 +227,8 @@ def undo_rows(conn: sqlite3.Connection, pid: int) -> list[tuple[str, int]]:
 def merge_undo_rows(conn: sqlite3.Connection, from_id: int, into_id: int) -> list[tuple[str, int]]:
     """The rows merge() changes (besides the deleted person and the voiceprints), for the undo snapshot."""
     rows = [*undo_rows(conn, from_id), ("person", into_id)]
+    for keep, sid in _same_voices(conn, from_id, into_id):
+        rows += [("speaker", keep), ("speaker", sid), *(("segment", r[0]) for r in conn.execute("SELECT id FROM segment WHERE speaker_id = ?", (sid,)))]
     rows += [("review_item", r["id"]) for r in conn.execute("SELECT id, payload FROM review_item WHERE status = 'open'")
              if json.loads(r["payload"] or "{}").get("person_id") == from_id]
     return rows

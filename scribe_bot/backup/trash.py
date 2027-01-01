@@ -19,6 +19,7 @@ from pathlib import Path
 from scribe_bot.core.db import transaction
 
 TRASH_DAYS = 30
+UNDO_DAYS = 7
 
 
 def purge(conn: sqlite3.Connection, at: datetime | None = None, days: int = TRASH_DAYS, cfg=None) -> int:
@@ -30,6 +31,9 @@ def purge(conn: sqlite3.Connection, at: datetime | None = None, days: int = TRAS
     n = (_purge_talks(conn, ids, cfg) if ids else 0) + purge_due(conn, cfg)
     if cfg is not None:
         purge_audio(conn, cfg, cutoff)
+        # Undo works for 10 minutes; its steps hold full copies of what was changed, also of people he removed (2026-12-31)
+        conn.execute("DELETE FROM undo_action WHERE created_at < ?",
+                     ((at - timedelta(days=UNDO_DAYS)).astimezone(timezone.utc).isoformat(timespec="seconds"),))
     return n
 
 
@@ -75,9 +79,10 @@ def _purge_talks(conn: sqlite3.Connection, ids: list[int], cfg=None) -> int:
             if conn.execute("SELECT 1 FROM conversation WHERE recording_id = ?", (rid,)).fetchone():
                 continue
             conn.execute("DELETE FROM recording_peek WHERE recording_id = ?", (rid,))
-            # One whose processing failed never became 'done', and purge_audio only clears those: its audio stayed for good
-            conn.execute("UPDATE recording SET status = 'done' WHERE id = ? AND status = 'queued' AND NOT EXISTS "
-                         "(SELECT 1 FROM job j WHERE j.recording_id = recording.id AND j.status IN ('pending', 'running'))", (rid,))
+            # One whose processing failed never became 'done' (it stays 'processing', 2026-12-28), and purge_audio only clears
+            # those: its audio stayed for good. Only the talks deleted here: leftovers from before are Brian's to decide.
+            # One that is being worked on keeps its audio until that ends (purge_audio looks).
+            conn.execute("UPDATE recording SET status = 'done' WHERE id = ? AND status IN ('queued', 'processing')", (rid,))
     if cfg is not None:
         _purge_clips(conn, cfg, ids, clips)
     return len(ids)
@@ -121,23 +126,25 @@ def _purge_clips(conn: sqlite3.Connection, cfg, ids: list[int], clips: set[str])
 
 def purge_audio(conn: sqlite3.Connection, cfg, cutoff: str) -> int:
     """Delete the audio of recordings nobody can reach any more: no talk left (it was purged from Trash), or Skipped in
-    the Inbox before `cutoff`. Merged recordings take their original parts with them. Returns recordings cleared."""
+    the Inbox before `cutoff`. Merged recordings take their original parts with them. One that is still being worked on
+    keeps its audio until that ends. Returns recordings cleared."""
     gone = [r[0] for r in conn.execute(
         "SELECT r.id FROM recording r WHERE r.audio_deleted_at IS NULL AND ("
-        "  (r.status = 'done' AND NOT EXISTS (SELECT 1 FROM conversation c WHERE c.recording_id = r.id))"
+        "  (r.status = 'done' AND NOT EXISTS (SELECT 1 FROM conversation c WHERE c.recording_id = r.id)"
+        "      AND NOT EXISTS (SELECT 1 FROM job j WHERE j.recording_id = r.id AND j.status IN ('pending', 'running')))"
         "  OR (r.status = 'declined' AND EXISTS (SELECT 1 FROM review_item i WHERE i.kind = 'approval' AND i.ref_id = r.id"
         "      AND i.status = 'dismissed' AND i.resolved_at < ?)"
         "      AND NOT EXISTS (SELECT 1 FROM review_item i WHERE i.kind = 'approval' AND i.ref_id = r.id AND i.status = 'open')))",
         (cutoff,))]
-    for rid in list(gone):   # a merged recording's original parts are only reachable through it
+    for rid in gone:   # its original parts are only reachable through it, and their parts too (the list grows while it runs)
         gone += [r[0] for r in conn.execute(
             "SELECT p.source_id FROM recording_part p JOIN recording s ON s.id = p.source_id "
             "WHERE p.recording_id = ? AND s.status = 'merged' AND s.audio_deleted_at IS NULL", (rid,))]
     root = Path(cfg.data_dir).resolve()
     texts = _added_transcripts(conn, cfg, gone)
     for rid in dict.fromkeys(gone):
-        r = conn.execute("SELECT original_path, vault_path, archive_path FROM recording WHERE id = ?", (rid,)).fetchone()
-        for f in (r["original_path"], r["vault_path"], r["archive_path"], texts.get(rid)):
+        r = conn.execute("SELECT original_path, vault_path, archive_path, sha256 FROM recording WHERE id = ?", (rid,)).fetchone()
+        for f in (r["original_path"] if _same_file(r["original_path"], r["sha256"]) else None, r["vault_path"], r["archive_path"], texts.get(rid)):
             if f and _inside(Path(f), root):
                 Path(f).unlink(missing_ok=True)
         for (jid,) in conn.execute("SELECT id FROM job WHERE recording_id = ? AND status IN ('done', 'failed')", (rid,)):
@@ -168,6 +175,16 @@ def _added_transcripts(conn: sqlite3.Connection, cfg, gone: list[int]) -> dict[i
         if (f := inbox.find(found, r["title"], r["original_path"])) and inbox.norm(f.stem) not in kept:
             out[r["id"]] = f
     return out
+
+
+def _same_file(path: str | None, digest: str) -> bool:
+    """Is the synced or uploaded file still this recording's? A new recording can come in under the same file name (the
+    vault and archive copies are named by content, so they can't be mixed up)."""
+    from scribe_bot.pipeline.ingest import sha256
+    try:
+        return bool(path) and sha256(Path(path)) == digest
+    except OSError:
+        return False
 
 
 def _inside(p: Path, root: Path) -> bool:

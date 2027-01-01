@@ -53,13 +53,19 @@ def capture_page(request: Request, saved: str = "", conn: sqlite3.Connection = C
     return render(request, "capture.html", "capture", conn, recent=recent, saved=saved)
 
 
+def room(text: str) -> str:
+    """The public demo keeps the first 2,000 letters of a note: a visitor can't fill its small disk."""
+    return text[:2000] if public_demo() else text
+
+
 @router.post("/capture/note")
 def capture_note(text: str = Form(...), conn: sqlite3.Connection = Conn):
     if not text.strip():
         raise HTTPException(400, "Empty note")
+    text = room(text.strip())
     with db.transaction(conn):
-        cid = conn.execute("INSERT INTO capture (kind, text, created_at) VALUES ('text', ?, ?)", (text.strip(), db.now())).lastrowid
-        index(conn, "capture", cid, None, text.strip())
+        cid = conn.execute("INSERT INTO capture (kind, text, created_at) VALUES ('text', ?, ?)", (text, db.now())).lastrowid
+        index(conn, "capture", cid, None, text)
     return RedirectResponse("/capture?saved=note", status_code=303)
 
 
@@ -130,7 +136,7 @@ def capture_share(request: Request, title: str = Form(""), text: str = Form(""),
     """PWA share target (Android share sheet). Audio (Recorder → Share → Scribe Bot) goes to uploads/, the folder the
     pipeline watches, so it's processed like a synced recording (waits in Review; an identical file is skipped).
     Links, text and screenshots go to the Capture inbox (processed in Phase 3)."""
-    if any(f.filename and Path(f.filename).suffix.lower() in UPLOAD_TYPES for f in files) and (
+    if any(f.filename for f in files) and (   # pictures too: the demo keeps no files of its visitors
             stop := demo_stop(request, "upload", "/capture")):
         return stop
     by_real_type(files)
@@ -139,12 +145,12 @@ def capture_share(request: Request, title: str = Form(""), text: str = Form(""),
         if f.filename and ext not in UPLOAD_TYPES and (ext == ".webm" or (f.content_type or "").startswith("audio/")):
             raise HTTPException(400, cant_read(f.filename))
     audio: list[Path] = []
-    body = "\n".join(x for x in (title.strip(), text.strip()) if x)
+    body = room("\n".join(x for x in (title.strip(), text.strip()) if x))
     with db.transaction(conn):
         if url.strip() or re.match(r"https?://\S+$", text.strip()):
-            cid = conn.execute("INSERT INTO capture (kind, text, created_at) VALUES ('link', ?, ?)",
-                               ("\n".join(x for x in (url.strip(), body) if x), db.now())).lastrowid
-            index(conn, "capture", cid, None, "\n".join(x for x in (url.strip(), body) if x))
+            link = room("\n".join(x for x in (url.strip(), body) if x))
+            cid = conn.execute("INSERT INTO capture (kind, text, created_at) VALUES ('link', ?, ?)", (link, db.now())).lastrowid
+            index(conn, "capture", cid, None, link)
         elif body:
             cid = conn.execute("INSERT INTO capture (kind, text, created_at) VALUES ('text', ?, ?)", (body, db.now())).lastrowid
             index(conn, "capture", cid, None, body)

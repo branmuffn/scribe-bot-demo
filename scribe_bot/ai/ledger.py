@@ -26,12 +26,20 @@ def record(conn: sqlite3.Connection, *, provider: str, model: str, task: str, se
 
 
 def month_key(at: datetime | None = None) -> str:
-    return (at or datetime.now(timezone.utc)).strftime("%Y-%m")
+    """The month on the M14's clock."""
+    return (at.astimezone() if at else datetime.now().astimezone()).strftime("%Y-%m")
+
+
+def month_bounds(month: str | None = None) -> tuple[str, str]:
+    """Start of the month and of the next one on the M14's clock, in UTC as the ledger keeps its times."""
+    y, m = map(int, (month or month_key()).split("-"))
+    utc = lambda y, m: datetime(y, m, 1).astimezone().astimezone(timezone.utc).isoformat(timespec="seconds")  # noqa: E731
+    return utc(y, m), utc(y + m // 12, m % 12 + 1)
 
 
 def spend(conn: sqlite3.Connection, month: str | None = None, account_id: int | None = None) -> float:
-    q = "SELECT coalesce(sum(cost_usd), 0) FROM ledger_entry WHERE substr(time, 1, 7) = ?"
-    args: list = [month or month_key()]
+    q = "SELECT coalesce(sum(cost_usd), 0) FROM ledger_entry WHERE time >= ? AND time < ?"
+    args: list = [*month_bounds(month)]
     if account_id is not None:
         q += " AND account_id = ?"
         args.append(account_id)

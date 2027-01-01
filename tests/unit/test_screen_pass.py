@@ -100,8 +100,8 @@ def test_f62_durations_say_min(demo):
     assert talked and all(t.endswith(("min", " s", " h")) for t in talked), talked
     person = demo.get("/people/2").text
     m = re.search(r'id="talk-time".*?<span class="r1-v">([^<]+)</span>', person, re.S)
-    if m:
-        assert re.fullmatch(r"\d+ talks?, (\d+ (s|min)|\d+ h( \d+ min)?)", m.group(1)), m.group(1)
+    assert m, "the person page has its Talk time row"
+    assert re.fullmatch(r"\d+ talks?, (\d+ (s|min)|\d+ h( \d+ min)?)", m.group(1)), m.group(1)
     for t in ("person.html", "people.html", "macros.html"):
         assert "|hours" not in _tpl(t)
 
@@ -525,11 +525,13 @@ def test_pausing_from_status_cancels_a_timed_resume(demo):
     """F125: Processing › ☾ Resume at 1 AM, then Status › Pause, left the 1 AM restart in place."""
     from scribe_bot.pipeline import control
     demo.post("/processing/resume", data={"when": "tonight"})
+    assert control.state(demo.db())["resume_at"]                  # the 1 AM restart is really set first
     demo.post("/settings/pause", data={"on": "1"})
+    assert control.state(demo.db())["resume_at"] is None
     page = demo.get("/processing").text
     assert "<b>Paused</b>" in page and "until" not in page.split('class="ctl-bar"')[1].split("</div>")[0]
     demo.post("/settings/pause", data={"on": "0"})
-    assert control is not None and "Processing now" in demo.get("/processing").text
+    assert "Processing now" in demo.get("/processing").text
 
 
 def test_headings_never_skip_a_level(demo):  # noqa: F811
@@ -628,9 +630,16 @@ def test_the_demo_bell_agrees_with_costs(demo):  # noqa: F811
     of the cap. No made-up alert may claim a share of the cap that Costs doesn't show."""
     conn = demo.db()
     pct = int(re.search(r"(\d+)% of the \$[\d.]+ monthly cap", demo.get("/costs").text).group(1))
-    for (title,) in conn.execute("SELECT title FROM notification"):
-        m = re.search(r"(\d+)% of (?:this month's|the [^ ]+ monthly) cap", title)
-        assert not m or int(m.group(1)) <= pct, (title, pct)
+    share = lambda title: [int(x) for x in re.findall(r"(\d+)% of (?:this month's|the [^ ]+ monthly) cap", title)]  # noqa: E731
+    assert share("AI spending reached 50% of this month's cap") == [50]                     # the old made-up alert
+    from scribe_bot.ai import costs
+    conn.execute("BEGIN")
+    costs._alert_once(conn, "global", "this month", 5.0, 10.0)                              # and the app's own words
+    assert share(conn.execute("SELECT title FROM notification ORDER BY id DESC LIMIT 1").fetchone()[0]) == [50]
+    conn.rollback()
+    titles = [t for (t,) in conn.execute("SELECT title FROM notification")]
+    assert len(titles) >= 5, titles                                                         # the bell has its made-up rows
+    assert [(t, s) for t in titles for s in share(t) if s > pct] == []
 
 
 def test_the_count_beside_you_owe_is_what_is_still_open(demo):  # noqa: F811

@@ -66,8 +66,8 @@ def estimate_cost(conn: sqlite3.Connection, conversation_id: int, ending_private
     conv = conn.execute("SELECT private FROM conversation WHERE id = ?", (conversation_id,)).fetchone()
     system, user, n = _prompt(conn, conversation_id)
     cfg = router.task_config(conn, TASK)
-    provider, model = cfg["chain"][0]
-    est = costs.estimate(model, system, user)
+    provider, model = cfg["chain"][0][:2]
+    est = costs.estimate(model, system, user, effort=router.effort_of(cfg["chain"][0]))
     accounts = [a for a in router.accounts_for(conn, provider) if not a["may_train"]]
     blocked = None
     if conv["private"] and not ending_private:
@@ -117,12 +117,21 @@ def _speaker_person(conn: sqlite3.Connection, conv: sqlite3.Row, n: int, title: 
          {"work": "work", "personal": "personal"}.get(area or "", "both"), sid, now())).lastrowid
 
 
+# What the AI writes when it doesn't know who: no person of that name is made (2027-01-01)
+NOBODY = {"unknown", "unclear", "unassigned", "not assigned", "not specified", "unspecified", "nobody", "no one", "someone", "somebody",
+          "everyone", "everybody", "anyone", "anybody", "team", "group", "staff", "others", "other", "participants", "attendees",
+          "they", "them", "we", "us", "you", "all", "all of us", "both", "both of us", "n/a", "na", "none", "null", "tbd", "?", "-"}
+_WHOLE = re.compile(r"^(?:(?:the|our|my|their|this|whole|entire|full) )+")   # "the whole team" is no person either
+
+
 def _person_id(conn: sqlite3.Connection, name: str, area: str | None, create: bool = True,
                conv: sqlite3.Row | None = None, title: str | None = None) -> int | None:
     """Match by name or alias (case-insensitive); a one-word name also matches a unique first name.
     "Speaker N" with a conversation: that conversation's speaker N (see _speaker_person)."""
     key = name.strip().lower()
     if not key:
+        return None
+    if key in NOBODY or _WHOLE.sub("", key) in NOBODY:
         return None
     if conv is not None and (m := SPEAKER_N.fullmatch(key)):
         return _speaker_person(conn, conv, int(m.group(1)), title, area, create)
@@ -227,19 +236,33 @@ def unname_in_text(conn: sqlite3.Connection, sid: int, pid: int) -> None:
         return
     ph = _speaker_person(conn, conv, n, None, conv["area"], create=True)
     name = person["name"].strip()
-    word = lambda w: re.compile(rf"(?<![\w-]){re.escape(w)}(?![\w-])")  # noqa: E731
-    subs = [(word(name), f"Speaker {n}")]
+    subs = [(_name_pattern(name), f"Speaker {n}")]
     first = first_name(name)
     others = conn.execute("SELECT p.name FROM speaker s JOIN person p ON p.id = s.person_id WHERE s.conversation_id = ?",
                           (cid,)).fetchall()
     if first != name and not any(first_name(o[0]) == first for o in others):
-        subs.append((word(first), f"Speaker {n}"))
+        subs.append((_name_pattern(first), f"Speaker {n}"))   # "Will send the deck" stays as it is
     _patch_text(conn, cid, subs)   # the caller holds the transaction
     ph_name = conn.execute("SELECT name FROM person WHERE id = ?", (ph,)).fetchone()[0]
     conn.execute("UPDATE task SET owner_person_id = ? WHERE conversation_id = ? AND owner_person_id = ?", (ph, cid, pid))
     conn.execute("UPDATE person_fact SET person_id = ?, person_name = ? WHERE conversation_id = ? AND person_id = ?",
                  (ph, ph_name, cid, pid))
     reindex_ai_text(conn, cid)
+
+
+# First names that are also everyday words. At the start of a sentence, before a small-letter word that doesn't look like what
+# a person does ("Will you come", "Mark the date"), they stay as they are (2026-12-31).
+_WORD_NAMES = {"Will", "Mark", "May", "Grace", "Rose", "Hope", "Faith", "Joy", "Art", "Bill", "Pat", "Drew", "Chase"}
+_AFTER_A_NAME = ("is|was|will|would|has|had|does|did|can|could|should|and|or|said|says|told|wants|needs|thinks|plans|asks|likes|"
+                 "gets|goes|works|also|then|still|[a-z]+ed")
+
+
+def _name_pattern(name: str) -> re.Pattern:
+    word = rf"(?<![\w-]){re.escape(name)}(?![\w-])"
+    if name not in _WORD_NAMES:
+        return re.compile(word)
+    first = rf"(?:(?<=^{name})|(?<=[.!?:]\s{name})|(?<=[-•]\s{name})|(?<=[\"“]{name}))"
+    return re.compile(rf"{word}(?!{first}\s+(?!(?:{_AFTER_A_NAME})\b)[a-z])", re.MULTILINE)
 
 
 def rename_in_text(conn: sqlite3.Connection, pid: int, old: str, new: str) -> int:
@@ -259,24 +282,41 @@ def rename_in_text(conn: sqlite3.Connection, pid: int, old: str, new: str) -> in
     for cid in cids:
         subs = []
         if " " in old and not new.startswith(old + " "):
-            subs.append((word(old), new))
+            subs.append((word(old), "\x00"))   # filled in last: "Ann Lee" to "Mary Ann Lee" became "Mary Mary Lee"
         if old_first != new_first:
             others = conn.execute("SELECT p.name FROM speaker s JOIN person p ON p.id = s.person_id "
                                   "WHERE s.conversation_id = ? AND p.id != ?", (cid, pid)).fetchall()
             if not any(first_name(o[0]) == old_first for o in others):
-                subs.append((word(old_first), new_first))
+                subs.append((_name_pattern(old_first), new_first))
         if subs:
+            subs.append((re.compile("\x00"), new))
             _patch_text(conn, cid, subs)
             reindex_ai_text(conn, cid)
     conn.execute("UPDATE person_fact SET person_name = ? WHERE person_id = ?", (new, pid))
     return len(cids)
 
 
+def _talk_texts(c: sqlite3.Row) -> list[str]:
+    """What Search knows of the talk itself. Its title also without AI notes, and the detailed notes: until 2027-01-01 a
+    talk with only a transcript wasn't found by its name, and the detailed notes dropped out at the next edit."""
+    return [t for t in (c["summary"], c["title"] if c["title"] != "Conversation" else None, c["detailed"]) if t]
+
+
+def index_missing(conn: sqlite3.Connection) -> int:
+    """Once per start: talks whose title or detailed notes aren't in Search yet. Returns how many were added."""
+    have = {(r[0], r[1]) for r in conn.execute("SELECT conversation_id, text FROM search_index WHERE kind = 'summary'")}
+    rows = [(c["id"], c["id"], t) for c in conn.execute("SELECT id, title, summary, detailed FROM conversation").fetchall()
+            for t in _talk_texts(c) if (c["id"], t) not in have]
+    with transaction(conn):
+        conn.executemany("INSERT INTO search_index (kind, ref_id, conversation_id, text) VALUES ('summary', ?, ?, ?)", rows)
+    return len({r[0] for r in rows})
+
+
 def reindex_ai_text(conn: sqlite3.Connection, cid: int) -> None:
     """Rebuild this conversation's search rows for the AI text (same rows _write makes)."""
     conn.execute("DELETE FROM search_index WHERE conversation_id = ? AND kind IN ('summary', 'task', 'decision', 'fact')", (cid,))
-    c = conn.execute("SELECT title, summary FROM conversation WHERE id = ?", (cid,)).fetchone()
-    rows = [("summary", cid, c["summary"]), ("summary", cid, c["title"])] if c["summary"] else []
+    c = conn.execute("SELECT title, summary, detailed FROM conversation WHERE id = ?", (cid,)).fetchone()
+    rows = [("summary", cid, text) for text in _talk_texts(c)]
     rows += [("task", r[0], r[1]) for r in conn.execute(
         "SELECT id, title FROM task WHERE conversation_id = ? AND status != 'dropped'", (cid,))]
     rows += [("decision", r[0], r[1]) for r in conn.execute(
@@ -369,9 +409,10 @@ def _write_rows(conn: sqlite3.Connection, cid: int, data: dict, processed_by: st
         title = item["title"].strip()
         if _already_handled(title, item.get("line"), kept):
             continue
-        owner = _person_id(conn, item["owner"], area, conv=conv, title=data.get("title")) or ME
+        owner = _person_id(conn, item["owner"], area, conv=conv, title=data.get("title"))
+        nobody, owner = owner is None, owner or ME
         confidence = item.get("confidence")
-        inbox = int(confidence is not None and confidence < INBOX_BELOW)
+        inbox = int(nobody or (confidence is not None and confidence < INBOX_BELOW))   # whose it is isn't clear: he looks first
         tid = conn.execute(
             "INSERT INTO task (conversation_id, title, ai_text, short_title, owner_person_id, due, area, confidence, inbox, "
             "source_segment_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -379,7 +420,7 @@ def _write_rows(conn: sqlite3.Connection, cid: int, data: dict, processed_by: st
              area, confidence, inbox, seg.get(item.get("line")), t, t)).lastrowid
         if inbox:
             conn.execute("INSERT INTO review_item (kind, conversation_id, ref_id, payload, created_at) "
-                         "VALUES ('inbox', ?, ?, ?, ?)", (cid, tid, json.dumps({"reason": "low confidence"}), t))
+                         "VALUES ('inbox', ?, ?, ?, ?)", (cid, tid, json.dumps({"reason": "no clear owner" if nobody else "low confidence"}), t))
     kept = _kept(conn, cid, "decision", "text")
     for d in data["decisions"]:
         text = d["text"].strip()
@@ -449,7 +490,7 @@ def extract_conversation(conn: sqlite3.Connection, conversation_id: int, *, appr
             last_error = "the model declined"
             break
         try:
-            data = prompts.parse_extract(call.text)
+            data = prompts.parse_extract(call.text, forgiving=attempt > 0)
         except prompts.InvalidOutput as e:
             last_error = str(e)
             continue
@@ -515,8 +556,8 @@ def _detail_prompt(conn: sqlite3.Connection, conversation_id: int) -> tuple[str,
 
 def detail_estimate(conn: sqlite3.Connection, conversation_id: int) -> dict:
     system, user, _ = _detail_prompt(conn, conversation_id)
-    provider, model = router.task_config(conn, TASK)["chain"][0]
-    return {"model": model, **costs.estimate(model, system, user, output_tokens=DETAIL_OUTPUT_TOKENS)}
+    first = router.task_config(conn, TASK)["chain"][0]
+    return {"model": first[1], **costs.estimate(first[1], system, user, DETAIL_OUTPUT_TOKENS, router.effort_of(first))}
 
 
 def detail_conversation(conn: sqlite3.Connection, conversation_id: int, *, approved: bool = True,
@@ -538,6 +579,5 @@ def detail_conversation(conn: sqlite3.Connection, conversation_id: int, *, appro
         return {"status": "failed", "error": "empty notes", "cost_usd": call.cost_usd}
     with transaction(conn):
         conn.execute("UPDATE conversation SET detailed = ?, detailed_at = ? WHERE id = ?", (text, now(), conversation_id))
-        conn.execute("INSERT INTO search_index (kind, ref_id, conversation_id, text) VALUES ('summary', ?, ?, ?)",
-                     (conversation_id, conversation_id, text))
+        reindex_ai_text(conn, conversation_id)
     return {"status": "done", "cost_usd": round(call.cost_usd, 6)}

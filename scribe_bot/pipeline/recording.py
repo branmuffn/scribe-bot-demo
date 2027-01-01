@@ -12,6 +12,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from scribe_bot.ai import extract
 from scribe_bot.backup import export as readable
 from scribe_bot.core import progress, queue, scheduler, settings
 from scribe_bot.core.db import now, transaction
@@ -40,7 +41,11 @@ def _wav(ctx: StageContext) -> Path:
     """The temporary WAV, re-made from the vault copy if it was already cleaned up."""
     wav = ctx.work_dir / "audio16k.wav"
     if not wav.exists():
-        speech.engine().to_wav(Path(_recording(ctx)["vault_path"]), wav)
+        r = _recording(ctx)   # after 30 days only the small archive copy is left
+        src = next((Path(p) for p in (r["vault_path"], r["archive_path"]) if p and Path(p).is_file()), None)
+        if src is None:
+            raise FileNotFoundError("The audio of this recording is gone")
+        speech.engine().to_wav(src, wav)
     return wav
 
 
@@ -84,6 +89,7 @@ def retitle_plain(conn: sqlite3.Connection) -> int:
         t = transcript_title(conn, cid)
         if t:
             conn.execute("UPDATE conversation SET title = ? WHERE id = ?", (t, cid))
+            extract.reindex_ai_text(conn, cid)
             n += 1
     return n
 
@@ -98,6 +104,8 @@ def _no_ai(ctx: StageContext) -> bool:
 
 def audio(ctx: StageContext) -> str:
     rec = _recording(ctx)
+    if rec["status"] == "done" and not ctx.conn.execute("SELECT 1 FROM conversation WHERE recording_id = ?", (rec["id"],)).fetchone():
+        raise RuntimeError("its talk was deleted for good")   # while this waited for its turn: it must not come back
     t = now()
     # Title until the AI writes a topic title: the Recorder name without its date, else the Inbox's quick title (so you
     # can tell what's processing, Brian 2026-11-21), else "Conversation".
@@ -262,7 +270,9 @@ def file_stage(ctx: StageContext) -> str:
                              (seg_id, conv_id, x["text"]))
         for sp in speakers.values():
             if sp["person_id"]:
-                ctx.conn.execute("UPDATE person SET last_spoken_at = ? WHERE id = ?", (conv["started_at"] or now(), sp["person_id"]))
+                # The latest talk counts, not the last one processed (2026-12-31)
+                ctx.conn.execute("UPDATE person SET last_spoken_at = max(coalesce(last_spoken_at, ''), ?) WHERE id = ?",
+                                 (ingest.as_utc(conv["started_at"]) or now(), sp["person_id"]))
 
     # Plain Markdown export (A5), in the nightly export's folder and format: renames and Trash clean it up there
     conv = ctx.conn.execute("SELECT * FROM conversation WHERE id = ?", (conv_id,)).fetchone()
@@ -280,6 +290,8 @@ def file_stage(ctx: StageContext) -> str:
         better = transcript_title(ctx.conn, conv_id)
         if better:
             ctx.conn.execute("UPDATE conversation SET title = ? WHERE id = ?", (better, conv_id))
+    with transaction(ctx.conn):
+        extract.reindex_ai_text(ctx.conn, conv_id)   # Search finds the talk by its title, with or without AI notes
     _set_status(ctx.conn, conv_id, "transcribed")
     return str(out)
 
@@ -331,8 +343,7 @@ def notify_stage(ctx: StageContext) -> str:
         unknown = ctx.conn.execute("SELECT count(*) FROM review_item WHERE conversation_id = ? AND kind = 'speaker' "
                                    "AND status = 'open'", (conv_id,)).fetchone()[0]
         late = _ai_note(ctx)
-        title = "🔒 Private recording ready" if conv["private"] else \
-            f"Transcript ready: {conv['title']} · {late}" if late else f"Ready: {conv['title']}"
+        title = f" · {late}" if late and not conv["private"] else ""   # what follows the talk's name
         mine, theirs, unsure = ctx.conn.execute(
             "SELECT coalesce(sum(owner_person_id = 1 AND inbox = 0), 0), coalesce(sum(owner_person_id != 1 AND inbox = 0), 0), "
             "coalesce(sum(inbox = 1 OR coalesce(confidence, 1) < 0.6), 0) FROM task WHERE conversation_id = ? AND status = 'open'",
@@ -346,6 +357,8 @@ def notify_stage(ctx: StageContext) -> str:
         if first:
             took = (datetime.now(timezone.utc) - datetime.fromisoformat(first)).total_seconds()
             title += f" · took {progress.duration_label(took)}"
+        title = "🔒 Private recording ready" + title if conv["private"] else \
+            notify.fit("Transcript ready: " if late else "Ready: ", conv["title"], title)
         notify.enqueue(ctx.conn, "bot", title, link)  # title and counts only, never content; goes to Discord (Brian 2026-10-22)
     ctx.conn.execute("UPDATE recording SET status = 'done' WHERE id = ?", (ctx.recording_id,))
     return link
@@ -367,9 +380,12 @@ BIG_TALK_MIN_S = 120      # there, only voices that talked this long are asked a
 
 
 def rerun(conn: sqlite3.Connection, conversation_id: int, speakers: int | None = None) -> int:
-    """Process a conversation again from the vault copy (e.g. "This was a 1:1" -> speakers=2). Returns the job id."""
-    conv = conn.execute("SELECT recording_id, started_at FROM conversation WHERE id = ?", (conversation_id,)).fetchone()
-    payload = {"started_at": conv["started_at"]}
+    """Process a conversation again from the vault copy (e.g. "This was a 1:1" -> speakers=2). Returns the job id.
+    AI notes are made again only if it has them or was sent for them: a Transcript only talk went to the paid AI (2027-01-01)."""
+    conv = conn.execute("SELECT recording_id, started_at, processed_by FROM conversation WHERE id = ?", (conversation_id,)).fetchone()
+    last = conn.execute("SELECT payload FROM job WHERE recording_id = ? AND kind = 'recording' ORDER BY id DESC LIMIT 1",
+                        (conv["recording_id"],)).fetchone()
+    payload = {"started_at": conv["started_at"], "ai": (conv["processed_by"] or "local") != "local" or bool(last and json.loads(last[0]).get("ai"))}
     if speakers:
         payload["speakers"] = speakers
     return queue.enqueue(conn, "recording", conv["recording_id"], payload)
@@ -386,8 +402,8 @@ def reconcile(conn: sqlite3.Connection, cfg: settings.Settings | None = None) ->
     orphans = [r["id"] for r in conn.execute(
         "SELECT r.id FROM recording r WHERE r.status = 'queued' AND NOT EXISTS "
         "(SELECT 1 FROM job j WHERE j.recording_id = r.id AND j.kind = 'recording')")]
-    for rec_id in orphans:
-        queue.enqueue(conn, "recording", rec_id)
+    for rec_id in orphans:   # what he picked went with the job: Transcript only, as new recordings are (AI notes are one tap)
+        ingest.approve(conn, rec_id, ai=False)
     lost = [r["id"] for r in conn.execute(
         "SELECT r.id FROM recording r WHERE r.status = 'awaiting_approval' AND r.audio_deleted_at IS NULL AND NOT EXISTS "
         "(SELECT 1 FROM review_item i WHERE i.kind = 'approval' AND i.ref_id = r.id AND i.status = 'open')")]
@@ -406,9 +422,16 @@ def reconcile(conn: sqlite3.Connection, cfg: settings.Settings | None = None) ->
 def cleanup_originals(conn: sqlite3.Connection, cfg: settings.Settings | None = None,
                       days: int = KEEP_ORIGINAL_DAYS, at: datetime | None = None) -> int:
     """D8: delete the vault's original audio 30 days after arrival, once the archive copy exists.
-    The phone's copy and the Syncthing inbound copy are not touched."""
+    The phone's copy and the Syncthing inbound copy are not touched. A file added in the browser also lies in the uploads
+    folder: that copy goes in the same step (2026-12-31), and once for the ones whose vault copy is long gone."""
     cutoff = ((at or datetime.now(timezone.utc)) - timedelta(days=days)).isoformat(timespec="seconds")
     deleted = 0
+    uploads = paths.uploads(cfg or settings.load()).resolve()
+    for r in conn.execute("SELECT original_path, archive_path FROM recording WHERE archive_path IS NOT NULL AND original_path IS NOT NULL "
+                          "AND original_path != archive_path AND received_at < ?", (cutoff,)).fetchall():
+        archive, upload = Path(r["archive_path"]), Path(r["original_path"]).resolve()
+        if upload.is_relative_to(uploads) and upload != archive.resolve() and archive.exists() and archive.stat().st_size:
+            upload.unlink(missing_ok=True)
     for r in conn.execute("SELECT id, vault_path, archive_path FROM recording WHERE original_deleted_at IS NULL "
                           "AND archive_path IS NOT NULL AND vault_path IS NOT NULL AND received_at < ?", (cutoff,)).fetchall():
         archive, original = Path(r["archive_path"]), Path(r["vault_path"])

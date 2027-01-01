@@ -148,9 +148,7 @@ def test_b2_sidebar_opens_quickly_on_hover():
 def test_b3_speaker_person_links_share_one_row(env):
     client, conn, cfg = env
     cid = conn.execute("SELECT conversation_id FROM speaker WHERE person_id IS NOT NULL LIMIT 1").fetchone()
-    if not cid:
-        import pytest
-        pytest.skip("seed has no named speaker")
+    assert cid, "the made-up talk has a named speaker"
     html = client.get(f"/conversations/{cid[0]}").text
     assert 'class="sp-links"' in html and "This isn't" not in html
 
@@ -158,7 +156,7 @@ def test_b3_speaker_person_links_share_one_row(env):
 def test_b17_your_speaking_page_has_one_heading_and_gaps(env):
     client, conn, cfg = env
     html = client.get("/speaking").text
-    assert html.count(">Your speaking<") == 1 or html.count("<h2>Your speaking</h2>") == 0
+    assert len(re.findall(r"<h\d[^>]*>Your speaking</h\d>", html)) == 1
     from pathlib import Path
     css = (Path(__file__).resolve().parents[2] / "scribe_bot/web/static/app.css").read_text()
     assert ".tiles + .group-label { margin-top: var(--s4) }" in css and "#ranges { margin-top: var(--s4) }" in css

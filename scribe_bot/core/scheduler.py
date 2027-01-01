@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 
 @dataclass(frozen=True)
@@ -33,12 +33,15 @@ class Schedule:
 
     def times_between(self, start: datetime, end: datetime) -> list[datetime]:
         """Scheduled times t with start < t <= end, in end's time zone."""
-        start = start.astimezone(end.tzinfo)
-        day = start.replace(hour=self.hour, minute=self.minute, second=0, microsecond=0)
-        out = []
-        while day <= end:
-            if day > start and (self.weekday is None or day.weekday() == self.weekday):
-                out.append(day)
+        # By the clock of each day (2026-12-31): with today's offset for all of them, Saturday's jobs looked missed in the
+        # night the clocks go back, and ran twice. "now" on this computer has only a fixed offset, so ask the system.
+        fixed = isinstance(end.tzinfo, timezone) and end.astimezone().utcoffset() == end.utcoffset()
+        day, out = start.astimezone(end.tzinfo).date() - timedelta(days=1), []
+        while day <= end.date():
+            t = datetime(day.year, day.month, day.day, self.hour, self.minute)
+            t = t.astimezone() if fixed else t.replace(tzinfo=end.tzinfo)
+            if start.timestamp() < t.timestamp() <= end.timestamp() and self.weekday in (None, day.weekday()):
+                out.append(t)
             day += timedelta(days=1)
         return out
 

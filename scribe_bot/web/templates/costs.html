@@ -62,11 +62,11 @@
   {{ m.section("By talk", by_conv|length, help="What each talk cost. Key tests and spend outside Scribe Bot appear as “Other”.") }}
   <div class="card">
     {% for r in by_conv %}
-    <div class="item{{ ' tap-row' if r.conversation_id }}"><div class="item-main">
+    <div class="item cost-row{{ ' tap-row' if r.conversation_id }}"><div class="item-main">
       {% if r.conversation_id %}<a class="item-link" href="/conversations/{{ r.conversation_id }}">{{ r.conv_title or 'Talk' }}</a>
       {% else %}<div class="item-title">Other (key tests, spend matched to the console)</div>{% endif %}
-      <div class="item-sub"><span>{{ r.last|local_datetime }}</span><span>{{ (r.models or '').split(',')|map('model_label')|join(', ') }}</span>
-        <span>{{ r.calls }} call{{ 's' if r.calls != 1 }}</span><span title="Tokens sent / received">{{ '{:,}'.format(r.tin) }} / {{ '{:,}'.format(r.tout) }} tokens</span></div></div>
+      <div class="item-sub"><span>{{ r.last|local_datetime }}</span><span>{{ (r.models or '').split(',')|map('model_label')|join(', ') }}</span></div>
+      <div class="item-sub"><span>{{ r.calls }} call{{ 's' if r.calls != 1 }}</span><span title="Tokens sent / received">{{ '{:,}'.format(r.tin) }} / {{ '{:,}'.format(r.tout) }} tokens</span></div></div>
       <div class="item-actions"><b class="cost">{{ r.usd|usd(3) }}</b></div></div>
     {% else %}{{ m.empty("cloud", "No AI calls yet", "Costs appear here after the first Summarize.") }}{% endfor %}
   </div>

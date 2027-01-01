@@ -5,9 +5,9 @@
 {% block back %}<a class="back-link" href="/">{{ m.icon_go(1) }}Today</a>{% endblock %}
 {% block body %}
 <div class="page-head"><h1 class="h-bar">Notifications</h1>
-  <form method="post" action="/notifications/test"><button class="btn" title="Sends one harmless line to each Discord channel">{{ m.icon("bell") }} Send a test</button></form></div>
-<p class="section-help">Some also reach your phone through Discord: {{ machine_label() }}, backups and AI spend in #alerts;
-  "waiting for your OK" and "Ready" in #scribe-bot. The rest stays here. Titles and links only, never meeting content.</p>
+  {% if not public_demo %}<form method="post" action="/notifications/test"><button class="btn" title="Sends one harmless line to each Discord channel">{{ m.icon("bell") }} Send a test</button></form>{% endif %}</div>
+{% if public_demo %}<p class="section-help">Pings and alerts. In the real app the important ones also reach the phone.</p>{% else %}<p class="section-help">Some also reach your phone through Discord: {{ machine_label() }}, backups and AI spend in #alerts;
+  "waiting for your OK" and "Ready" in #scribe-bot. The rest stays here. Titles and links only, never meeting content.</p>{% endif %}
 {% if sent %}<div class="notice ok" role="status" style="margin-bottom:var(--s3)">{{ m.icon("check-circle") }}<span><b>Test sent to the queue.</b>
   It reaches Discord within about 5 seconds{% if quiet %}; the #scribe-bot one waits until 7 AM (quiet hours){% endif %}.
   Nothing on your phone? See the tips below.</span></div>{% endif %}
@@ -33,12 +33,12 @@
   {% endfor %}
   {{ m.more("bell-list", rows|length, total) }}
 </div>
-<details class="card pad" style="margin-top:var(--s4)"><summary><b>Not getting them on your phone?</b></summary>
+{% if not public_demo %}<details class="card pad" style="margin-top:var(--s4)"><summary><b>Not getting them on your phone?</b></summary>
   <ol class="stack" style="margin-top:var(--s2)">
     <li>Install Discord on the phone and sign in.</li>
     <li>In Discord, long-press the server with #alerts and #scribe-bot › Notifications › <b>All messages</b> (these posts never @mention you).</li>
     <li>Android Settings › Apps › Discord › Notifications: on.</li>
     <li>Tapping a link opens Scribe Bot only while Tailscale is on.</li>
     <li>Between 11 PM and 7 AM, #scribe-bot waits until morning; #alerts always comes through.</li>
-  </ol></details>
+  </ol></details>{% endif %}
 {% endblock %}

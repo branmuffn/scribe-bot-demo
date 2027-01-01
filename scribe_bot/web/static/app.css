@@ -3127,3 +3127,7 @@ i[style*="--sc"] { background-color: var(--sc) }
   .section-head > .aside, :is(.fx-info, .steps, .teach) > summary { position: relative }
   .section-head > .aside::after, :is(.fx-info, .steps, .teach) > summary::before { content: ""; position: absolute; inset: -9px -4px }
 }
+
+/* Looks Brian picked on 2027-01-01: on Costs the name takes up to two lines and the tokens a line of their own; the Inbox line wraps. */
+.cost-row .item-link { white-space: normal !important; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+:root .cost-row .item-sub, :root .item-sub.say-all { white-space: normal !important; max-height: none !important; overflow: visible }

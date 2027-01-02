@@ -590,6 +590,19 @@ def test_without_a_change_the_demo_is_not_built_again(site):
     assert site.built == []
 
 
+def test_a_page_that_marks_something_as_seen_starts_the_half_hour_too(site):
+    a = site.visitor()
+    a.get("/conversations/2", headers={"X-Ahead": "1"})                     # fetched ahead of a tap: nothing is marked
+    site.clock[0] += 3600
+    a.get("/")
+    assert site.built == []
+    for n, page in enumerate(("/conversations/2", "/notifications"), 1):
+        a.get(page)
+        site.clock[0] += 31 * 60
+        a.get("/")
+        assert len(site.built) == n, page
+
+
 def test_many_at_once_reset_the_demo_once_also_while_a_page_is_being_read(site):
     from concurrent.futures import ThreadPoolExecutor
     site.visitor().post("/conversations/2/delete")

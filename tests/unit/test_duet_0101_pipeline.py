@@ -310,9 +310,10 @@ def test_the_web_apps_health_answer_stays_good_on_a_fuller_disk(env, monkeypatch
 
 @pytest.fixture
 def new_york(monkeypatch):
-    monkeypatch.setenv("TZ", "America/New_York"); time.tzset()
+    tzset = getattr(time, "tzset", lambda: None)   # the M14's Python has none; the system looks at TZ itself
+    monkeypatch.setenv("TZ", "America/New_York"); tzset()
     yield
-    monkeypatch.undo(); time.tzset()
+    monkeypatch.undo(); tzset()
 
 
 @pytest.mark.parametrize("first, days", [(datetime(2027, 11, 5, 12, tzinfo=timezone.utc), 4), (datetime(2027, 3, 12, 12, tzinfo=timezone.utc), 4)])

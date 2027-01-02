@@ -599,6 +599,16 @@ def name_speaker(request: Request, sid: int, person_id: OptId = None, new_name: 
                 undo.created(conn, uid, "person", person_id)
             _take_name_off(request, conn, sp, uid)
             undo.voiceprint(conn, uid, person_id)
+        elif sp["person_id"] is None:   # the first name can be the wrong one too (Brian, 2027-01-01)
+            uid = undo.save(conn, "Named a voice", _named_rows(conn, sid, cid))
+            undo.add(conn, uid, [("review_item", r[0]) for r in conn.execute(
+                "SELECT id FROM review_item WHERE kind = 'speaker' AND ref_id = ? AND status = 'open'", (sid,))])
+            if new:
+                undo.created(conn, uid, "person", person_id)
+            for r in conn.execute("SELECT id FROM person WHERE stands_for_speaker = ? AND id != ?", (sid, person_id)).fetchall():
+                undo.add(conn, uid, people_svc.merge_undo_rows(conn, r[0], person_id))   # its "Speaker N" row is folded into the person below
+                undo.removed(conn, uid, "person", "id = ?", (r[0],))
+            undo.voiceprint(conn, uid, person_id)
         conn.execute("UPDATE speaker SET person_id = ?, confirmed = 1, unknown = 0 WHERE id = ?", (person_id, sid))
         conn.execute("UPDATE review_item SET status = 'done', resolved_at = ? WHERE kind = 'speaker' AND ref_id = ? "
                      "AND status = 'open'", (db.now(), sid))

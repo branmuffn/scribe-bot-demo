@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import threading
@@ -49,6 +50,17 @@ def build() -> None:
         shutil.rmtree(new, ignore_errors=True)
 
 
+# Opening these marks something as seen. A page fetched ahead of a tap (X-Ahead) marks nothing.
+SEEN = re.compile(r"/notifications(/\d+/open)?|/conversations/\d+")
+
+
+def changes(scope) -> bool:
+    """Can this request leave something behind for the next visitor?"""
+    if scope["method"] in ("GET", "HEAD", "OPTIONS"):
+        return bool(SEEN.fullmatch(scope["path"])) and not any(k == b"x-ahead" for k, _ in scope.get("headers", ()))
+    return scope["path"] != "/perf"
+
+
 class Fresh:
     """One visitor's changes never stay for long: half an hour after the first one, the next request gets the demo as it was
     made. Without a change nothing is built again."""
@@ -75,7 +87,7 @@ class Fresh:
         if scope["type"] == "http":
             if self.due():
                 await run_in_threadpool(self.reset)
-            if self.changed_at is None and scope["method"] not in ("GET", "HEAD", "OPTIONS") and scope["path"] != "/perf":
+            if self.changed_at is None and changes(scope):
                 self.changed_at = self.clock()
         await self.app(scope, receive, send)
 

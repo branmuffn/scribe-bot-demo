@@ -87,6 +87,25 @@ def test_merge_many_is_one_undo(env):
     as_before_merge(conn)
 
 
+def test_a_first_name_can_be_undone_with_the_person_the_voice_and_the_notes(env, monkeypatch):
+    client, conn, _ = env
+    conn.execute("UPDATE conversation SET summary = 'Alex Example asked for the deck.' WHERE id = 1")
+    monkeypatch.setattr(identify, "speaker_embedding", lambda *a, **k: [0.6, 0.8])
+    client.post("/speakers/1/unassign")                                 # a voice without a name, with its "Speaker 1" row
+    def state():
+        return [[tuple(r) for r in conn.execute(q)] for q in (
+            "SELECT id, name, stands_for_speaker FROM person ORDER BY id", "SELECT id, person_id, confirmed, unknown FROM speaker ORDER BY id",
+            "SELECT id, owner_person_id FROM task ORDER BY id", "SELECT id, person_id, person_name FROM person_fact ORDER BY id",
+            "SELECT person_id, sample_count, embedding FROM voiceprint ORDER BY person_id", "SELECT title, summary FROM conversation ORDER BY id",
+            "SELECT id, status FROM review_item WHERE kind = 'speaker' ORDER BY id")]
+    before = state()
+    for form in ({"new_name": "Wrong Person"}, {"person_id": 2}):       # a new person, and somebody who is there
+        page = client.post("/speakers/1/name", data=form).text
+        assert bar(page, "Named a voice") and state() != before
+        client.post(f"/undo/{last_undo(conn)}")
+        assert state() == before, form
+
+
 def test_failed_merge_leaves_no_undo_note(env):
     client, conn, _ = env
     before = one(conn, "SELECT count(*) FROM undo_action")

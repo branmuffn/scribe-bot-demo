@@ -566,6 +566,47 @@ def test_demo_resets_itself(site):
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
+def test_a_transcript_a_visitor_adds_goes_with_the_reset(site):
+    """It is a file in uploads/, and the reset put back the database only: the next visitors read it."""
+    a, b = site.visitor(), site.visitor()
+    with site.db() as conn:
+        rid = conn.execute("SELECT id FROM recording WHERE status IN ('awaiting_approval', 'backlog')").fetchone()[0]
+    assert a.post(f"/inbox/{rid}/transcript", data={"text": "scribbled by a visitor " * 200}).status_code == 200
+    added = list((site.data / "uploads").iterdir())
+    assert len(added) == 1 and added[0].stat().st_size <= 2001 and "scribbled" in b.get("/inbox").text
+    site.clock[0] += 31 * 60
+    assert "scribbled" not in b.get("/inbox").text and not (site.data / "uploads").exists()
+
+
+def test_nothing_sent_to_any_address_stays(site):
+    """Every address that takes something, from the app's own list: a new one is covered by itself."""
+    import re
+    a, mark = site.visitor(), "zzscribbledzz"
+    files = lambda: {p.relative_to(site.data) for p in site.data.rglob("*") if p.is_file() and not p.name.startswith("scribe-bot.db")}  # noqa: E731
+    before, sent = files(), 0
+    from fastapi.openapi.utils import get_openapi
+    with site.db() as conn:
+        waiting = str(conn.execute("SELECT id FROM recording WHERE status IN ('awaiting_approval', 'backlog')").fetchone()[0])
+    made = get_openapi(title="", version="", routes=site.app.app.routes)
+    for address, ways in made["paths"].items():
+        if "post" not in ways:
+            continue
+        kinds = ways["post"].get("requestBody", {}).get("content", {}).values()
+        shapes = [made["components"]["schemas"][k["schema"]["$ref"].split("/")[-1]] for k in kinds if "$ref" in k.get("schema", {})]
+        fields = [f for shape in shapes for f in shape.get("properties", {})]
+        path = re.sub(r"\{[^}]+\}", waiting if address.startswith("/inbox") else "2", address)
+        data = {f: mark for f in fields if f not in ("file", "files")} or {"text": mark}
+        a.post(path, data=data, follow_redirects=False)
+        if address.endswith("/transcript"):
+            assert files() - before, "the text was kept, so the reset has something to take away"
+        a.post(path, data=data, files={f: ("note.txt", mark.encode(), "text/plain") for f in ("file", "files")}, follow_redirects=False)
+        sent += 1
+    assert sent > 40
+    site.clock[0] += 31 * 60
+    assert a.get("/").status_code == 200 and files() == before
+    assert not [p for p in site.data.rglob("*") if p.is_file() and p.suffix != ".db-wal" and mark.encode() in p.read_bytes()]
+
+
 def test_a_second_visitor_gets_a_fresh_demo(site):
     a, b = site.visitor(), site.visitor()
     with site.db() as conn:

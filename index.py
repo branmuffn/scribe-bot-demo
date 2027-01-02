@@ -46,6 +46,10 @@ def build() -> None:
             db.migrate(fresh)
             demo_data.seed(fresh, DATA.resolve())
             fresh.backup(shown)
+        if (DATA / DEMO_MARKER).is_file():   # and every file a visitor added, whichever page it came from
+            for one in DATA.iterdir():
+                if one.name not in (DEMO_MARKER, "demo-audio") and not one.name.startswith("scribe-bot.db"):
+                    shutil.rmtree(one, ignore_errors=True) if one.is_dir() and not one.is_symlink() else one.unlink(missing_ok=True)
     finally:
         shutil.rmtree(new, ignore_errors=True)
 

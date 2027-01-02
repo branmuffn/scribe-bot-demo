@@ -190,7 +190,7 @@ def inbox_add_transcript(request: Request, rid: int, text: str = Form(""), file:
     stem = Path(rec["original_path"]).stem if rec["original_path"] else (rec["title"] or f"recording {rid}")
     dest = request.app.state.cfg.data_dir / "uploads" / f"{re.sub(r'[^\w .()-]', '_', stem).strip() or rid}.txt"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(body + "\n", encoding="utf-8")
+    dest.write_text((body[:2000] if public_demo() else body) + "\n", encoding="utf-8")   # the public demo's disk is small
     return RedirectResponse(f"/inbox#rec-{rid}", status_code=303)
 
 

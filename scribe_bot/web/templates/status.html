@@ -73,7 +73,7 @@
   {{ m.section("Processing now", jobs|length) }}
   <div class="card">
     {% if jobs %}{{ m.progress_list(jobs, ctl=False) }}
-    {% else %}{{ m.empty("check-circle", "Nothing processing", "Approved recordings show their progress here.") }}{% endif %}
+    {% else %}{{ m.empty("check-circle", "Nothing processing", "Recordings being transcribed or summarized show their progress here.") }}{% endif %}
   </div>
 </section>
 {% endblock %}

@@ -216,7 +216,7 @@ Decisions:
 {% if not learning %}<div id="sec-owe">
 {% set n_mine = mine|selectattr("status", "equalto", "open")|list|length %}{% set n_theirs = theirs|selectattr("status", "equalto", "open")|list|length %}
 {% if mine %}<section class="section" id="sec-mine">
-  {{ m.section("You owe", n_mine or None, help="Things you agreed to do. Tap Done when finished, or Change person if it's someone else's.") }}
+  {{ m.section("You owe", n_mine or None, help="Things you agreed to do. Tap Done when finished, or tap it and pick Who if it's someone else's.") }}
   <div class="card" data-limit="5">{% for t in mine %}{{ m.task_row(t, people, tgt="sec-owe", keep_done=True) }}{% endfor %}</div>
 </section>{% endif %}
 

@@ -60,7 +60,7 @@ def test_f57_actions_are_named_like_their_buttons(demo):
     assert "AI notes or Transcript only" not in help_page and "Transcribe + AI" not in help_page
     assert "Summarize or Transcribe" in help_page and "<b>Transcribe</b>, <b>Merge</b>" in help_page
     assert "Open the Inbox to choose Summarize or Transcribe." in _tpl("_review.html")
-    assert "or <i>Transcribe</i> (free, stays on the M14)" in _tpl("today.html")
+    assert "or <i>Transcribe</i> (free, stays on {{ machine_label() }})" in _tpl("today.html")
     tx = _tpl("inbox_transcript.html")
     assert '"Summarize", "rc-"' in tx and "Transcribe (no AI)</button>" in tx and "Transcript Only (No AI)</button>" not in tx
     assert "Transcribe + AI" not in _tpl("costs.html")

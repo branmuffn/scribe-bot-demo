@@ -249,7 +249,7 @@ def test_merge_pages_tell_the_truth_about_undo(env):
     a = people.find_or_create(conn, "Kim Made Up")
     for path in (f"/people/{a}/merge?into=2", f"/people/merge-many?ids={a},2"):
         page = client.get(path).text
-        assert "can't be undone" not in page and "You can Undo for 10 minutes" in page, path
+        assert "can't be undone" not in page and "An Undo bar follows" in page, path
     post(client, "/people/merge-many", ids=f"{a},2", into="2")
     post(client, f"/undo/{last(conn)}")
     assert people.find(conn, "Kim Made Up") == a

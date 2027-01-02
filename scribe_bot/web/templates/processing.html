@@ -59,6 +59,6 @@
         {% if r.cid %}<a class="chip chip-on" href="/conversations/{{ r.cid }}">Open the talk {{ m.icon_go() }}</a>{% endif %}</div>
     </div>
   </details>
-  {% else %}{{ m.empty("clock", "Nothing processed yet", "Recordings you send from the Inbox show up here.") }}{% endfor %}
+  {% else %}{{ m.empty("clock", "Nothing processed yet", "Every recording that gets transcribed or summarized shows up here.") }}{% endfor %}
 </div>
 {% endblock %}

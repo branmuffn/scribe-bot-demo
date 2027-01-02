@@ -47,7 +47,7 @@
     {% set density = request.cookies.get('density') if request.cookies.get('density') in ('comfortable', 'compact') else 'default' %}
     {% set rpane = request.cookies.get('pane') if request.cookies.get('pane') in ('none', 'below') else 'right' %}
     <div class="item set-row"><div class="item-main"><div class="item-title">Density</div>
-      <div class="item-sub">How much fits in lists: Compact has tighter rows (Talks drop their second line).</div></div>
+      <div class="item-sub">How much fits in lists: Compact has tighter rows, Comfortable roomier ones.</div></div>
       <div class="item-actions"><span class="seg" role="group" aria-label="Density">
         {% for k in ("default", "comfortable", "compact") %}<button type="button" data-density-set="{{ k }}" class="{{ 'on' if density == k }}"
           aria-pressed="{{ 'true' if density == k else 'false' }}">{{ k|capitalize }}</button>{% endfor %}</span></div></div>
@@ -239,7 +239,7 @@
   {{ m.section("", help="What the AI is told for each meeting type, on top of the standard instructions.") }}
   <div class="card">{% for t in summary_templates %}
     <details class="item template"><summary class="item-main"><span class="chev">{{ m.icon("chev") }}</span><b>{{ t.label }}</b>{% if t.custom %} <span class="badge">Edited</span>{% endif %}
-      <div class="item-sub{{ ' tpl-peek' if t.text }}">{{ (t.text or 'Standard instructions only (the 1:1 layout you rated 28/28).')|truncate(110) }}</div></summary>
+      <div class="item-sub{{ ' tpl-peek' if t.text }}">{{ (t.text or ('Standard instructions only.' if public_demo else 'Standard instructions only (the 1:1 layout you rated 28/28).'))|truncate(110) }}</div></summary>
       <form method="post" action="/settings/templates/{{ t.kind }}" class="stack" style="margin-top:var(--s2)">
         <textarea name="text" rows="4" aria-label="{{ t.label }} template" aria-describedby="tpl-note-{{ t.kind }}">{{ t.text }}</textarea>
         <p class="meta" id="tpl-note-{{ t.kind }}">{me} means you. Saving changes new recordings and re-runs only; nothing re-runs by itself.</p>

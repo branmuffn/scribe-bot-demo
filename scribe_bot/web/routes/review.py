@@ -416,7 +416,7 @@ def spends_money(r: sqlite3.Row, ai: str) -> bool:
 def review_confirm(request: Request, rid: int, meeting_type: str = "", conn: sqlite3.Connection = Conn):
     r = review_or_404(conn, rid)
     if r["status"] != "open":   # F82: Back, or an old link, asked again to pay for one that was sent or skipped since
-        raise HTTPException(409, "Already approved: Home shows how far along it is." if r["status"] == "done" else
+        raise HTTPException(409, "Already approved: Today shows how far along it is." if r["status"] == "done" else
                             "That was moved to Trash since. Restore it there first." if r["kind"] == "approval"
                             and not r["conversation_id"] else "That was dismissed since. Restore it under Review › Dismissed first.")
     if not spends_money(r, "1"):

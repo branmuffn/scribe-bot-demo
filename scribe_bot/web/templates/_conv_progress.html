@@ -1,0 +1,4 @@
+{% if processing and not processing.done %}{# still processing: the live card, refreshed every 5 s (S1) #}
+<div id="conv-progress" data-proc hx-get="{{ request.url.path }}?part=progress" hx-trigger="every 5s" hx-indicator="this" hx-select="#conv-progress" hx-swap="outerHTML" hx-disinherit="*">
+  <section class="section"><div class="card">{{ m.progress_item(processing, here=True) }}</div><div class="live-row">{{ m.live_pause() }}</div></section></div>
+{% endif %}

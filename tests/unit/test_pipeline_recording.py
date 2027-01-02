@@ -1,10 +1,12 @@
 import json
+import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from pipeline_fakes import BRIAN_VOICE, GUEST_VOICE, THIRD_VOICE, FakeEngine, drop_file, segment
+from scribe_bot.backup import trash
 from scribe_bot.core import queue, settings
 from scribe_bot.core.db import now
 from scribe_bot.pipeline import identify, ingest, paths, recording, speech
@@ -295,3 +297,160 @@ def test_a_weak_voice_match_is_a_guess_not_a_name(conn, cfg):
         assert [r[1] for r in segment_people(conn, conv)] == [1, named], name
         item = conn.execute("SELECT payload FROM review_item WHERE conversation_id = ? AND kind = 'speaker' AND status = 'open'", (conv,)).fetchone()
         assert json.loads(item[0])["guess_id"] == sam, name                          # asked about either way, with the guess
+
+
+def fail_in(conn, cfg, monkeypatch, name, stage="transcribe"):
+    """A recording that fails 3 times in one step, through the real pipeline. Returns its id and every file kept of it."""
+    ingest.scan_inbound(conn, cfg)
+    drop_file(paths.inbound(cfg), name, name.encode())
+    [rec_id] = ingest.scan_inbound(conn, cfg)
+
+    def broken(ctx):
+        raise RuntimeError("synthetic failure")
+    pipelines = {"recording": [(n, broken if n == stage else h) for n, h in recording.PIPELINE]}
+    for _ in range(queue.MAX_ATTEMPTS):
+        job = queue.run_next(conn, pipelines, cfg.jobs_dir)
+    assert conn.execute("SELECT status FROM job WHERE id = ?", (job,)).fetchone()[0] == "failed"
+    r = conn.execute("SELECT * FROM recording WHERE id = ?", (rec_id,)).fetchone()
+    files = [Path(f) for f in (r["original_path"], r["vault_path"]) if f] + [cfg.jobs_dir / str(job)]
+    assert len(files) == 3 and all(f.exists() for f in files)
+    return rec_id, files
+
+
+@pytest.mark.parametrize("stage", ["transcribe", "file", "notify"])
+def test_a_failed_recording_deleted_for_good_takes_its_audio_along(conn, cfg, monkeypatch, stage):
+    """2026-12-28: the audio step sets 'processing', and only 'queued' ones were cleared, so the audio of a failed recording
+    stayed on the M14 after Delete forever. Nothing but what he deleted may go."""
+    speech.set_engine(FakeEngine([segment(words(0, 5, "hello"))], turns((0, 5, 0)), {0: BRIAN_VOICE}))
+    gone, gone_files = fail_in(conn, cfg, monkeypatch, "Deleted.m4a", stage)
+    kept, kept_files = fail_in(conn, cfg, monkeypatch, "Kept.m4a", stage)          # failed too; its talk is still there
+    trashed, trashed_files = fail_in(conn, cfg, monkeypatch, "Trashed.m4a", stage)  # in Trash, not for good
+    old, old_files = fail_in(conn, cfg, monkeypatch, "Left over.m4a", stage)        # deleted before this fix: he decides
+    conn.execute("DELETE FROM conversation WHERE recording_id = ?", (old,))
+    conn.execute("UPDATE conversation SET deleted_at = ? WHERE recording_id IN (?, ?)", (now(), gone, trashed))
+    past = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(timespec="seconds")
+    conn.execute("UPDATE conversation SET purge_at = ? WHERE recording_id = ?", (past, gone))
+    trash.purge(conn, cfg=cfg)
+    assert not any(f.exists() for f in gone_files)
+    assert conn.execute("SELECT audio_deleted_at FROM recording WHERE id = ?", (gone,)).fetchone()[0]
+    for rid, files in ((kept, kept_files), (trashed, trashed_files), (old, old_files)):
+        assert all(f.exists() for f in files), rid
+        assert conn.execute("SELECT audio_deleted_at FROM recording WHERE id = ?", (rid,)).fetchone()[0] is None
+
+
+def delete_for_good(conn, rec_id):
+    """Delete forever, with its Undo time already over; then what every page load does."""
+    past = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(timespec="seconds")
+    conn.execute("UPDATE conversation SET deleted_at = ?, purge_at = ? WHERE recording_id = ?", (past, past, rec_id))
+    assert trash.purge_due(conn) == 1
+
+
+def test_deleted_while_it_was_being_worked_on_goes_once_that_ends(conn, cfg, monkeypatch):
+    speech.set_engine(FakeEngine([segment(words(0, 5, "hello"))], turns((0, 5, 0)), {0: BRIAN_VOICE}))
+    rec, files = fail_in(conn, cfg, monkeypatch, "Busy.m4a")
+    conn.execute("UPDATE job SET status = 'running' WHERE recording_id = ?", (rec,))
+    delete_for_good(conn, rec)
+    for status in ("running", "pending"):   # pending: a failed step waits for its next try
+        conn.execute("UPDATE job SET status = ? WHERE recording_id = ?", (status, rec))
+        trash.purge(conn, cfg=cfg)
+        assert all(f.exists() for f in files), status
+    conn.execute("UPDATE job SET status = 'failed' WHERE recording_id = ?", (rec,))
+    trash.purge(conn, cfg=cfg)
+    assert not any(f.exists() for f in files)
+
+
+@pytest.mark.parametrize("stage", [name for name, _ in recording.PIPELINE])
+def test_deleted_for_good_try_again_and_cancel_are_not_offered(conn, cfg, monkeypatch, stage):
+    """The talk goes on a page load, its audio at night. In between, Try again could not bring it back (only the first step
+    makes a talk), and the audio went that night although he had just asked for it."""
+    from fastapi.testclient import TestClient
+    from scribe_bot.pipeline import control
+    from scribe_bot.web.app import create_app
+    speech.set_engine(FakeEngine([segment(words(0, 5, "hello"))], turns((0, 5, 0)), {0: BRIAN_VOICE}))
+    rec, files = fail_in(conn, cfg, monkeypatch, "Gone.m4a", stage)
+    if stage == "audio":   # the real step makes the talk before it can fail
+        conn.execute("INSERT INTO conversation (recording_id, title, created_at, updated_at) VALUES (?, 'x', ?, ?)", (rec, now(), now()))
+    job = conn.execute("SELECT id FROM job WHERE recording_id = ?", (rec,)).fetchone()[0]
+
+    def client():   # the web app reads its own copy of the test database
+        cfg.db_path.unlink(missing_ok=True)
+        to = sqlite3.connect(cfg.db_path)
+        conn.backup(to)
+        to.close()
+        return TestClient(create_app(cfg))
+    past = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(timespec="seconds")
+    conn.execute("UPDATE conversation SET deleted_at = ? WHERE recording_id = ?", (past, rec))   # in Trash: still his to restore
+    assert f"/processing/{job}/retry" in client().get("/processing").text and not queue.deleted_for_good(conn, job)
+    soon = (datetime.now(timezone.utc) + timedelta(minutes=11)).isoformat(timespec="seconds")
+    conn.execute("UPDATE conversation SET purge_at = ? WHERE recording_id = ?", (soon, rec))   # Delete forever, Undo still possible
+    assert f"/processing/{job}/retry" not in client().get("/processing").text and not queue.retry(conn, job)
+    conn.execute("UPDATE conversation SET purge_at = NULL WHERE recording_id = ?", (rec,))     # Undo
+    assert f"/processing/{job}/retry" in client().get("/processing").text
+    delete_for_good(conn, rec)
+    for night in (False, True):
+        if night:
+            trash.purge(conn, cfg=cfg)
+        assert any(f.exists() for f in files) is not night
+        app = client()
+        page = app.get("/processing").text
+        assert f"/processing/{job}/retry" not in page and "its audio goes too" in page
+        assert app.post(f"/processing/{job}/retry").status_code == 409 and not control.can_cancel(conn, job)
+        assert not queue.retry(conn, job)
+
+
+def test_a_talk_deleted_while_it_waited_for_its_turn_does_not_come_back(conn, cfg, monkeypatch):
+    speech.set_engine(FakeEngine([segment(words(0, 5, "hello"))], turns((0, 5, 0)), {0: BRIAN_VOICE}))
+    rec, files = fail_in(conn, cfg, monkeypatch, "Waited.m4a", "audio")
+    conn.execute("INSERT INTO conversation (recording_id, title, created_at, updated_at) VALUES (?, 'x', ?, ?)", (rec, now(), now()))
+    assert queue.retry(conn, conn.execute("SELECT id FROM job WHERE recording_id = ?", (rec,)).fetchone()[0])
+    delete_for_good(conn, rec)
+    for _ in range(queue.MAX_ATTEMPTS):
+        queue.run_next(conn, PIPELINES, cfg.jobs_dir)
+    assert conn.execute("SELECT count(*) FROM conversation WHERE recording_id = ?", (rec,)).fetchone()[0] == 0
+    trash.purge(conn, cfg=cfg)
+    assert not any(f.exists() for f in files)
+
+
+def test_a_failed_recording_that_never_became_a_talk_can_be_tried_again(conn, cfg, monkeypatch):
+    speech.set_engine(FakeEngine([segment(words(0, 5, "hello"))], turns((0, 5, 0)), {0: BRIAN_VOICE}))
+    rec, files = fail_in(conn, cfg, monkeypatch, "Never.m4a", "audio")
+    trash.purge(conn, cfg=cfg)
+    assert all(f.exists() for f in files)
+    assert queue.retry(conn, conn.execute("SELECT id FROM job WHERE recording_id = ?", (rec,)).fetchone()[0])
+
+
+@pytest.mark.parametrize("imported, delete, stays", [(True, "old", True), (True, "new", False), (False, "old", True), (True, "both", False)])
+def test_two_recordings_with_the_same_file_name_are_never_mixed_up(conn, cfg, monkeypatch, imported, delete, stays):
+    """A newer file came in under the name of an older one. Imported or not yet, it goes only with its own talk."""
+    speech.set_engine(FakeEngine([segment(words(0, 5, "hello"))], turns((0, 5, 0)), {0: BRIAN_VOICE}))
+    old, files = fail_in(conn, cfg, monkeypatch, "Same.m4a")
+    file = drop_file(paths.inbound(cfg), "Same.m4a", b"newer content")
+    assert file == files[0]
+    if imported:
+        [new] = ingest.scan_inbound(conn, cfg, full=True)
+        conn.execute("DELETE FROM job WHERE recording_id = ?", (new,))
+        conn.execute("INSERT INTO conversation (recording_id, title, created_at, updated_at) VALUES (?, 'x', ?, ?)", (new, now(), now()))
+        if delete in ("new", "both"):
+            delete_for_good(conn, new)
+    if delete in ("old", "both"):
+        delete_for_good(conn, old)
+    trash.purge(conn, cfg=cfg)
+    assert file.exists() is stays
+    assert files[1].exists() is (delete == "new")   # the old one's own copy in the vault
+
+
+def test_a_failed_merged_recording_takes_its_parts_and_nothing_else(conn, cfg, monkeypatch):
+    speech.set_engine(FakeEngine([segment(words(0, 5, "hello"))], turns((0, 5, 0)), {0: BRIAN_VOICE}))
+    rec, files = fail_in(conn, cfg, monkeypatch, "Joined.m4a")
+    kept = {}
+    for n, status in (("part", "merged"), ("restored", "done")):
+        f = drop_file(paths.vault(cfg), f"{n}.m4a", n.encode())
+        kept[n] = f
+        sid = conn.execute("INSERT INTO recording (source, original_path, vault_path, sha256, received_at, status) VALUES ('recorder', ?, ?, ?, ?, ?)",
+                           (str(f), str(f), n, now(), status)).lastrowid
+        conn.execute("INSERT INTO recording_part (recording_id, source_id, idx, offset_s, duration_s, prev_status) VALUES (?, ?, ?, 0, 1, 'awaiting_approval')", (rec, sid, sid))
+        if status == "done":
+            conn.execute("INSERT INTO conversation (recording_id, title, created_at, updated_at) VALUES (?, 'x', ?, ?)", (sid, now(), now()))
+    delete_for_good(conn, rec)
+    trash.purge(conn, cfg=cfg)
+    assert not any(f.exists() for f in files) and not kept["part"].exists() and kept["restored"].exists()

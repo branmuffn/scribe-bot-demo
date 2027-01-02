@@ -258,12 +258,12 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
       {# Q1-A (Brian, 2026-11-21; like Google Tasks / Apple Reminders): the whole title, then one row per detail (tap a row
          to change just that), then Done · Edit · ⋯ (Not needed, Remove). #}
       {# Brian, 2026-11-21: no Edit button. Tap the title to change it; tapping away saves (Esc cancels). #}
-      <div class="sh-head"><b class="ts-title"{% if people %} {{ editable("/tasks/" ~ t.id ~ "/edit", "title", t.title, "task", tgt, single=True, extra={"owner": t.owner_person_id, "due": t.due or ""}) }} data-edit-tap tabindex="0" role="button" aria-label="Edit: {{ t.title }}"{% endif %}>{{ t.title }}</b><button type="button" class="icon-btn" data-fx-close aria-label="Close">{{ icon("x") }}</button></div>
+      <div class="sh-head"><b class="ts-title"{% if people %} {{ editable("/tasks/" ~ t.id ~ "/edit", "title", t.title, "task", tgt, single=True, extra={"only": "title"}) }} data-edit-tap tabindex="0" role="button" aria-label="Edit: {{ t.title }}"{% endif %}>{{ t.title }}</b><button type="button" class="icon-btn" data-fx-close aria-label="Close">{{ icon("x") }}</button></div>
       <div class="ts-rows">
         {# Brian, 2026-11-21: "too many clicks". Tapping Due opens the calendar at once and the date saves when you pick it;
            tapping Who opens the list of people at once and saves on pick (＋ Someone new asks for the name right there). #}
         {% if people %}<form {{ hx("/tasks/" ~ t.id ~ "/edit", tgt, oob) }} class="ts-row ts-pick" data-quick-pick data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("calendar") }}</span><span class="grow">Due</span><span class="ts-v">{{ t.due|short_due|replace('due ', '') if t.due else 'None' }} {{ icon_go() }}</span>
-          <input type="hidden" name="title" value="{{ t.title|keep }}"><input type="hidden" name="owner" value="{{ t.owner_person_id }}">
+          <input type="hidden" name="only" value="due">
           <input type="date" name="due" value="{{ t.due if t.due and t.due[:4]|int > 2000 and t.due[4:5] == '-' else '' }}" aria-label="Due date" class="qp-native" data-autosave></form>
         <form {{ hx("/tasks/" ~ t.id ~ "/owner", tgt, oob) }} class="ts-row ts-pick" data-keep-open><span class="ts-ic" aria-hidden="true">{{ icon("users") }}</span><span class="grow">Who</span><span class="ts-v">{{ 'You' if t.owner_person_id == 1 else (t.owner_name|who or 'Someone') }} {{ icon_go() }}</span>
           <select name="person_id" data-people data-selected="{{ t.owner_person_id or '' }}" aria-label="Who" class="qp-native qp-select" data-autosave><option value="">Who?</option></select>

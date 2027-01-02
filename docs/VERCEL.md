@@ -8,8 +8,14 @@ The public demo can run on [Vercel](https://vercel.com) as a read-mostly site wi
   place on Vercel) from `scribe_bot/demo_data.py`, then serves the normal web app on it.
 - There are no API keys, no worker and no speech models, so nothing is transcribed, no AI is called and nothing costs
   money. Pages that need keys show "No key".
-- Changes a visitor makes (renaming, finishing a task, deleting) live only in that instance's `/tmp` copy and are gone
-  when Vercel recycles it. Different visitors can land on different instances, so their changes don't mix for long.
+- Changes a visitor makes (renaming, finishing a task, deleting) live only in that instance's `/tmp` copy. Half an hour
+  after the first change the next request gets the made-up meetings as they were at the start (`Fresh` in `index.py`,
+  about a second of work); without a change nothing is built again. Changes are also gone when Vercel recycles the
+  instance. Different visitors can land on different instances, so their changes don't mix for long.
+- Nothing a visitor sends as a file is kept, not even a picture from a phone's share menu, and a typed note keeps its first
+  2,000 letters, so nobody can fill the instance's small drive.
+- Times are shown in the visitor's own time zone (a small cookie, `scribe_bot/core/zone.py`). On the very first page, or
+  without that cookie, they are US Eastern (`TZ` in `index.py`).
 - Every page shows one slim line saying the meetings are made up and changes reset (`SCRIBE_BOT_PUBLIC_DEMO=1`, set by
   `index.py`).
 

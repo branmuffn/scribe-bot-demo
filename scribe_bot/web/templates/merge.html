@@ -10,7 +10,7 @@
     {{ pv.tasks }} task{{ 's' if pv.tasks != 1 }} they owe you, {{ pv.notes }} note{{ 's' if pv.notes != 1 }},
     {{ pv.conversations }} talk{{ 's' if pv.conversations != 1 }}{% if pv.decisions %}, {{ pv.decisions }} decision{{ 's' if pv.decisions != 1 }}{% endif %}
     {% if pv.has_voice %}and their voiceprint{% endif %} move over.</p>
-  <p class="meta">"{{ pv.from_name }}" is kept as an alias of {{ pv.into_name }}, then removed from People. This can't be undone.</p>
+  <p class="meta">"{{ pv.from_name }}" is kept as an alias of {{ pv.into_name }}, then removed from People. You can Undo for 10 minutes.</p>
   <div class="row">
     <form method="post" action="/people/{{ from_id }}/merge"><input type="hidden" name="into" value="{{ into_id }}">
       <button class="btn btn-primary">Merge</button></form>

@@ -52,9 +52,15 @@ def parse_stamp(name: str) -> datetime | None:
 def _latest(starts: list[datetime], file_mtime: float, duration_s: float | None) -> datetime | None:
     """The first of these start times (local, newest first) that fits when the file was saved. One that reads later than
     the save time, by no more than a time zone can, came from a phone in a zone ahead: the recording ended when the file
-    was saved, so it began its own length before that."""
+    was saved, so it began its own length before that.
+    A phone in a zone behind (one further west) reads earlier: its recording seems to end 1, 2 or 3 full hours before
+    the file was saved, to within 5 minutes. A file that was only saved late is hardly ever late by exactly that."""
     saved = datetime.fromtimestamp(file_mtime)  # naive local
     for start in starts:
+        if duration_s:
+            late = saved - start - timedelta(seconds=duration_s)
+            if any(abs(late - timedelta(hours=h)) <= _SLACK for h in (1, 2, 3)):
+                return datetime.fromtimestamp(file_mtime - duration_s, timezone.utc)
         if start <= saved + _SLACK:
             return _local_to_utc(start)
         if start <= saved + AHEAD:
@@ -97,6 +103,10 @@ def started_at(name: str, file_mtime: float, duration_s: float | None) -> str:
 
 def fallback_title(name: str) -> str:
     """Title when there's no AI title: the name without its Recorder date, or "Conversation" if that's all it was."""
-    rest = _STAMP.sub("", _WEEKDAY.sub("", _MONTH_DAY.sub("", name)))
-    rest = re.sub(r"[\s_\-–—·,|]+$", "", re.sub(r"^[\s_\-–—·,|]+", "", rest)).strip()
-    return rest or "Conversation"
+    kept = []
+    for part in name.split(" + "):   # merged recordings: each name on its own, and one that was only a date leaves no "+"
+        rest = _STAMP.sub("", _WEEKDAY.sub("", _MONTH_DAY.sub("", part)))
+        rest = re.sub(r"[\s_\-–—·,|]+$", "", re.sub(r"^[\s_\-–—·,|]+", "", rest)).strip()
+        if re.search(r"\w", rest):
+            kept.append(rest)
+    return " + ".join(kept) or "Conversation"

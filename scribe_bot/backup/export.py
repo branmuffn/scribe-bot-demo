@@ -12,6 +12,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from scribe_bot.ai import extract
 from scribe_bot.core.settings import Settings
 
 
@@ -65,12 +66,13 @@ def render(conn: sqlite3.Connection, c: sqlite3.Row) -> str:
                                "WHERE f.conversation_id = ? AND coalesce(f.confirmed, 1) = 1 ORDER BY f.id", (cid,))])):
         if lines:
             out += [f"## {heading}", "", *lines, ""]
-    segs = conn.execute("SELECT g.start_s, g.text, p.name, s.cluster FROM segment g LEFT JOIN speaker s ON s.id = g.speaker_id "
+    nums = extract.speaker_numbers(conn, cid)   # as the app and the summary count them
+    segs = conn.execute("SELECT g.start_s, g.text, p.name, g.speaker_id FROM segment g LEFT JOIN speaker s ON s.id = g.speaker_id "
                         "LEFT JOIN person p ON p.id = s.person_id WHERE g.conversation_id = ? ORDER BY g.idx", (cid,)).fetchall()
     if segs:
         out += ["## Transcript", ""]
         for g in segs:
-            who = g["name"] or (f"Speaker {g['cluster'] + 1}" if g["cluster"] is not None else "Unknown")
+            who = g["name"] or (f"Speaker {nums[g['speaker_id']]}" if g["speaker_id"] in nums else "Unknown")
             out.append(f"**{who}** [{_mmss(g['start_s'])}]: {g['text']}  ")
         out.append("")
     return "\n".join(out)

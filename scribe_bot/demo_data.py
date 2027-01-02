@@ -17,6 +17,7 @@ import wave
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from scribe_bot.ai import extract
 from scribe_bot.core import db
 from scribe_bot.core.settings import DEMO_MARKER
 from scribe_bot.web import demo
@@ -37,7 +38,7 @@ def _seed_meetings(conn: sqlite3.Connection, folder: Path | None = None) -> None
 
     def at(hhmm, days=0, weekday=None):
         """F35: the last time the clock read hhmm here (the pages show local time), `days` further back; weekday 6 = Sunday."""
-        loc = base.astimezone()
+        loc = base.astimezone().replace(tzinfo=None)   # the clock on the wall: each day gets its own summer or winter time
         t = loc.replace(hour=int(hhmm[:2]), minute=int(hhmm[3:]), second=0, microsecond=0)
         if t > loc:
             t -= timedelta(days=1)
@@ -283,7 +284,7 @@ def _seed_more(conn, convo, person, ago, due, folder: Path | None, at) -> None:
         if i % 4 == 0:
             conn.execute("UPDATE task SET status = 'done', updated_at = ? WHERE id = ?", (now, tid))
         elif i % 9 == 1:
-            conn.execute("UPDATE task SET status = 'dropped', closed_as = 'not_needed', updated_at = ? WHERE id = ?", (now, tid))
+            conn.execute("UPDATE task SET status = 'done', closed_as = 'not_needed', updated_at = ? WHERE id = ?", (now, tid))
     conn.execute("INSERT INTO task (conversation_id, title, owner_person_id, due, area, confidence, created_at, updated_at) "
                  "VALUES (NULL, 'Renew the parking permit', 1, ?, 'personal', 1, ?, ?)", (due(4), now, now))
     # The Unsure tab: tasks the AI wasn't sure about (who owns it, or whether it's a task at all)
@@ -390,9 +391,8 @@ def _seed_more(conn, convo, person, ago, due, folder: Path | None, at) -> None:
 def _index_everything(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM search_index WHERE kind != 'segment'")
     rows = []
-    for c in conn.execute("SELECT id, title, summary FROM conversation"):
-        if c[2]:
-            rows += [("summary", c[0], c[0], c[2]), ("summary", c[0], c[0], c[1])]
+    for c in conn.execute("SELECT id, title, summary, detailed FROM conversation"):
+        rows += [("summary", c["id"], c["id"], text) for text in extract._talk_texts(c)]
     rows += [("task", r[0], r[1], r[2]) for r in conn.execute("SELECT id, conversation_id, title FROM task WHERE status != 'dropped'")]
     rows += [("decision", r[0], r[1], r[2]) for r in conn.execute("SELECT id, conversation_id, text FROM decision")]
     rows += [("fact", r[0], r[1], f"{r[2]}: {r[3]}") for r in conn.execute(

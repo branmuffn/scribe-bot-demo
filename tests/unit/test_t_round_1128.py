@@ -67,7 +67,9 @@ def test_t01_one_colour_and_icon_per_action_everywhere():
 def test_t01_talks_right_swipe_is_only_summarize(env):
     client, conn, _ = env
     page = client.get("/conversations").text
-    for raw in re.findall(r"data-sw='([^']+)'", page):
+    rows = re.findall(r"data-sw='([^']+)'", page)
+    assert rows
+    for raw in rows:
         sw = json.loads(raw.replace("&#34;", '"').replace("&quot;", '"'))
         assert all(a["t"] == "Summarize" for a in sw.get("r", [])), sw   # never a red Delete on the right
 

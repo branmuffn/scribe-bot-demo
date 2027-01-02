@@ -35,12 +35,16 @@ async function saved() {   // the offline page and a copy to show in it
   const keys = await caches.keys();
   return keys.some((k) => k.startsWith("sb-off-shell-")) && Boolean(await caches.match("/offline/pack.json"));
 }
+async function copyOpen() {
+  try { return (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).some((c) => new URL(c.url).pathname.startsWith("/offline/")); } catch (_) { return true; }
+}
 async function open(request, u) {
   const live = fetch(request).then((r) => ({ r }), (no) => ({ no }));
   const to = place(u), from = request.referrer ? new URL(request.referrer) : null;
   const inside = Boolean(from) && from.origin === u.origin;
-  // From the saved copy to the live page: he asked for it, so it gets all the time it needs
-  const hurry = to && !(inside && from.pathname.startsWith("/offline/"));
+  // From the saved copy to the live page: he asked for it, so it gets all the time it needs. But a page that once came
+  // from the copy says so for good, also when the phone brings it back: only while that copy is still open (2027-01-01).
+  const hurry = to && !(inside && from.pathname.startsWith("/offline/") && await copyOpen());
   let got = hurry && await Promise.race([live, new Promise((go) => setTimeout(go, inside ? SLOW : SOON))]);
   if (hurry && !got && await saved()) return Response.redirect("/offline/?f=" + encodeURIComponent(u.pathname + u.search) + to, 302);
   if (!got) got = await live;

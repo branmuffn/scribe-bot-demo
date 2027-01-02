@@ -14,7 +14,9 @@ import sqlite3
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
+from scribe_bot.core import zone
 from scribe_bot.core.db import transaction
+from scribe_bot.core.queue import deleted_for_good
 
 NIGHT = time(1)   # "Resume tonight" / "Tonight at 1 am" (Brian, 2026-11-21: 11 PM he may be up, 1 AM he never is)
 
@@ -28,7 +30,7 @@ def _set(conn: sqlite3.Connection, key: str, value: str | None) -> None:
 
 
 def tonight(now: datetime | None = None) -> datetime:
-    now = (now or datetime.now()).astimezone()
+    now = zone.local(now)
     at = now.replace(hour=NIGHT.hour, minute=0, second=0, microsecond=0)
     return at if at > now else at + timedelta(days=1)
 
@@ -51,13 +53,15 @@ def state(conn: sqlite3.Connection) -> dict:
     get = lambda k: (conn.execute("SELECT value FROM setting WHERE key = ?", (k,)).fetchone() or [None])[0]  # noqa: E731
     at = get("pipeline_resume_at")
     return {"paused": get("pipeline_paused") == "1", "resume_at": at,
-            "resume_label": datetime.fromisoformat(at).astimezone().strftime("%-I %p") if at else None}
+            "resume_label": zone.local(datetime.fromisoformat(at)).strftime("%-I %p") if at else None}
 
 
 def can_cancel(conn: sqlite3.Connection, job_id: int) -> bool:
     row = conn.execute("SELECT kind, status FROM job WHERE id = ?", (job_id,)).fetchone()
     if not row or row["kind"] != "recording" or row["status"] not in ("pending", "failed"):
         return False
+    if row["status"] == "failed" and deleted_for_good(conn, job_id):
+        return False   # nothing to put back in the Inbox: the audio is gone or goes tonight
     return not conn.execute("SELECT 1 FROM stage_run WHERE job_id = ? AND stage = 'file' AND status = 'done'", (job_id,)).fetchone()
 
 

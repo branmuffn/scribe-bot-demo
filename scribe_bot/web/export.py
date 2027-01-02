@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from scribe_bot.ai import extract
 from scribe_bot.ai.prompts import MEETING_TYPES
+from scribe_bot.core import zone
 
 ME = 1
 
@@ -31,7 +32,7 @@ def _when(ts: str) -> str:
         dt = datetime.fromisoformat(ts)
     except (TypeError, ValueError):
         return ts or ""
-    dt = (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone()
+    dt = zone.local(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc))
     return dt.strftime("%a %b %-d, %Y, %-I:%M %p")  # F48: "AM/PM" like every fixed label (Brian writes "7 AM")
 
 
@@ -141,6 +142,8 @@ def to_pdf(md: str, title: str) -> bytes:
     pdf.add_page()
     sizes = {1: 18, 2: 14, 3: 12, 4: 11}
     rows = md.split("\n")
+    if any(ord(ch) > 255 for ch in md.translate(_PLAIN) if ch.isalpha()):
+        rows.insert(1, "Some letters, like Thai or Chinese, can't be printed here and show as ?. The text export has them.")
     for i, raw in enumerate(rows):
         line = _latin(raw.rstrip())
         if not line:
@@ -164,4 +167,8 @@ def to_pdf(md: str, title: str) -> bytes:
         indent = 4 if line.startswith("- ") else 0
         pdf.set_x(pdf.l_margin + indent)
         pdf.multi_cell(0, 5, _plain_md(line), markdown=True, new_x="LMARGIN", new_y="NEXT")
+    if any("?" in _latin(ch) for ch in set(md) - {"?"}):   # Chinese letters, emoji (2026-12-31)
+        pdf.ln(4)
+        pdf.set_font_size(9)
+        pdf.multi_cell(0, 5, "Some letters can't be shown in the PDF; the text file has them all.", new_x="LMARGIN", new_y="NEXT")
     return bytes(pdf.output())

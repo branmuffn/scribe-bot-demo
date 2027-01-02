@@ -171,6 +171,7 @@
     var f = frame(), path;
     try { path = f.contentWindow.location.pathname; } catch (_) { return; }
     if (!f.getAttribute("src") || path === "blank") return;
+    if (path === "/offline/") return;   // a slow line: the saved copy of this talk, which changes over to the live one by itself (sw.js)
     if (!/^\/(conversations|people)\/\d+$/.test(path)) { closePane(); location.reload(); return; }
     var p = pane(), again = p.dataset.seen === path; p.dataset.href = path; p.dataset.seen = path;
     var full = p.querySelector("[data-rpane-full]"); if (full) full.href = path;

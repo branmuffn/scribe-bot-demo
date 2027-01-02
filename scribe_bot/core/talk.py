@@ -9,6 +9,7 @@ import re
 import sqlite3
 from datetime import date, timedelta
 
+from scribe_bot.core import zone
 from scribe_bot.core.people import ME
 
 
@@ -115,7 +116,7 @@ def speaking_trend(conn: sqlite3.Connection, days: int, person_id: int = ME) -> 
 
 def speaking_trends(conn: sqlite3.Connection, periods: tuple[int, ...], person_id: int = ME) -> dict[int, dict | None]:
     """The trend for several periods, from one read: the longest one holds the others."""
-    since = {d: (date.today() - timedelta(days=d)).isoformat() for d in periods}
+    since = {d: (zone.today() - timedelta(days=d)).isoformat() for d in periods}
     first = since[max(periods)]
     at = dict(conn.execute("SELECT id, coalesce(started_at, created_at) FROM conversation WHERE coalesce(started_at, created_at) >= ?", (first,)).fetchall())
     per = {cid: s for cid, rows in _lines(conn, person_id, "coalesce(c.started_at, c.created_at) >= ?", (first,)).items()

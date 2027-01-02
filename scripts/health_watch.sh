@@ -73,7 +73,12 @@ if ping -c 1 -t 5 1.1.1.1 >/dev/null 2>&1 || curl -fsS -m 8 -o /dev/null https:/
   fi
 else
   down=$(get net_down_since); [ -n "$down" ] || { down=$NOW; put net_down_since "$NOW"; log "internet down (Wi-Fi: $(networksetup -getairportpower en0 2>/dev/null | awk '{print $NF}'))"; }
-  if [ $((NOW - down)) -ge 360 ] && [ -z "$(get wifi_cycled)" ]; then
+  # The M14 watcher repairs the Wi-Fi itself (from minute 3). Two at once undid each other's work, so this one only steps in
+  # when the watcher isn't running: its page is older than 10 minutes (2026-12-31).
+  WATCHER="$HOME/Library/Application Support/m14-health/page.json"
+  if [ $((NOW - down)) -ge 360 ] && [ -z "$(get wifi_cycled)" ] && [ -n "$(find "$WATCHER" -mmin -10 2>/dev/null)" ]; then
+    log "Wi-Fi left to the M14 watcher"; put wifi_cycled 1
+  elif [ $((NOW - down)) -ge 360 ] && [ -z "$(get wifi_cycled)" ]; then
     log "cycling Wi-Fi off/on"
     networksetup -setairportpower en0 off; sleep 5; networksetup -setairportpower en0 on
     put wifi_cycled 1

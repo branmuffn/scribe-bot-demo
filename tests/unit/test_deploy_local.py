@@ -43,6 +43,7 @@ def m14(tmp_path):
            "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
     for k in ("DRY_RUN", "SCRIBE_DEPLOY", "SCRIBE_BOT_DATA", "DEPLOY_FROM_COPY", "DEPLOY_HERE"):
         env.pop(k, None)
+    env["DEPLOY_STEADY_S"] = "0"                        # the second look at the worker comes at once
     (tmp_path / "tmp").mkdir()                          # its own temp folder: a second test run at the same time
     env["TMPDIR"] = str(tmp_path / "tmp")               # can't see or leave copies here (the old flaky failure)
     origin = tmp_path / "origin.git"
@@ -134,3 +135,34 @@ def test_rollback_on_the_m14_goes_back_to_the_previous_commit(m14):
     p = deploy(home, env, script="rollback.sh")
     assert p.returncode == 0, p.stdout + p.stderr
     assert head(home, env) == v1 and "health check passed" in p.stdout
+
+
+def test_a_worker_that_keeps_stopping_is_rolled_back(m14):
+    """2027-01-01: launchd starts a crashed worker again and again, so one look saw "running" and the deploy passed."""
+    home, env, v1, v2 = m14
+    stub = Path(env["PATH"].split(":")[0]) / "launchctl"
+    stub.write_text(LAUNCHCTL.replace('echo "state = running" ;;', """echo "state = running"
+  if [ "$(git -C "$HOME/scribe-bot" rev-parse HEAD)" = "%s" ]; then echo x >> "$HOME/n"; echo "  pid = $(wc -l < "$HOME/n" | tr -d ' ')"; else echo "  pid = 7"; fi ;;""" % v2))
+    p = deploy(home, env)
+    assert p.returncode == 1 and "keeps stopping" in p.stdout and "ROLLED BACK" in p.stdout
+    assert head(home, env) == v1
+
+
+def test_rollback_never_goes_to_the_same_or_a_bad_version(m14):
+    home, env, v1, v2 = m14
+    assert deploy(home, env).returncode == 0 and deploy(home, env).returncode == 0   # twice: "before" is v2 itself now
+    p = deploy(home, env, script="rollback.sh")
+    assert p.returncode == 0 and head(home, env) == v1, p.stdout + p.stderr
+    p = deploy(home, env, script="rollback.sh")      # again: not back to v2, which was just left
+    assert p.returncode == 2 and head(home, env) == v1, p.stdout + p.stderr
+
+
+def test_rollback_works_without_internet_and_says_whether_it_holds(m14):
+    home, env, v1, v2 = m14
+    assert deploy(home, env).returncode == 0
+    sh("git", "remote", "set-url", "origin", "/nowhere", cwd=home / "scribe-bot", env=env)
+    p = deploy(home, env, script="rollback.sh")
+    assert p.returncode == 0 and head(home, env) == v1, p.stdout + p.stderr
+    assert (home / "scribe-bot-data/auto-deploy/hold").read_text().strip() == v2 and "holds until" in p.stdout
+    p = deploy(home, env)
+    assert p.returncode == 1 and "GitHub can't be reached" in p.stdout and head(home, env) == v1

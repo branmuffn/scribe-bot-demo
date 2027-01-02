@@ -10,6 +10,7 @@ from scribe_bot.core import db
 from scribe_bot.core.settings import Settings
 from scribe_bot.web.app import create_app
 from test_web_pages import FakeKeys, fake_pmset
+from yardstick import limit_s
 
 PAGES = ["/", "/inbox", "/review", "/tasks", "/tasks?tab=waiting", "/tasks?tab=inbox", "/tasks?tab=decisions",
          "/conversations", "/conversations/2", "/conversations?trash=1", "/people", "/people/1", "/people/2",
@@ -31,10 +32,12 @@ def demo(tmp_path_factory):
 
 @pytest.mark.parametrize("path", PAGES)
 def test_every_page_is_quick_on_the_demo_data(demo, path):
-    """Brian's bar: about 150 ms on the M4-class machine. Best of three, so one slow moment on CI doesn't count."""
+    """Brian's bar: about 150 ms, on a cool M14 (yardstick.py stretches it on a hot or busy one). Best of three, so one
+    slow moment doesn't count."""
     demo.get(path)
+    limit = limit_s(0.150)
     best = min(_timed(demo, path) for _ in range(3))
-    assert best < 0.150, f"{path} took {best * 1000:.0f} ms"
+    assert best < limit, f"{path} took {best * 1000:.0f} ms (limit {limit * 1000:.0f} ms right now)"
 
 
 def _timed(client, path):

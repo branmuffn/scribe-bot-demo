@@ -1,5 +1,6 @@
 """Smaller CSS and JS (Brian, 2026-12-22): comments and indentation are left out of what is sent; the code stays the same."""
 
+import os
 import shutil
 import subprocess
 
@@ -45,7 +46,7 @@ def test_every_file_is_smaller_and_none_loses_a_quote():
         assert (lean.css if f.suffix == ".css" else lean.js)(small) == small, f"{f.name}: a second pass changes it"
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node reads the JavaScript")
+@pytest.mark.skipif(not shutil.which("node") and bool(os.environ.get("SCRIBE_NO_NODE")), reason="node reads the JavaScript")
 def test_the_js_is_the_same_program(tmp_path):
     """Node's own JavaScript reader (acorn) sees exactly the same program before and after."""
     check = tmp_path / "same.js"

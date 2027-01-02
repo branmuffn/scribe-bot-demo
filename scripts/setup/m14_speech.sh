@@ -19,7 +19,7 @@ while IFS='|' read -r tag file sha; do
     got=$(shasum -a 256 "$dest" | awk '{print $1}')
     [ "$got" = "$sha" ] || { echo "Checksum mismatch for $file" >&2; rm -f "$dest"; exit 1; }
     case "$file" in
-      *.tar.bz2) tar -xjf "$dest" -C "$MODELS" && rm "$dest" ;;
+      *.tar.bz2) tar -xjf "$dest" -C "$MODELS"; rm "$dest" ;;   # not "&&": a failed unpack must stop here, not count as done
     esac
     touch "$dest.ok"
   fi

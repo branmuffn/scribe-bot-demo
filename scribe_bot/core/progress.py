@@ -10,6 +10,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from statistics import median
 
+from scribe_bot.core import zone
+
 # Must match scribe_bot.pipeline.recording.PIPELINE (a test checks this).
 STAGES = ["audio", "transcribe", "diarize", "identify", "file", "ai_extract", "notify"]
 LABELS = {"audio": "Preparing audio", "transcribe": "Transcribing", "diarize": "Separating speakers",
@@ -30,11 +32,11 @@ def _iso(dt: datetime) -> str:
 
 
 def local_time(ts: str | datetime | None) -> str:
-    """'4:09 pm' in the M14's local time zone."""
+    """'4:09 pm' on the reader's clock (the M14's own in the worker)."""
     dt = _parse(ts) if isinstance(ts, str) else ts
     if dt is None:
         return ""
-    return dt.astimezone().strftime("%-I:%M %p")
+    return zone.local(dt).strftime("%-I:%M %p")
 
 
 def duration_label(seconds: float | None) -> str:

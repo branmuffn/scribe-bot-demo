@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 from starlette.concurrency import run_in_threadpool
 
-from scribe_bot.core import db, health, machine, progress, settings
+from scribe_bot.core import db, health, machine, progress, settings, zone
 from scribe_bot.core.secrets import KeychainStore
 from scribe_bot.web.lean import LeanStatic
 
@@ -116,7 +116,7 @@ def local_datetime(ts: str | None) -> str:
         return ts
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone().strftime("%a %b %-d, %-I:%M %p")  # F48: "AM/PM" like every fixed label (Brian writes "7 AM")
+    return zone.local(dt).strftime("%a %b %-d, %-I:%M %p")  # F48: "AM/PM" like every fixed label (Brian writes "7 AM")
 
 
 templates.env.filters["local_datetime"] = local_datetime
@@ -128,6 +128,7 @@ def me_label(name: str | None) -> str:
 
 
 templates.env.filters["me_label"] = me_label
+templates.env.globals["tz_offset"] = zone.offset_min
 
 
 def short_date(ts: str | None) -> str:
@@ -140,7 +141,7 @@ def short_date(ts: str | None) -> str:
         return ""
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone().strftime("%-m/%-d/%y")
+    return zone.local(dt).strftime("%-m/%-d/%y")
 
 
 templates.env.filters["short_date"] = short_date
@@ -154,8 +155,9 @@ def local_date(ts: str | None) -> str:
         dt = datetime.fromisoformat(ts)
     except ValueError:
         return ts[:10]
-    dt = (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone()
-    return dt.strftime("%b %-d" if dt.year == datetime.now().year else "%b %-d, %Y")
+    if len(ts) > 10:   # a plain date has no time zone to shift ("Your week" said one day too early in America)
+        dt = zone.local(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc))
+    return dt.strftime("%b %-d" if dt.year == zone.today().year else "%b %-d, %Y")
 
 
 templates.env.filters["local_date"] = local_date
@@ -170,7 +172,7 @@ def day_label(d: str | None) -> str:
         day = datetime.strptime(d[:10], "%Y-%m-%d").date()
     except ValueError:
         return d
-    today = datetime.now().date()
+    today = zone.today()
     named = {0: "today", 1: "tomorrow", -1: "yesterday"}.get((day - today).days)
     return named or (f"{day:%b} {day.day}" if day.year == today.year else f"{day:%b} {day.day}, {day.year}")
 
@@ -227,8 +229,8 @@ def date_group(ts: str | datetime | None, now: datetime | None = None) -> str:
             dt = datetime.strptime(ts[:10], "%Y-%m-%d")
         except ValueError:
             return "No date"
-    dt = (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone()
-    today = (now or datetime.now().astimezone()).date()
+    dt = zone.local(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc))
+    today = (now or zone.local()).date()
     days = (today - dt.date()).days
     week0 = today.toordinal() - today.weekday()
     if days < 0:
@@ -267,8 +269,8 @@ def short_when(ts) -> str:
         dt = ts if isinstance(ts, datetime) else datetime.fromisoformat(ts)
     except ValueError:
         return str(ts)
-    dt = (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone()
-    out = f"{dt:%b} {dt.day}" + (f", {dt.year}" if dt.year != datetime.now().year else "")
+    dt = zone.local(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc))
+    out = f"{dt:%b} {dt.day}" + (f", {dt.year}" if dt.year != zone.today().year else "")
     return out + ", " + dt.strftime("%-I:%M %p")
 
 
@@ -333,7 +335,7 @@ def due_group(due: str | None) -> str:
         day = datetime.strptime(due[:10], "%Y-%m-%d").date()
     except ValueError:
         return "Rough due date"   # said in words ("Friday", "next year"): kept as said
-    today = datetime.now().date()
+    today = zone.today()
     if day < today:
         return "Overdue"
     return "Due this week" if (day - today).days < 7 else "Due later"
@@ -347,9 +349,9 @@ def when_back(ts: str | None) -> str:
     if not ts:
         return ""
     dt = datetime.fromisoformat(ts)
-    dt = (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone()
+    dt = zone.local(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc))
     clock = dt.strftime("%-I:%M %p")
-    days = (dt.date() - datetime.now().astimezone().date()).days
+    days = (dt.date() - zone.today()).days
     return f"at {clock}" if days == 0 else f"tomorrow {clock}" if days == 1 else f"{dt:%a %b} {dt.day}, {clock}"
 
 
@@ -528,6 +530,21 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
     from scribe_bot.web import ahead, undo
     rev = app.state.rev = ahead.Rev(cfg.db_path)
 
+    app.state.phone_tz = None
+
+    def _remember_zone(z) -> None:
+        """His phone is in another zone than last time: the quiet hours go with it."""
+        try:
+            conn = db.connect(cfg.db_path, any_thread=True)
+            try:
+                if zone.phone(conn) != z:
+                    zone.remember(conn, z)
+                app.state.phone_tz = z.key
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            pass   # next time
+
     def _drop_noop_undos(made: list[int]) -> None:
         try:
             conn = db.connect(cfg.db_path, any_thread=True)
@@ -569,6 +586,9 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
         if request.method not in ("GET", "HEAD", "OPTIONS") and not own_post(request):
             return PlainTextResponse("Cross-site request refused", status_code=403)
         t0 = time.perf_counter()
+        here = zone.use(request.cookies.get(zone.COOKIE))
+        if here and here.key != app.state.phone_tz and "Mobile" in request.headers.get("user-agent", "") and not public_demo():
+            await run_in_threadpool(_remember_zone, here)
         made = undo.track()
         response = await call_next(request)
         if made:   # F75: a tap that changed nothing leaves no Undo of its own (see undo.drop_noops)
@@ -652,7 +672,7 @@ def create_app(cfg: settings.Settings | None = None, run=None, secrets_store: Ke
         data = {**latest, **live, "wifi_dbm": latest.get("wifi_dbm")} if live is not None else latest
         card = machine.card(data)
         return {"mc": card, "tiles": machine.tiles(card), "mc_live": live is not None, "mc_ts": latest.get("ts"),
-                "mc_live_at": datetime.now().astimezone().strftime("%-I:%M:%S %p"),
+                "mc_live_at": zone.local().strftime("%-I:%M:%S %p"),
                 "mc_attention": stored["attention"], "mc_last_recording": stored["last_recording"],
                 "uptime_label": machine.uptime_label, "words": machine.LEVEL_WORDS,
                 "ranges": {k: machine.ranges_text(k) for k in machine.RANGES}, "ranges_full": list(machine.RANGES.items())}

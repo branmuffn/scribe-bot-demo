@@ -210,11 +210,11 @@ def _one_file(conn: sqlite3.Connection, path: Path):
     except (OSError, ValueError, subprocess.SubprocessError) as e:
         _bad[str(path)] = time.monotonic() + BAD_FILE_WAIT_S
         log.warning("can't add %s: %s", path.name, e)
-        title = f"“{path.name}” can't be added: {getattr(e, 'strerror', None) or type(e).__name__}. Trying again every 10 minutes"
+        from scribe_bot.discord_bot import notify
+        title = notify.fit("“", path.name, f"” can't be added: {getattr(e, 'strerror', None) or type(e).__name__}. Trying again every 10 minutes")
         # once a day at most, also after Brian dismissed it
         if conn.execute("SELECT 1 FROM notification WHERE title = ? AND (dismissed_at IS NULL OR created_at > ?)",
                         (title, (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds"))).fetchone() is None:
-            from scribe_bot.discord_bot import notify
             notify.enqueue(conn, "alerts", title, "/status")
 
 
@@ -310,7 +310,8 @@ def fix_recorded_dates(conn: sqlite3.Connection) -> int:
     """Once per start: talks from files named with their recording time ("20251009 143052", Voice Memos) get that
     time, not the upload time (Brian, 2026-11-23). Only changes talks off by more than an hour. Returns how many."""
     n = 0
-    for r in conn.execute("SELECT c.id, c.started_at, r.original_path FROM conversation c JOIN recording r ON r.id = c.recording_id").fetchall():
+    for r in conn.execute("SELECT c.id, c.started_at, r.original_path FROM conversation c JOIN recording r ON r.id = c.recording_id "
+                          "WHERE NOT EXISTS (SELECT 1 FROM recording_part p WHERE p.recording_id = r.id)").fetchall():   # a merged one began with its first part
         real = recorder_names.parse_stamp(Path(r["original_path"]).stem)
         if real is None:
             continue

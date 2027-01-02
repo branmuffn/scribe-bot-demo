@@ -1271,7 +1271,8 @@ def test_status_ring_shows_processing_and_paused(env):
     assert 'sb-ring on' in page and 'hx-get="/status/ring"' in page
     assert "Processing ·" in client.get("/status/sheet").text
     conn.execute("INSERT INTO setting (key, value) VALUES ('pipeline_paused', '1') ON CONFLICT(key) DO UPDATE SET value = '1'")
-    assert "#i-pause" in client.get("/status/ring").text   # P3-09: a drawn pause icon and "Processing · Paused" in client.get("/status/sheet").text
+    assert "#i-pause" in client.get("/status/ring").text   # P3-09: a drawn pause icon
+    assert "Processing · Paused" in client.get("/status/sheet").text
 
 
 def test_talks_select_can_delete_and_make_ai_notes(env):
@@ -1279,8 +1280,9 @@ def test_talks_select_can_delete_and_make_ai_notes(env):
     client, conn, _ = env
     page = client.get("/conversations").text
     assert 'data-pick-act="ai"' in page and 'data-pick-act="trash"' in page
+    conn.execute("UPDATE conversation SET summary = NULL WHERE id = 1")   # a talk without notes: the real confirm page
     conf = client.get("/talks-bulk/ai?ids=1").text
-    assert "Summarize 1 talk" in conf and 'name="what" value="ai"' in conf or "already" in conf
+    assert "Summarize 1 talk" in conf and 'name="what" value="ai"' in conf
     r = client.post("/talks-bulk", data={"ids": "1", "what": "ai"}, follow_redirects=False)
     assert r.status_code == 303 and "/talks-bulk/ai" in r.headers["location"]      # never spends without the confirm
     client.post("/talks-bulk", data={"ids": "1", "what": "trash"})

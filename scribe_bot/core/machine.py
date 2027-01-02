@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from scribe_bot.core import health, settings
+from scribe_bot.core import health, settings, zone
 from scribe_bot.core.health import Runner
 
 TEMP_TOOL = "/usr/local/bin/osx-cpu-temp"
@@ -500,12 +500,12 @@ def nice_ticks(lo: float, hi: float, steps: int = 4) -> list[float]:
 def time_grid(start: datetime, hours: int) -> list[tuple[datetime, str]]:
     """Vertical gridlines on the local clock: every 3 hours over a day (labelled 00:00, 06:00, ...), each midnight over a
     week (Mon, Tue, ...), each Monday over a month (Oct 5, ...). Label '' = a line without a label."""
-    s, end = start.astimezone(), (start + timedelta(hours=hours)).astimezone()
+    s, end = zone.local(start), zone.local(start + timedelta(hours=hours))
     if hours <= 24:
         top = s.replace(minute=0, second=0, microsecond=0)
         times = [t for t in (top + timedelta(hours=h) for h in range(1, hours + 1)) if t.hour % 3 == 0 and t < end]
         return [(t, t.strftime("%H:%M") if t.hour % 6 == 0 else "") for t in times]
-    days = (datetime.combine(s.date() + timedelta(days=d), datetime.min.time()).astimezone() for d in range(1, hours // 24 + 1))
+    days = (zone.local(datetime.combine(s.date() + timedelta(days=d), datetime.min.time())) for d in range(1, hours // 24 + 1))
     days = [t for t in days if s < t < end]
     if hours <= 24 * 7:
         return [(t, t.strftime("%a")) for t in days]
@@ -543,7 +543,7 @@ def chart(rows: list[dict], key: str, title: str, unit: str, lo: float, hi: floa
     for i, v in pts:
         d.append(f"{'L' if prev is not None and i - prev <= 3 else 'M'}{X(i):.1f},{Y(v):.1f}")
         prev = i
-    local = lambda i: (start + timedelta(seconds=bucket * (i + 0.5))).astimezone()
+    local = lambda i: zone.local(start + timedelta(seconds=bucket * (i + 0.5)))
     rng = RANGES.get(key)
     lines = [] if not rng else [(Y(t), lvl) for t, lvl in ((rng[2], "warn"), (rng[3], "bad")) if lo < t < hi]
     grid = [(PAD_L + w * (t - start).total_seconds() / span, label) for t, label in time_grid(start, hours)]
@@ -553,6 +553,6 @@ def chart(rows: list[dict], key: str, title: str, unit: str, lo: float, hi: floa
             "x_ticks": [(round(x, 1), label) for x, label in grid if label and PAD_L + 14 < x < CHART_W - 14],
             "thresholds": lines,
             "points": [[round(X(i), 1), round(Y(v), 1), local(i).strftime("%a %H:%M"), f"{v:.0f}{unit}"] for i, v in pts],
-            "now": f"{last[key]:.0f}{unit}", "now_at": datetime.fromisoformat(last["ts"]).astimezone().strftime("%-I:%M %p"),
+            "now": f"{last[key]:.0f}{unit}", "now_at": zone.local(datetime.fromisoformat(last["ts"])).strftime("%-I:%M %p"),
             "low": f"{min(vals):.0f}{unit}", "avg": f"{sum(vals) / len(vals):.0f}{unit}",
             "high": f"{max(vals):.0f}{unit}"}

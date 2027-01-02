@@ -699,6 +699,8 @@ button.show-all { width: 100%; text-align: center; border: 0; background: none; 
 
 /* Settings › AI model cards, R1 (Brian, 2026-11-20) */
 .sub-head { font-size: var(--fs-md); font-weight: 600; margin: var(--s4) 0 var(--s2) }
+.ai-pick { padding: var(--s3) var(--s4); display: grid; gap: var(--s3); margin-bottom: var(--s2) }
+.ai-pick select { width: 100% } .ai-pick .meta { margin: 0 }
 .ai-cards { display: grid; gap: var(--s2); margin-bottom: var(--s2) }
 .ai-card { display: flex; gap: var(--s3); align-items: flex-start; text-align: left; width: 100%; padding: var(--s3) var(--s4);
   border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: inherit; font: inherit; cursor: pointer }

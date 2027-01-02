@@ -15,6 +15,8 @@ from scribe_bot.discord_bot import notify
 
 DEFAULT_GLOBAL_CAP = 10.0
 OUTPUT_TOKENS_GUESS = 4000   # extraction used ~1.7k output tokens on a 42-min call; err high
+# Thinking is paid as output. Rough and on the high side: the real price stands in the Data Ledger after each call.
+EFFORT_FACTOR = {"low": 1, "medium": 1, "high": 1.5, "xhigh": 2.5, "max": 5}
 THRESHOLDS = (50, 80, 100)
 
 
@@ -26,7 +28,9 @@ def estimate_tokens(text: str) -> int:
     return max(1, len(text) // 4)
 
 
-def estimate(model: str, system: str, user: str, output_tokens: int = OUTPUT_TOKENS_GUESS) -> dict:
+def estimate(model: str, system: str, user: str, output_tokens: int = OUTPUT_TOKENS_GUESS,
+             effort: str | None = None) -> dict:
+    output_tokens = int(output_tokens * EFFORT_FACTOR.get(effort, 1))
     tokens_in = estimate_tokens(system) + estimate_tokens(user)
     return {"model": model, "tokens_in": tokens_in, "tokens_out": output_tokens,
             "cost_usd": prices.cost(model, tokens_in, output_tokens)}

@@ -37,10 +37,14 @@ def test_background_thread_beats_samples_and_sends_during_long_work(tmp_path, mo
     monkeypatch.setattr(worker.sender, "send_pending", lambda c: sends.append(1) or {"sent": 1})
     conn.execute("INSERT INTO notification (channel, title, created_at) VALUES ('bot', 'Test', ?)", (db.now(),))
     stop = threading.Event()
-    worker.background_thread(cfg, stop, logging.getLogger("test"), every=0.01, slow_every=0.1)
-    t.sleep(0.05)  # the main loop is "busy": the queued message goes out on the fast cadence, before the first beat
+    worker.background_thread(cfg, stop, logging.getLogger("test"), every=0.01, slow_every=1.5)
+    until = t.monotonic() + 1.2
+    while not sends and t.monotonic() < until:
+        t.sleep(0.01)  # the main loop is "busy": the queued message goes out on the fast cadence, before the first beat
     assert sends and not conn.execute("SELECT 1 FROM setting WHERE key = 'worker_heartbeat'").fetchone()
-    t.sleep(0.3)   # then the slow cadence: heartbeat and M14 sample
+    until = t.monotonic() + 15   # then the slow cadence: heartbeat and M14 sample (a busy M14 may take a moment)
+    while t.monotonic() < until and not conn.execute("SELECT COUNT(*) FROM machine_sample").fetchone()[0]:
+        t.sleep(0.05)
     stop.set()
     assert conn.execute("SELECT value FROM setting WHERE key = 'worker_heartbeat'").fetchone()
     assert conn.execute("SELECT COUNT(*) FROM machine_sample").fetchone()[0] >= 1

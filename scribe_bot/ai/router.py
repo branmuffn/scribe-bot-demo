@@ -6,6 +6,7 @@ Stages (per task; setting 'ai_task:<task>' JSON overrides TASKS):
   2 rules       -> auto when a rule in setting 'ai_rules' matches (task, optional area, max_usd); else NeedsApproval
   3 cloud default -> auto (meeting extraction)
 Models come from the profile in setting 'ai_profile' (SPEC §8.2; default all_claude, i.e. Claude Sonnet for extract);
+or from his own pick of one model and effort (setting 'ai_pick:<job>', 2027-01-01), which goes first;
 each task's chain is tried in order, so the mixes fall back across providers when an account is missing or failing.
 Every attempt, including blocked and failed ones, is written to the Data Ledger.
 Accounts marked may_train are never used for real data (real_data=True); only Demo mode on synthetic data.
@@ -38,6 +39,21 @@ PROFILES: dict[str, dict] = {
                     "chains": {"extract": [SONNET, ARGON, SOL], "weekly_review": [SONNET, ARGON, SOL], "ping": [HAIKU]}},
 }
 DEFAULT_PROFILE = "all_claude"
+# What Settings offers (Brian, 2027-01-01: the exact model and how hard it thinks). Gemini decides its effort itself:
+# LiteLLM passes none on for its newest models.
+CLAUDE_EFFORTS, GPT_EFFORTS = ("low", "medium", "high", "xhigh", "max"), ("low", "medium", "high")
+CHOICES: dict[str, list[tuple[str, str]]] = {
+    "anthropic": [("claude-sonnet-5-6", "Sonnet 5.6"), ("claude-opus-5-6", "Opus 5.6"), ("claude-haiku-5-5", "Haiku 5.5"),
+                  ("claude-sonnet-5-5", "Sonnet 5.5"), ("claude-opus-5-5", "Opus 5.5")],
+    "google": [("gemini-4-argon", "Gemini 4 Argon"), ("gemini-3.8-flash", "Gemini 3.8 Flash")],
+    "openai": [("gpt-6.1-sol", "GPT-6.1 Sol"), ("gpt-6-luna", "GPT-6 Luna"), ("gpt-6-astra", "GPT-6 Astra")],
+}
+EFFORTS: dict[str, tuple[str, ...]] = {"anthropic": CLAUDE_EFFORTS, "google": (), "openai": GPT_EFFORTS}
+EFFORT_NAMES = {"low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Max"}
+DEFAULT_EFFORT = "medium"
+JOBS = {"extract": "Notes, tasks and people of a talk", "names": "Short names of talks and tasks"}
+# Thinking counts as output: room for it, so that an answer isn't cut off in the middle.
+THINKING_ROOM = {"low": 0, "medium": 4000, "high": 8000, "xhigh": 16000, "max": 32000}
 MODEL_NAMES = {"claude-sonnet-5-5": "Claude Sonnet", "claude-haiku-5-5": "Claude Haiku", "gemini-4-argon": "Gemini Argon",
                "gemini-3.8-flash": "Gemini Flash", "gpt-6.1-sol": "GPT Sol", "gpt-6-luna": "GPT Luna"}
 
@@ -66,6 +82,11 @@ class CallFailed(Exception):
     def __init__(self, message: str = "", retryable: bool = False):
         super().__init__(message)
         self.retryable = retryable
+
+
+def effort_of(link: list) -> str | None:
+    """A chain entry is [company, model] or [company, model, effort]."""
+    return link[2] if len(link) > 2 else None
 
 
 @dataclass
@@ -113,10 +134,57 @@ def set_profile(conn: sqlite3.Connection, name: str) -> None:
                  "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (name,))
 
 
+def pick(conn: sqlite3.Connection, job: str) -> dict | None:
+    """His own choice for a job: {"provider", "model", "effort"}. None: the ready-made choice decides."""
+    try:
+        got = json.loads(_setting(conn, f"ai_pick:{job}") or "null")
+        provider, model, effort = got["provider"], got["model"], got.get("effort")
+    except (ValueError, TypeError, KeyError):
+        return None
+    if model not in dict(CHOICES.get(provider, [])):   # a model that is no longer offered
+        return None
+    return {"provider": provider, "model": model, "effort": effort if effort in EFFORTS[provider] else None}
+
+
+def set_pick(conn: sqlite3.Connection, job: str, model: str, effort: str | None = None) -> None:
+    provider = next((p for p, models in CHOICES.items() if model in dict(models)), None)
+    if job not in JOBS or provider is None:
+        raise ValueError("unknown job or model")
+    if effort not in EFFORTS[provider]:   # another company, or the first pick
+        effort = DEFAULT_EFFORT if EFFORTS[provider] else None
+    conn.execute("INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                 (f"ai_pick:{job}", json.dumps({"provider": provider, "model": model, "effort": effort})))
+
+
+def clear_pick(conn: sqlite3.Connection, job: str) -> None:
+    conn.execute("DELETE FROM setting WHERE key = ?", (f"ai_pick:{job}",))
+
+
+def falls_back(conn: sqlite3.Connection) -> bool:
+    return len(PROFILES[profile(conn)]["chains"]["extract"]) > 1
+
+
+def _picked_chain(conn: sqlite3.Connection, job: str, chain: list) -> list:
+    """His pick first; the other companies stay behind it when "Try another company" is on."""
+    if not (mine := pick(conn, job)):
+        return chain
+    return [[mine["provider"], mine["model"], mine["effort"]],
+            *([x for x in chain if x[0] != mine["provider"]] if falls_back(conn) else [])]
+
+
+def names_chain(conn: sqlite3.Connection) -> list:
+    """Short names: the small model first, then whatever writes the notes."""
+    notes = task_config(conn, "extract")["chain"]
+    first = _picked_chain(conn, "names", [HAIKU])[0]
+    return [first] + [x for x in notes if x[:2] != first[:2]]
+
+
 def task_config(conn: sqlite3.Connection, task: str) -> dict:
     """Stage from TASKS, chain from the profile; setting 'ai_task:<task>' (JSON) overrides either (per-task override)."""
     chains = PROFILES[profile(conn)]["chains"]
-    cfg = {"stage": TASKS.get(task, {"stage": 1})["stage"], "chain": chains.get(task, chains["extract"])}
+    chain = chains.get(task, chains["extract"])
+    cfg = {"stage": TASKS.get(task, {"stage": 1})["stage"],
+           "chain": chain if task == "ping" else _picked_chain(conn, "extract", chain)}
     if override := _setting(conn, f"ai_task:{task}"):
         cfg.update(json.loads(override))
     return cfg
@@ -152,7 +220,7 @@ def run(conn: sqlite3.Connection, task: str, system: str, user: str, *, sent_sum
         raise blocked("offline switch is on", "offline")
     if cfg["stage"] == 0:
         raise blocked(f"{task} is set to local only, and there is no local model", "stage0")
-    est = costs.estimate(first_model, system, user)
+    est = costs.estimate(first_model, system, user, effort=effort_of(cfg["chain"][0]))
     if cfg["stage"] == 1 and not approved:
         raise NeedsApproval(est)
     if cfg["stage"] == 2 and not approved and not _rule_allows(conn, task, area, est["cost_usd"]):
@@ -161,8 +229,10 @@ def run(conn: sqlite3.Connection, task: str, system: str, user: str, *, sent_sum
     last_block: Blocked | None = None
     errors: list[str] = []
     later = False   # did any of them fail in a way that may be over soon?
-    for provider, model in cfg["chain"]:
-        est = costs.estimate(model, system, user)
+    for link in cfg["chain"]:
+        provider, model = link[:2]
+        effort = effort_of(link)
+        est = costs.estimate(model, system, user, effort=effort)
         for account in accounts_for(conn, provider):
             if account["may_train"] and real_data:
                 last_block = blocked(f"{account['nickname']} may train on data; real data is never sent there",
@@ -174,7 +244,8 @@ def run(conn: sqlite3.Connection, task: str, system: str, user: str, *, sent_sum
                 last_block = blocked(str(e), "cap", provider, model, account["id"])
                 continue
             try:
-                res = factory(account).call(model, system, user, max_tokens)
+                res = factory(account).call(model, system, user, max_tokens + THINKING_ROOM.get(effort, 0),
+                                            **({"effort": effort} if effort else {}))
             except (providers.ProviderError, LookupError) as e:
                 ledger.record(conn, provider=provider, model=model, task=task, sent_summary=sent_summary,
                               account_id=account["id"], conversation_id=conversation_id,

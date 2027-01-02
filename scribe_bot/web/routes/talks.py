@@ -25,7 +25,19 @@ def conv_where(request: Request, person, type, start, end, unsorted) -> tuple[li
         where.append("(c.title LIKE ? ESCAPE '\\' OR coalesce(c.short_title, '') LIKE ? ESCAPE '\\' OR coalesce(c.summary, '') LIKE ? ESCAPE '\\' "
                      "OR EXISTS (SELECT 1 FROM conversation_tag ct JOIN tag tg ON tg.id = ct.tag_id WHERE ct.conversation_id = c.id AND tg.name LIKE ? ESCAPE '\\'))")
         args += [q, q, q, q]
+    if day := night_day(request):   # just that night's talks; a date = that morning (from Notifications)
+        where.append(f"EXISTS (SELECT 1 FROM job j WHERE j.recording_id = c.recording_id AND {NIGHT_JOB})")
+        args += night_window_utc(datetime.combine(day, time(12)))
     return where, args
+
+
+def night_day(request: Request) -> date | None:
+    """?night=1 (last night, from the card) or a date. F70: one that can't be (2026-02-30, a mangled link) is ignored."""
+    q = request.query_params.get("night", "")
+    try:
+        return date.today() if q == "1" else date.fromisoformat(q) if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", q) else None
+    except ValueError:
+        return None
 
 
 # One Talks row's columns (the list and the single-row refresh use the same SQL, so a refreshed row matches the list)
@@ -66,18 +78,10 @@ def conversations_page(request: Request, person: int | None = None, type: str | 
         return render(request, "conversations.html", "conversations", conn, rows=rows, skipped=skipped, items=items, trash=True,
                       trash_days=TRASH_DAYS, f={})
     where, args = conv_where(request, person, type, start, end, unsorted)
-    night_q = request.query_params.get("night", "")
-    try:   # F70: a date that can't be (2026-02-30, from a mangled link) crashed the list; it's ignored now
-        day = date.today() if night_q == "1" else date.fromisoformat(night_q) if re.fullmatch(r"20\d{2}-\d{2}-\d{2}", night_q) else None
-    except ValueError:
-        day = None
+    day = night_day(request)
     night = day is not None
-    if night:   # the overnight card (S1): just last night's talks; opening this list dismisses the card
-        s_utc, e_utc = night_window_utc(datetime.combine(day, time(12)))   # a date = that morning (from Notifications)
-        if day == date.today() and setting(conn, "overnight_seen", "") != day.isoformat():
-            overnight_seen(conn)
-        where.append(f"EXISTS (SELECT 1 FROM job j WHERE j.recording_id = c.recording_id AND {NIGHT_JOB})")
-        args = [*args, s_utc, e_utc] if isinstance(args, list) else (*args, s_utc, e_utc)
+    if night and day == date.today() and setting(conn, "overnight_seen", "") != day.isoformat():
+        overnight_seen(conn)   # the overnight card (S1): opening this list dismisses it
     now_jobs = [] if unsorted or night else progress.active_jobs(conn)
     if now_jobs:   # Brian (2026-11-21): still processing = only in "Processing now" at the top, not in the dated list too
         where.append("NOT EXISTS (SELECT 1 FROM job j WHERE j.kind = 'recording' AND j.recording_id = c.recording_id "
@@ -184,7 +188,7 @@ def conversations_export(request: Request, fmt: str, person: int | None = None, 
     ids = [r[0] for r in conn.execute(f"SELECT c.id FROM conversation c WHERE {' AND '.join(where)} ORDER BY "
                                       f"{CONV_ORDERS.get(order, CONV_ORDERS['newest'])[1]} LIMIT {EXPORT_MAX}", args)]
     body = "\n\n---\n\n".join(export.conversation_md(conn, i, transcript=bool(transcript)) for i in ids)
-    return _md(f"# Scribe Bot export · {len(ids)} talk{'s' if len(ids) != 1 else ''}\n\n" + body, f"Scribe Bot {date.today().isoformat()}", _fmt(fmt))
+    return _md(f"# Scribe Bot export · {len(ids)} talk{'s' if len(ids) != 1 else ''}\n\n" + body, f"Scribe Bot {zone.today().isoformat()}", _fmt(fmt))
 
 
 @router.get("/conversations/{cid}/export.{fmt}")
@@ -222,6 +226,8 @@ def conversation_page(request: Request, cid: int, conn: sqlite3.Connection = Con
         else:
             with db.transaction(conn):
                 conn.execute("UPDATE conversation SET opened_at = ? WHERE id = ?", (db.now(), cid))
+    if request.query_params.get("part") == "progress":   # the live card asks every 5 s; it doesn't need the whole page
+        return render(request, "_conv_progress_part.html", "conversations", conn, processing=progress.latest_for_recording(conn, c["recording_id"]))
     speakers = speakers_of(conn, cid)
     name_of = {s["id"]: s["name"] for s in speakers}
     segments = [{**dict(r), "name": name_of.get(r["speaker_id"], "Unknown")} for r in conn.execute(
@@ -403,7 +409,7 @@ def edit_summary(request: Request, cid: int, title: str | None = Form(None), sum
     if title is not None and not title.strip():
         raise HTTPException(400, "A title is needed")
     points = None if takeaways is None else [
-        ln.strip().lstrip("-•* ").strip() for ln in takeaways.splitlines() if ln.strip().lstrip("-•* ").strip()]
+        x for ln in takeaways.splitlines() if (x := re.sub(r"^(?:[-•*]+(?:\s+|$)|•)+", "", ln.strip()).strip())]   # "-5% growth" keeps its minus
     label = "Renamed the talk" if title is not None and summary is None and takeaways is None else "Edited the summary"
     with db.transaction(conn):
         undo.save(conn, label, [("conversation", cid)])
@@ -585,9 +591,12 @@ def name_speaker(request: Request, sid: int, person_id: OptId = None, new_name: 
         return speakers_unknown_rest(request, cid, conn)
     cid, uid = sp["conversation_id"], None
     with db.transaction(conn):
+        new = typed_new(conn, new_name)
         person_id = person_from_form(conn, person_id, new_name)
         if sp["person_id"] not in (None, person_id):   # M2: they were called someone else
             uid = undo.save(conn, "Changed who's speaking", _named_rows(conn, sid, cid))
+            if new:
+                undo.created(conn, uid, "person", person_id)
             _take_name_off(request, conn, sp, uid)
             undo.voiceprint(conn, uid, person_id)
         conn.execute("UPDATE speaker SET person_id = ?, confirmed = 1, unknown = 0 WHERE id = ?", (person_id, sid))
@@ -597,7 +606,9 @@ def name_speaker(request: Request, sid: int, person_id: OptId = None, new_name: 
         identify.enroll(conn, sid, person_id, cfg=request.app.state.cfg)  # adds their voice to the voiceprint
     merge_same_person(conn, cid, sid, person_id, uid)
     extract.relabel_speakers(conn, cid)
-    return back(request, "/review")
+    merged = conn.execute("SELECT 1 FROM conversation c JOIN recording r ON r.id = c.recording_id WHERE c.id = ? AND r.source = 'merge'", (cid,)).fetchone()
+    unlearned = merged and identify.speaker_embedding(conn, sid, request.app.state.cfg) is None
+    return back(request, "/review", note="voice-merged" if unlearned else None)
 
 
 def _named_rows(conn: sqlite3.Connection, sid: int, cid: int) -> list[tuple[str, int]]:
@@ -611,10 +622,17 @@ def _named_rows(conn: sqlite3.Connection, sid: int, cid: int) -> list[tuple[str,
 def _take_name_off(request: Request, conn: sqlite3.Connection, sp: sqlite3.Row, uid: int) -> None:
     """The speaker is unnamed again: the voice leaves that person's voiceprint (so it stops matching) and their name
     leaves this talk's summary, tasks and notes (Brian, 2026-11-23). The caller holds the transaction and the undo."""
-    if sp["person_id"] and sp["confirmed"]:   # an automatic match was never added to the voiceprint
+    # A voice folded into this one (merge_same_person) has no lines but still has the name: it kept the name in the notes
+    twins = conn.execute("SELECT * FROM speaker s WHERE conversation_id = ? AND person_id = ? AND id != ? AND NOT EXISTS "
+                         "(SELECT 1 FROM segment g WHERE g.speaker_id = s.id)", (sp["conversation_id"], sp["person_id"], sp["id"])).fetchall()
+    undo.add(conn, uid, [("speaker", t["id"]) for t in twins])
+    learned = [v["id"] for v in (sp, *twins) if v["person_id"] and v["confirmed"]]   # an automatic match was never added to the voiceprint
+    if learned:
         undo.voiceprint(conn, uid, sp["person_id"])
-        identify.unenroll(conn, sp["id"], sp["person_id"], cfg=request.app.state.cfg)
-    conn.execute("UPDATE speaker SET person_id = NULL, confirmed = 0, match_score = NULL, unknown = 0 WHERE id = ?", (sp["id"],))
+    for vid in learned:
+        identify.unenroll(conn, vid, sp["person_id"], cfg=request.app.state.cfg)
+    for v in (sp, *twins):
+        conn.execute("UPDATE speaker SET person_id = NULL, confirmed = 0, match_score = NULL, unknown = 0 WHERE id = ?", (v["id"],))
     if sp["person_id"]:
         extract.unname_in_text(conn, sp["id"], sp["person_id"])
 
@@ -750,8 +768,7 @@ def line_speaker(request: Request, seg_id: int, speaker_id: OptId = None, new_na
     with db.transaction(conn):
         n = len(segs)
         uid = undo.save(conn, f"Changed who said line {seg['idx'] + 1}" if n == 1 else f"Changed who said {n} lines",
-                        [*(("segment", g["id"]) for g in segs), *(("speaker", r[0]) for r in conn.execute(
-                            "SELECT id FROM speaker WHERE conversation_id = ?", (cid,)))])
+                        [*(("segment", g["id"]) for g in segs), *_voice_rows(conn, cid)])
         speaker_id = _speaker_from_form(conn, cid, uid, speaker_id, new_name)
         for g in segs:
             if speaker_id != g["speaker_id"]:
@@ -759,9 +776,23 @@ def line_speaker(request: Request, seg_id: int, speaker_id: OptId = None, new_na
                 conn.execute("UPDATE speaker SET talk_seconds = max(0, talk_seconds - ?) WHERE id = ?", (secs, g["speaker_id"]))
                 conn.execute("UPDATE speaker SET talk_seconds = talk_seconds + ? WHERE id = ?", (secs, speaker_id))
                 conn.execute("UPDATE segment SET speaker_id = ? WHERE id = ?", (speaker_id, g["id"]))
+        _close_empty_voices(conn, cid)
     if _fast(request):
         return _fix_reply(conn, cid, before, lo, hi, uid)
     return back(request, f"/conversations/{cid}?tx=1#L{seg['idx']}")
+
+
+def _voice_rows(conn: sqlite3.Connection, cid: int) -> list[tuple[str, int]]:
+    """For Undo: a talk's voices and their open "who is this?" questions."""
+    return [*(("speaker", r[0]) for r in conn.execute("SELECT id FROM speaker WHERE conversation_id = ?", (cid,))),
+            *(("review_item", r[0]) for r in conn.execute(
+                "SELECT id FROM review_item WHERE kind = 'speaker' AND conversation_id = ? AND status = 'open'", (cid,)))]
+
+
+def _close_empty_voices(conn: sqlite3.Connection, cid: int) -> None:
+    """Nobody left behind a voice whose last line moved: its "who is this?" is answered (2027-01-01)."""
+    conn.execute("UPDATE review_item SET status = 'done', resolved_at = ? WHERE kind = 'speaker' AND conversation_id = ? "
+                 "AND status = 'open' AND NOT EXISTS (SELECT 1 FROM segment g WHERE g.speaker_id = review_item.ref_id)", (db.now(), cid))
 
 
 def _fast(request: Request) -> bool:
@@ -822,7 +853,10 @@ def _other_speaker(conn: sqlite3.Connection, cid: int, current: int | None) -> i
 
 def _speaker_from_form(conn: sqlite3.Connection, cid: int, uid: int, speaker_id: int | None, new_name: str) -> int:
     if new_name.strip():
+        new = typed_new(conn, new_name)
         pid = people_svc.find_or_create(conn, new_name)
+        if new:
+            undo.created(conn, uid, "person", pid)
         row = conn.execute("SELECT id FROM speaker WHERE conversation_id = ? AND person_id = ? ORDER BY id LIMIT 1",
                            (cid, pid)).fetchone()
         if row:
@@ -912,8 +946,7 @@ def line_flip(request: Request, seg_id: int, at: int = Form(...), end: int | Non
     cid = seg["conversation_id"]
     before, lo, hi = _window(conn, [seg])
     with db.transaction(conn):
-        uid = undo.save(conn, f"Fixed who said line {seg['idx'] + 1}",
-                        [("speaker", r[0]) for r in conn.execute("SELECT id FROM speaker WHERE conversation_id = ?", (cid,))])
+        uid = undo.save(conn, f"Fixed who said line {seg['idx'] + 1}", _voice_rows(conn, cid))
         undo.transcript(conn, uid, cid)
         if speaker_id or new_name.strip():
             sp = _speaker_from_form(conn, cid, uid, speaker_id, new_name)
@@ -923,6 +956,7 @@ def line_flip(request: Request, seg_id: int, at: int = Form(...), end: int | Non
                 raise HTTPException(400, "Pick who said it")
         n = len(seg["text"].split())
         idx = _reassign(conn, uid, seg, at, n if end is None else end, sp)
+        _close_empty_voices(conn, cid)
     if _fast(request):
         return _fix_reply(conn, cid, before, lo, hi, uid)
     return RedirectResponse(f"/conversations/{cid}?tx=1#L{idx}", status_code=303)
@@ -946,12 +980,12 @@ def line_split(request: Request, seg_id: int, start: int = Form(...), end: int =
         return RedirectResponse(f"/conversations/{cid}?tx=1#L{seg['idx']}", status_code=303)
     before, lo, hi = _window(conn, [seg])
     with db.transaction(conn):
-        uid = undo.save(conn, f"Split line {seg['idx'] + 1}",
-                        [("speaker", r[0]) for r in conn.execute("SELECT id FROM speaker WHERE conversation_id = ?", (cid,))])
+        uid = undo.save(conn, f"Split line {seg['idx'] + 1}", _voice_rows(conn, cid))
         undo.transcript(conn, uid, cid)
         sp = _speaker_from_form(conn, cid, uid, speaker_id, new_name) if wants else seg["speaker_id"]
         if wants:
             idx = _reassign(conn, uid, seg, wa, wb, sp)
+            _close_empty_voices(conn, cid)
         else:   # a plain split keeps the speaker, so no joining up afterwards
             words = text.split()
             pieces = [p for p in (" ".join(words[:wa]), " ".join(words[wa:wb]), " ".join(words[wb:])) if p]
@@ -989,8 +1023,7 @@ def line_join(request: Request, seg_id: int, conn: sqlite3.Connection = Conn):
     if prev is None:
         raise HTTPException(400, "The first line has no line above it")
     with db.transaction(conn):
-        uid = undo.save(conn, f"Joined line {seg['idx'] + 1} to the line above",
-                        [("speaker", r[0]) for r in conn.execute("SELECT id FROM speaker WHERE conversation_id = ?", (cid,))])
+        uid = undo.save(conn, f"Joined line {seg['idx'] + 1} to the line above", _voice_rows(conn, cid))
         undo.transcript(conn, uid, cid)
         secs = max(0.0, seg["end_s"] - seg["start_s"])
         if prev["speaker_id"] != seg["speaker_id"]:
@@ -1001,6 +1034,7 @@ def line_join(request: Request, seg_id: int, conn: sqlite3.Connection = Conn):
             conn.execute("UPDATE segment SET speaker_id = ? WHERE id = ?", (prev["speaker_id"], seg_id))
         _merge_runs(conn, cid, prev["idx"], seg["idx"], any_line=True)
         _renumber(conn, cid)
+        _close_empty_voices(conn, cid)
     return RedirectResponse(f"/conversations/{cid}?tx=1#L{prev['idx']}", status_code=303)
 
 

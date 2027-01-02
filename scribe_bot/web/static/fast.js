@@ -75,7 +75,7 @@
     if (nav && !a.classList.contains("on")) {
       lit = { was: nav.querySelector("a.on"), a: a }; if (lit.was) lit.was.classList.remove("on"); a.classList.add("on");
     }
-    clearTimeout(still); still = setTimeout(stay, 12000);
+    clearTimeout(still); still = setTimeout(function () { stay(); next(); }, 12000);
   }
   function unlight() { if (lit) { lit.a.classList.remove("on"); if (lit.was) lit.was.classList.add("on"); lit = null; } }
   function hush(but) { Object.keys(now).forEach(function (k) { if (k !== but) now[k].stop(); }); }   // the line is for this tap now
@@ -128,7 +128,7 @@
     }
     if (leaving) stay();
     wait(b); hush();
-    if (!id || !document.getElementById(id)) { leaving = Date.now(); if (bar) bar.classList.add("htmx-request"); clearTimeout(still); still = setTimeout(stay, 12000); return; }
+    if (!id || !document.getElementById(id)) { leaving = Date.now(); if (bar) bar.classList.add("htmx-request"); clearTimeout(still); still = setTimeout(function () { stay(); next(); }, 12000); return; }
     e.preventDefault(); send(t);
   });
   function values(f, b) {
@@ -155,6 +155,14 @@
     unwait(t.b); if (!t.f.isConnected) return;
     t.f.dataset.asked = "1"; t.f.requestSubmit(t.b || undefined); delete t.f.dataset.asked;   // he already said yes to its question
   }
+  addEventListener("pagehide", function () {   // he leaves while a tap still waits its turn: the browser sends it behind the next page (2027-01-01)
+    line.splice(0).forEach(function (t) {
+      if (t.f.enctype === "multipart/form-data" || !navigator.sendBeacon) return;
+      var d = new URLSearchParams(), v = JSON.parse(t.v);
+      Object.keys(v).forEach(function (k) { [].concat(v[k]).forEach(function (x) { d.append(k, x); }); });
+      navigator.sendBeacon(t.act, d);
+    });
+  });
   function mine(e) { var c = e.detail && e.detail.requestConfig; return !!at && !!c && c.elt === at.s; }
   document.addEventListener("htmx:beforeSwap", function (e) {
     if (!mine(e) || !e.detail.shouldSwap) return;

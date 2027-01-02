@@ -52,13 +52,25 @@ if [ -z "$REMOTE" ]; then
 fi
 [ -f "$STATE/offline" ] && { rm -f "$STATE/offline"; log "GitHub reachable again"; }
 HEAD=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || true)
-if [ "$REMOTE" = "$HEAD" ]; then                                     # nothing new: the usual case
+if [ "$REMOTE" = "$HEAD" ] && [ "$REMOTE" != "$(cat "$STATE/doing" 2>/dev/null)" ]; then                                     # nothing new: the usual case
   # R4 (2026-11-25): Brian looked for the log and it didn't exist, because quiet checks only touch last-check.
   # The first check writes one line, so the log always shows auto-deploy is alive.
   [ -f "$LOGS/auto-deploy.log" ] || log "on: checking every 5 minutes; up to date at ${HEAD:0:7} (quiet checks only update auto-deploy/last-check)"
   exit 0
 fi
+# A commit made here that never went to GitHub would be thrown off main by a deploy (2027-01-01): wait and say so once.
+if [ -n "$HEAD" ] && git -C "$REPO" fetch -q origin main 2>/dev/null && ! git -C "$REPO" merge-base --is-ancestor "$HEAD" "$REMOTE" 2>/dev/null; then
+  if [ "$(cat "$STATE/waiting" 2>/dev/null)" != "unpushed $HEAD" ]; then
+    log "wait ${REMOTE:0:7}: the M14 has a commit (${HEAD:0:7}) that isn't on GitHub's main; push it first"
+    mkdir -p "$DATA/health"; echo "🟡 Scribe Bot waits with an update: a commit on the M14 isn't on GitHub yet." >> "$DATA/health/queue.txt"
+  fi
+  echo "unpushed $HEAD" > "$STATE/waiting"; exit 0
+fi
 if [ "$REMOTE" = "$(cat "$STATE/failed" 2>/dev/null)" ]; then exit 0; fi   # already failed once; logged then
+# The download failed (no network): one more try, 30 minutes later (2026-12-31)
+again=$(cat "$STATE/retry" 2>/dev/null || true)
+[ "${again%% *}" = "$REMOTE" ] || again=""
+if [ -n "$again" ] && [ $(( $(date +%s) - ${again##* } )) -lt "${AUTO_DEPLOY_RETRY_S:-1800}" ]; then exit 0; fi
 if [ "$REMOTE" = "$(cat "$STATE/hold" 2>/dev/null)" ]; then                # rolled back by hand (scripts/rollback.sh)
   [ -f "$STATE/hold-said" ] || { log "hold: rolled back by hand; waiting for a newer commit on main"; touch "$STATE/hold-said"; }
   exit 0
@@ -92,12 +104,12 @@ print(sum(1 for r in c.execute("SELECT last_attempt_at FROM schedule_run WHERE s
   fi
 fi
 
-# Not while the M14 is hot. `m14 status` prints "🌡 Heat 80 °C" (this second's hottest core: it swings 10+ °C),
-# "↳ last 5 min: average 65 °C, peak 72 °C" and "⚡ Speed 100%". It waits when the 5-minute average is at the limit or
+# Not while the M14 is hot. `m14 status` prints "🌡️ Heat 80 °C · last 5 min 65, peak 72" (the first number is this second's
+# hottest core: it swings 10+ °C; before December 24 the 5 minutes stood as "average 65 °C") and "⚡ Speed 100%". It waits when the 5-minute average is at the limit or
 # more (the Heat line only if there's no average), or the CPU slowed below 100%. A line it can't read doesn't stop it.
 if [ -x "$HEAT_TOOL" ]; then
   out=$("$HEAT_TOOL" status 2>/dev/null || true)
-  heat=$(printf '%s\n' "$out" | grep -Eio 'average[^0-9]*[0-9]+' | grep -Eo '[0-9]+$' | head -1)
+  heat=$(printf '%s\n' "$out" | grep -Eio '(average|last 5 min)[^0-9]*[0-9]+' | grep -Eo '[0-9]+$' | head -1)
   [ -n "$heat" ] || heat=$(printf '%s\n' "$out" | grep -Eio 'heat[^0-9]*[0-9]+' | grep -Eo '[0-9]+$' | head -1)
   speed=$(printf '%s\n' "$out" | grep -Eio 'speed[^0-9%]*[0-9]+ ?%' | grep -Eo '[0-9]+' | tail -1)
   if { [ -n "$heat" ] && [ "$heat" -ge "$MAX_C" ]; } || { [ -n "$speed" ] && [ "$speed" -lt 100 ]; }; then
@@ -110,13 +122,20 @@ rm -f "$STATE/waiting"
 
 # Deploy it, gently. deploy.sh does the health check and the rollback; its whole output is kept in auto-deploy.last.log.
 log "deploy ${REMOTE:0:7} (M14 was on ${HEAD:0:7})"
+echo "$REMOTE" > "$STATE/doing"   # still there at the next check = it was cut off (power), so it is done again
 if SCRIBE_DEPLOY=local nice -n 10 bash "$DEPLOY" "$REMOTE" > "$LOGS/auto-deploy.last.log" 2>&1; then
-  rm -f "$STATE/failed"
+  rm -f "$STATE/failed" "$STATE/retry"
   log "deployed ${REMOTE:0:7}: health check passed"
+elif [ -z "$again" ] && grep -Eiq 'could not resolve host|timed out|connection (refused|reset|closed)|network is (unreachable|down)' "$LOGS/auto-deploy.last.log"; then
+  echo "$REMOTE $(date +%s)" > "$STATE/retry"
+  log "FAILED ${REMOTE:0:7}: the network was away. One more try in 30 minutes."
 else
-  echo "$REMOTE" > "$STATE/failed"
+  echo "$REMOTE" > "$STATE/failed"; rm -f "$STATE/retry"
+  # health_watch.sh sends this to #alerts within 2 minutes (before 2026-12-31 it was only in this log)
+  mkdir -p "$DATA/health"; echo "🔴 Scribe Bot update ${REMOTE:0:7} failed. The old version is running." >> "$DATA/health/queue.txt"
   log "FAILED ${REMOTE:0:7}: $(tail -1 "$LOGS/auto-deploy.last.log" | sed 's/^\[deploy\] //'). Not retried until a newer commit or a deploy by hand."
 fi
+rm -f "$STATE/doing"
 }
 main "$@"
 exit $?

@@ -58,8 +58,7 @@ def test_inbox_line_follows_the_processing_setting(client):
 def test_today_how_to_card_follows_the_processing_setting(client):
     cl, cfg = client
     auto = _text(cl.get("/").text)
-    if "How to use Scribe Bot" not in auto:
-        pytest.skip("the how-to card is hidden on this page")
+    assert "How to use Scribe Bot" in auto   # the card is there on a new install
     assert "transcribed on its own" in auto and "Approve it in the Inbox" not in auto
     _ask_first(cfg, True)
     ask = _text(cl.get("/").text)

@@ -73,6 +73,8 @@ def test_backup_snapshots_db_inits_repo_and_records_runs(tmp_path):
     backup_args = next(a for _, c, a in fake.calls if c == "backup")
     assert str(cfg.db_path) in backup_args  # live DB excluded; the consistent snapshot is backed up instead
     assert "--prune" not in next(a for _, c, a in fake.calls if c == "forget")  # prune only on Sundays
+    forget = next(a for _, c, a in fake.calls if c == "forget")
+    assert forget[forget.index("--group-by") + 1] == "host,tags"  # one line of old copies, also after the data folder moved
     snap = sqlite3.connect(cfg.data_dir / "backup-staging" / "scribe-bot.db")
     assert snap.execute("SELECT title FROM conversation").fetchone()[0] == "Synthetic"
 
@@ -118,14 +120,14 @@ def test_corrupt_restore_fails(tmp_path):
 def test_status_and_monthly_due(tmp_path):
     cfg, conn = setup(tmp_path, n_dest=1)
     now = datetime.now(timezone.utc)
-    assert restic.status(conn)["ok"] is False and restic.restore_test_due(conn, now)
+    assert restic.status(conn)["ok"] is False and restic.restore_tests_due(conn, now)
     fake = FakeRestic()
     restic.run_backup(conn, cfg, fake)
     restic.restore_test(conn, cfg, fake)
     s = restic.status(conn)
     assert s["ok"] and s["destinations"][0]["last_backup"]["bytes"] == 4096
-    assert not restic.restore_test_due(conn, now)
-    assert restic.restore_test_due(conn, now + timedelta(days=29))
+    assert not restic.restore_tests_due(conn, now)
+    assert restic.restore_tests_due(conn, now + timedelta(days=29))
     assert not restic.status(conn, now + timedelta(days=2))["ok"]  # backup older than 36 h
 
 
@@ -157,7 +159,7 @@ def test_a_left_over_lock_is_cleared_before_the_backup(tmp_path):
     assert next(a for _, c, a in fake.calls if c == "unlock") == ["restic", "unlock"]   # stale locks only, never --remove-all
     fake.calls.clear()
     restic.restore_test(conn, cfg, fake)
-    assert [c for _, c, _ in fake.calls] == ["unlock", "restore"]
+    assert [c for _, c, _ in fake.calls] == ["unlock", "restore", "ls"]   # ls: picks one recording to check as well
 
 
 def test_a_failed_clear_out_is_not_a_failed_backup(tmp_path):

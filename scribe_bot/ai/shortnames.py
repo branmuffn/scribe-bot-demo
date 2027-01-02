@@ -10,7 +10,7 @@ import json
 import re
 import sqlite3
 
-from scribe_bot.ai import router
+from scribe_bot.ai import costs, router
 from scribe_bot.core.db import transaction
 
 TASK = "extract"
@@ -44,7 +44,7 @@ def shorten(conn: sqlite3.Connection, cid: int, *, approved: bool = True, factor
                          (cid,)).fetchall()   # not the ones Brian reworded: his wording is the name (H3)
     user = json.dumps({"talk": c["title"], "tasks": {str(t["id"]): t["title"] for t in tasks}}, ensure_ascii=False)
     if chain is None:
-        chain = [router.HAIKU] + [x for x in router.task_config(conn, TASK)["chain"] if list(x) != router.HAIKU]
+        chain = router.names_chain(conn)
     try:
         call = router.run(conn, TASK, SYSTEM, user, sent_summary=f"talk #{cid} title and {len(tasks)} task titles (short names)",
                           conversation_id=cid, area=c["area"], approved=approved, factory=factory, chain=chain, max_tokens=4000)
@@ -88,6 +88,19 @@ PIPELINE = [("short", stage)]
 RETRY_S = 1800
 
 
+def _may_send(conn: sqlite3.Connection) -> bool:
+    """Is there an account for it that isn't at its cap, or the whole month at the global one, with the next call on top?"""
+    for link in router.names_chain(conn):
+        for a in router.accounts_for(conn, link[0]):
+            try:
+                costs.check(conn, a, costs.estimate(link[1], SYSTEM, "x" * 2000, effort=router.effort_of(link))["cost_usd"])
+            except costs.CapExceeded:
+                continue
+            if not a["may_train"]:
+                return True
+    return False
+
+
 def maybe_queue(conn: sqlite3.Connection) -> int | None:
     """Called by the worker loop (not by tick, so tests never reach a real AI): queue one short-names job when talks
     are missing a short name, at most every 30 minutes, never twice at once."""
@@ -95,6 +108,8 @@ def maybe_queue(conn: sqlite3.Connection) -> int | None:
 
     from scribe_bot.core import queue
     from scribe_bot.core.db import now
+    if router.offline(conn) or router.task_config(conn, TASK)["stage"] == 0 or not _may_send(conn):
+        return None   # nothing may be sent now: each try wrote a "blocked" line per talk in the Data Ledger
     if not backlog(conn) or conn.execute("SELECT 1 FROM job WHERE kind = ? AND status IN ('pending', 'running')", (KIND,)).fetchone():
         return None
     last = conn.execute("SELECT value FROM setting WHERE key = 'short_names_tried'").fetchone()

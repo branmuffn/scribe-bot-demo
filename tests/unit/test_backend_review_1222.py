@@ -414,7 +414,7 @@ def test_h2_the_recorder_asks_for_a_format_the_m14_reads():
     from pathlib import Path
     node = shutil.which("node")
     if not node:
-        pytest.skip("node is not installed here")
+        __import__("jsrun").no_node()
     src = (Path(db.__file__).parents[1] / "web" / "static" / "app.js").read_text()
     fn = re.search(r"  function recType\(\) \{.*?\n  \}\n", src, re.S)[0]
     code = fn + """

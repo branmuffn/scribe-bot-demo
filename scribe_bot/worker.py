@@ -164,6 +164,11 @@ def main() -> int:
             _ingest.fix_recorded_dates(conn)
     except Exception:
         log.exception("recorded-date fix failed")
+    try:   # once per start: titles and detailed notes that Search doesn't know yet (2027-01-01)
+        from scribe_bot.ai import extract
+        extract.index_missing(conn)
+    except Exception:
+        log.exception("search index update failed")
     try:   # once per start, no AI: named speakers' "Speaker N" in short titles and detailed notes becomes their name
         from scribe_bot.ai import extract   # (2026-11-22 short titles; 2026-11-23 detailed notes)
         for (cid,) in conn.execute("SELECT DISTINCT conversation_id FROM task WHERE short_title LIKE '%Speaker %' UNION "

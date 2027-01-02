@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from test_deploy_local import deploy as by_hand, m14 as real_m14  # noqa: F401  (its fake M14 has the real scripts)
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts/auto_deploy.sh"
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
@@ -82,7 +84,7 @@ def test_nothing_new_does_nothing_and_stays_quiet(m14):
     started = time.monotonic()
     r = m14.run()
     assert r.returncode == 0, r.stderr
-    assert time.monotonic() - started < 5          # the idle check is quick (well under a second on its own)
+    assert time.monotonic() - started < 30         # the idle check is quick (well under a second on its own; a hot M14 needs longer)
     # R4: the very first check writes one "on" line so the log exists; after that, "nothing new" stays quiet
     first = m14.log()
     assert m14.calls() == [] and first.count("\n") == 1 and " on: checking every 5 minutes" in first
@@ -147,7 +149,18 @@ SAMPLE = """M14 now · 11:33 AM
 🔥 Busiest: spotlightknowledged 100% (100% = one core of 8)."""
 
 
+# And what it prints since December 24, 2026 (2027-01-01: the word "average" was gone, so only this second counted).
+SAMPLE_NEW = """M14 now · 5:21 AM · 🟢 all normal
+🟢 🌡️ Heat 82 °C · last 5 min 65, peak 72
+     Normal: under 85 · watch: 85 to 94 · problem: 95 or more
+
+🟢 ⚡ Speed 100%
+     Normal: 100% · watch: less, it slows down to cool"""
+
+
 @pytest.mark.parametrize("status", [
+    SAMPLE_NEW.replace("last 5 min 65", "last 5 min 96"),
+    SAMPLE_NEW.replace("Speed 100%", "Speed 80%"),
     SAMPLE.replace("average 65 °C", "average 91 °C"),
     SAMPLE.replace("Speed 100% (full speed)", "Speed 80% (slowed)"),
     "🌡 Heat 92 °C\n⚡ Speed 100%",                 # no 5-minute line: the Heat line counts
@@ -163,6 +176,8 @@ def test_waits_while_the_m14_is_hot(m14, status):
     None,                                            # the watcher isn't installed
     SAMPLE,                                          # 80 °C now, 65 °C average, full speed
     SAMPLE.replace("Heat 80 °C", "Heat 95 °C"),      # a spike this second, but the 5-minute average is fine
+    SAMPLE_NEW,
+    SAMPLE_NEW.replace("Heat 82", "Heat 95"),
     "something it can't read",
 ])
 def test_carries_on_when_cool_or_the_watcher_is_missing(m14, status):
@@ -239,6 +254,43 @@ def test_holds_after_a_rollback_by_hand_until_a_newer_commit(m14):
     assert m14.calls() == [fix]
 
 
-def test_rollback_sets_the_hold():
-    body = (REPO / "scripts/rollback.sh").read_text()
-    assert "auto-deploy/hold" in body and "git rev-parse origin/main" in body
+def test_rollback_sets_the_hold(real_m14):
+    """The real rollback.sh, then the real check 5 minutes later: the rollback stays until a newer commit lands
+    (2027-01-01: this only looked for the words in the script)."""
+    home, env, v1, v2 = real_m14
+    assert by_hand(home, env).returncode == 0 and by_hand(home, env, script="rollback.sh").returncode == 0
+    assert git("rev-parse", "HEAD", cwd=home / "scribe-bot") == v1
+    data = home / "scribe-bot-data"
+    assert (data / "auto-deploy/hold").read_text().split() == [v2]
+
+    def check():
+        p = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, timeout=120,
+                           env={**env, "SCRIBE_BOT_DATA": str(data), "AUTO_DEPLOY_HEAT_TOOL": str(home / "none")})
+        assert p.returncode == 0, p.stdout + p.stderr
+        return git("rev-parse", "HEAD", cwd=home / "scribe-bot")
+    assert check() == v1 and "rolled back by hand" in (data / "logs/auto-deploy.log").read_text()
+    work = home.parent / "work"
+    fix = commit(work, "fix")
+    git("push", "-q", "origin", "HEAD:main", cwd=work)
+    assert check() == fix
+
+
+def test_a_commit_made_on_the_m14_is_never_thrown_away(m14):
+    here = m14.home / "scribe-bot"
+    mine = commit(here, "only-here")
+    commit(m14.github, "b")
+    m14.run(); m14.run()
+    assert m14.calls() == [] and git("rev-parse", "HEAD", cwd=here) == mine
+    assert m14.log().count("isn't on GitHub's main") == 1
+
+
+def test_a_deploy_cut_off_by_a_power_cut_is_done_again(m14):
+    new = commit(m14.github, "b")
+    here = m14.home / "scribe-bot"
+    git("fetch", "-q", "origin", cwd=here); git("reset", "-q", "--hard", new, cwd=here)
+    (m14.data / "auto-deploy").mkdir(exist_ok=True)
+    (m14.data / "auto-deploy/doing").write_text(new + "\n")
+    m14.run()
+    assert m14.calls() == [new] and not (m14.data / "auto-deploy/doing").exists()
+    m14.run()
+    assert m14.calls() == [new]

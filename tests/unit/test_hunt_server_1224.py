@@ -54,12 +54,8 @@ def test_a_reminder_or_snooze_whose_time_comes_changes_the_mark(env, monkeypatch
 def test_midnight_changes_the_mark(env, monkeypatch):  # noqa: F811
     c = env[0]
     a = rev(c)
-
-    class Tomorrow(ahead.date):
-        @classmethod
-        def today(cls):
-            return ahead.datetime.now().date() + timedelta(days=1)
-    monkeypatch.setattr(ahead, "date", Tomorrow)
+    today = ahead.zone.today()
+    monkeypatch.setattr(ahead.zone, "today", lambda: today + timedelta(days=1))
     assert rev(c) != a
 
 
@@ -117,7 +113,7 @@ def test_search_knows_a_moved_note_by_its_new_person(env):  # noqa: F811
 
 def test_your_week_counts_the_talks_its_link_opens(env):  # noqa: F811
     c, conn, _ = env
-    early = (datetime.now().astimezone() - timedelta(days=7)).replace(hour=0, minute=0, second=1)
+    early = (datetime.now() - timedelta(days=7)).replace(hour=0, minute=0, second=1)   # without a zone: right in the week after the clocks change too
     conn.execute("UPDATE conversation SET started_at = ?", (early.astimezone(timezone.utc).isoformat(timespec="seconds"),))
     page = c.get("/").text
     link = re.search(r"/conversations\?start=[\d-]+", page)[0]

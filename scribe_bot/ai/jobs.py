@@ -64,7 +64,7 @@ def ready_note(conn: sqlite3.Connection, cid: int, result: dict, what: str = "AI
     from scribe_bot.discord_bot import notify
     row = conn.execute("SELECT title FROM conversation WHERE id = ? AND deleted_at IS NULL", (cid,)).fetchone()
     if row:
-        notify.enqueue(conn, "bot", f"{what} ready: {row['title'] or 'Untitled talk'}", f"/conversations/{cid}")
+        notify.enqueue(conn, "bot", notify.fit(f"{what} ready: ", row["title"] or "Untitled talk"), f"/conversations/{cid}")
 
 
 def rerun_stage(ctx: queue.StageContext) -> str:

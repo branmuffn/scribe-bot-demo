@@ -1,6 +1,6 @@
 """Model prices: the one place they live. USD per million tokens (input, output), standard tier, short context.
 
-Checked 2026-10-19:
+Checked 2026-10-19, the Claude 5.6 models 2027-01-01:
   Anthropic: claude-api reference (cached 2026-10-06).
   Google:    ai.google.dev/gemini-api/docs/pricing (paid tier). Flash prices are introductory; Google says several
              rise on 2026-12-01 or 2027-01-01, so re-check then.
@@ -14,6 +14,8 @@ PRICES: dict[str, tuple[float, float]] = {
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),
     "claude-opus-5-5": (4.00, 20.00),
+    "claude-sonnet-5-6": (2.00, 10.00),
+    "claude-opus-5-6": (4.00, 20.00),
     # Google Gemini (AI Studio API key)
     "gemini-4-argon": (2.00, 10.00),        # flagship, stable
     "gemini-3.8-flash": (0.75, 3.75),       # recommended Flash, stable

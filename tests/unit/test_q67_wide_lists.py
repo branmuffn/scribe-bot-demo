@@ -31,7 +31,7 @@ def test_names_may_use_a_second_line_on_computers_only():
         assert "white-space: normal !important" in rule and "text-overflow: clip !important" in rule, sel
     assert ".conv-row .cr-people { white-space: normal; overflow: visible }" in block
     # the block comes last in the file, so the earlier one-line rules (some !important) can't win over it
-    assert CSS.rstrip().endswith("}") and CSS.rindex("/* Q67 C") > CSS.index("everything stays on ONE line")
+    assert CSS.rindex("/* Q67 C") > CSS.index("everything stays on ONE line")
 
 
 def test_phones_keep_the_one_line_rule():

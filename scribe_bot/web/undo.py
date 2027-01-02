@@ -117,7 +117,20 @@ def transcript(conn: sqlite3.Connection, uid: int, cid: int) -> None:
 REF_TABLES = ("task", "decision", "person_fact")   # rows that point at a transcript line (source_segment_id)
 
 
-def _restore_transcript(conn: sqlite3.Connection, cid: int, rows: list[dict], refs: list | None = None) -> None:
+def _with_later_edits(conn: sqlite3.Connection, uid: int, rows: list[dict]) -> list[dict]:
+    """Saved lines with the edits made to them since action `uid` (words, who said it). An edit counts as long as it
+    started from what the line says here; one made to half of a line that was split does not fit the whole line."""
+    out = {r["id"]: dict(r) for r in rows}
+    for aid, snap in conn.execute("SELECT id, snapshot FROM undo_action WHERE id > ? AND undone_at IS NULL ORDER BY id", (uid,)).fetchall():
+        for s in json.loads(snap):
+            if s["table"] == "segment" and (row := out.get(s["id"])):
+                left = _after(conn, aid, "segment", s["id"]) or conn.execute("SELECT * FROM segment WHERE id = ?", (s["id"],)).fetchone()
+                row.update({c: left[c] for c in ("text", "speaker_id") if left and s["before"][c] == row[c]})
+    return list(out.values())
+
+
+def _restore_transcript(conn: sqlite3.Connection, uid: int, cid: int, rows: list[dict], refs: list | None = None) -> None:
+    rows = _with_later_edits(conn, uid, rows)   # 2027-01-01: a word fixed on another line since was lost
     keep = {r["id"] for r in rows}
     conn.execute("UPDATE segment SET idx = -id WHERE conversation_id = ?", (cid,))   # free every line number first
     for (sid,) in conn.execute("SELECT id FROM segment WHERE conversation_id = ?", (cid,)).fetchall():
@@ -188,6 +201,12 @@ def latest(conn: sqlite3.Connection) -> sqlite3.Row | None:
                         (_since(SHOW_FOR_S),)).fetchone()
 
 
+def undone_since(conn: sqlite3.Connection, table: str, rid: int, at: str) -> bool:
+    """Was a change of this row undone after `at`?"""
+    return conn.execute("SELECT 1 FROM undo_action a, json_each(a.snapshot) j WHERE a.undone_at > ? AND "
+                        "json_extract(j.value, '$.table') = ? AND json_extract(j.value, '$.id') = ? LIMIT 1", (at, table, rid)).fetchone() is not None
+
+
 def undo(conn: sqlite3.Connection, uid: int, cfg=None) -> bool:
     """Write the saved values back. False if it's too old or already undone. Raises Blocked when it can't any more
     (a merged Inbox recording that has been processed since). cfg: needed to split a merged Inbox recording."""
@@ -218,7 +237,7 @@ def undo(conn: sqlite3.Connection, uid: int, cfg=None) -> bool:
         removed_rows = json.loads(a["removed"])
         for d in removed_rows:
             if d["table"] == "transcript":
-                _restore_transcript(conn, d["cid"], d["rows"], d.get("refs"))
+                _restore_transcript(conn, uid, d["cid"], d["rows"], d.get("refs"))
         later = [d for d in removed_rows if d["table"] == "segment"]   # a joined line returns once the lines below moved back
         for d in [d for d in removed_rows if d["table"] not in ("segment", "transcript")]:   # deleted rows go back first
             if d["table"] == "voiceprint_clear":   # the voiceprint as merge / "This isn't X" left it goes first
@@ -271,16 +290,19 @@ def undo(conn: sqlite3.Connection, uid: int, cfg=None) -> bool:
             row = d["row"]
             conn.execute(f"INSERT INTO segment ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
             _reindex(conn, "segment", row["id"])
-        for c in json.loads(a["created"]):
+        for c in sorted(json.loads(a["created"]), key=lambda c: c["table"] == "person"):   # people last: their speaker goes first
             if c["table"] == "person_not_same":   # "Don't merge" / ✕ on a merge suggestion
                 conn.execute("DELETE FROM person_not_same WHERE id = ?", (c["id"],))
             if c["table"] == "review_item":   # "This isn't X" asked about the speaker again
                 conn.execute("DELETE FROM review_item WHERE id = ?", (c["id"],))
-            if c["table"] == "person":   # a "Speaker N" stand-in made for this action, if nothing uses it now
-                if not conn.execute("SELECT 1 FROM task WHERE owner_person_id = ? UNION ALL SELECT 1 FROM person_fact "
-                                    "WHERE person_id = ? UNION ALL SELECT 1 FROM speaker WHERE person_id = ?",
-                                    (c["id"],) * 3).fetchone():
-                    conn.execute("DELETE FROM person WHERE id = ? AND stands_for_speaker IS NOT NULL", (c["id"],))
+            if c["table"] == "person":   # a "Speaker N" stand-in or a name typed for this action, if nothing uses it now
+                if c["id"] != 1 and not conn.execute(
+                        "SELECT 1 FROM task WHERE owner_person_id = ? UNION ALL SELECT 1 FROM person_fact WHERE person_id = ? "
+                        "UNION ALL SELECT 1 FROM speaker WHERE person_id = ? UNION ALL SELECT 1 FROM voiceprint WHERE person_id = ? "
+                        "UNION ALL SELECT 1 FROM decision d, json_each(coalesce(d.people, '[]')) j WHERE j.value = ? "
+                        "UNION ALL SELECT 1 FROM person WHERE id = ? AND (coalesce(notes, '') != '' OR coalesce(aliases, '[]') != '[]')",
+                        (c["id"],) * 6).fetchone():
+                    conn.execute("DELETE FROM person WHERE id = ?", (c["id"],))
                     conn.execute("DELETE FROM search_index WHERE kind = 'person' AND ref_id = ?", (c["id"],))
             if c["table"] == "speaker":   # a speaker added for one line goes away again if no line uses it
                 conn.execute("DELETE FROM speaker WHERE id = ? AND NOT EXISTS (SELECT 1 FROM segment WHERE speaker_id = ?)",
@@ -291,10 +313,15 @@ def undo(conn: sqlite3.Connection, uid: int, cfg=None) -> bool:
 
 def _after(conn: sqlite3.Connection, uid: int, table: str, rid: int) -> dict | None:
     """The row as action `uid` left it, when a later action saved it (its "before" is this one's "after"); else None."""
-    for (snap,) in conn.execute("SELECT snapshot FROM undo_action WHERE id > ? ORDER BY id", (uid,)):
+    for snap, removed in conn.execute("SELECT snapshot, removed FROM undo_action WHERE id > ? ORDER BY id", (uid,)):
         for s in json.loads(snap):
             if s["table"] == table and s["id"] == rid:
                 return s["before"]
+        if table == "segment":   # a split or join keeps the whole transcript as it was (2027-01-01: words came twice)
+            for d in json.loads(removed):
+                for row in d["rows"] if d["table"] == "transcript" else []:
+                    if row["id"] == rid:
+                        return row
     return None
 
 

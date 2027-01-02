@@ -18,7 +18,7 @@
       {# F57 (screen pass): help names the actions the way the buttons do (Summarize, Transcribe), and the times say AM like the app #}
       <dt>{{ m.icon("calendar") }} Process at</dt><dd>Pick a time (or <b>Tonight, 1 AM</b>) and Summarize or Transcribe: it waits, then starts by itself. The row shows {{ m.icon("calendar") }} and the time; <i>Cancel that</i> in its sheet undoes it.</dd>
       <dt>Remind me</dt><dd>A reminder only: it hides the recording from Needs you until the time you pick. Nothing is processed; you still decide.</dd>
-      <dt>Delete</dt><dd>Moves it to Trash (⋯ › Trash on Talks and Inbox, or More › Trash). Restore it there within 30 days; after that it and its audio are deleted for good.</dd>
+      <dt>Delete</dt><dd>Moves it to Trash (⋯ › Trash on Talks and Inbox, or More › Trash). Restore it there within 30 days; after that it and its audio are deleted for good. Locked backups keep a copy for up to {{ backup_months }} months.</dd>
       <dt>Read / + Transcript</dt><dd>Read a phone transcript that synced with it, or paste one in.</dd>
       <dt>Filter and sort</dt><dd>The ≡ button inside the search field on Inbox, Talks, People and Tasks. What is on shows as a chip under the field; tap the chip to take it off.</dd>
       <dt>Select</dt><dd>Long-press a row (or ⋯ above the list › Select). The top shows how many and <b>Select all</b>; the bottom bar has <b>Summarize</b>, <b>Transcribe</b>, <b>Merge</b> (one recording, in recorded order; Unmerge works until it's processed) and <b>Delete</b>. ✕ or a tap anywhere else stops selecting.</dd>
@@ -50,7 +50,7 @@
     <h3>Tasks and People</h3>
     <dl>
       <dt>The done circle</dt><dd>Tap it to mark a task done: it turns green with a ✓. Tap again to reopen.</dd>
-      <dt>Tap a task</dt><dd>Its whole title, then one row each for Due, Who, Remind me and the talk (tap a row to change just that), then Done, ✎ Edit and ⋯ (Not needed, Remove).</dd>
+      <dt>Tap a task</dt><dd>Its whole title, then one row each for Due, Who, Remind me and the talk (tap a row to change just that), then Done, Not needed and Remove (the trash can). Tap the title to edit it.</dd>
       <dt>Tasks › Select</dt><dd>Long-press a task, or tap the filter button in the search field, then Select tasks. The done circles become square select boxes (blue when ticked). Tick several, then Done, Not needed or Delete (an Undo bar follows).</dd>
       <dt>People › Select</dt><dd>Long-press a person, or ⋯ above the list › Select. The initials circles become square select boxes (blue when ticked); then Merge (same person, keep one name) or Remove (an Undo bar follows).</dd>
       <dt>Voices not named yet</dt><dd>The row at the top of People: speakers who were given tasks or notes before they had a name. Pick who it is; the talk, Tasks and People all update.</dd>
@@ -80,7 +80,7 @@
 <details class="section help-sec">
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>Fixing mistakes</h2></summary>
   <div class="card pad stack">
-    <p><b>Remove</b> a wrong task, decision or note from its ⋯; an <b>Undo</b> bar shows for 5 seconds (it stays while your finger or the mouse is on it). <b>Change person</b> moves it to the right one.</p>
+    <p><b>Remove</b> a wrong task, decision or note: tap it, then the trash can; an <b>Undo</b> bar shows for 5 seconds (it stays while your finger or the mouse is on it). <b>Who</b> moves a task to the right person.</p>
     <p><b>Mis-heard words</b>: ✎ Fix words; <i>Also teach the glossary</i> fixes it in future AI runs.</p>
     <p><b>Nothing just disappears</b>: Trash keeps a talk or a deleted recording 30 days with Restore, then deletes it and its audio; dismissed items stay in History with Restore; Snoozed items come back at their time.</p>
   </div>

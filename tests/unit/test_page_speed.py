@@ -1,10 +1,8 @@
 """Page-speed budget: every main page renders in under 1 s on the M14 with a year or two of data (synthetic only).
 
-Tests run on the M4, roughly 4x faster than the M14, so the budget here is 1 s / M14_SLOWER. GitHub's CI runners
-are slower and noisier than the M4, so there the budget is doubled: it still catches a big slowdown without failing on
-a few milliseconds of jitter. benchmarks/page_speed.py measures the real thing on the M14.
+Tests run on the M14 itself since November 2026. The second is meant for a cool M14; when it is hot, slowed down or busy,
+or on GitHub's slower computers, yardstick.py stretches it by as much as a fixed piece of work takes longer right then.
 """
-import os
 import random
 import time
 from datetime import datetime, timedelta, timezone
@@ -16,9 +14,9 @@ from scribe_bot.core import db
 from scribe_bot.core.settings import Settings
 from scribe_bot.web.app import create_app
 from test_web_pages import FakeKeys, fake_pmset
+from yardstick import limit_s
 
-M14_SLOWER = 4
-BUDGET_S = 1.0 / M14_SLOWER * (2 if os.environ.get("CI") else 1)
+BUDGET_S = 1.0   # on a cool M14
 CONVERSATIONS, LINES, PEOPLE, TASKS_EACH = 300, 900, 400, 10   # ~a year of daily meetings, hour-long transcripts
 FIRST = "Alex Sam Jordan Pat Lee Kim Robin Casey Morgan Taylor Jamie Drew Avery Riley Quinn Reese Sky Rowan Emery Hayden".split()
 LAST = "Example Sample Test Demo Fixture Mock Stub Dummy Placeholder Model".split()
@@ -76,8 +74,9 @@ PAGES = ["/", "/conversations", "/conversations/150", "/tasks", "/tasks?tab=wait
 @pytest.mark.parametrize("path", PAGES)
 def test_page_under_budget(big, path):
     big.get(path)                                   # warm up (templates compile, SQLite cache)
+    limit = limit_s(BUDGET_S)
     best = min(_timed(big, path) for _ in range(3))
-    assert best < BUDGET_S, f"{path} took {best * 1000:.0f} ms (budget {BUDGET_S * 1000:.0f} ms here = 1 s on the M14)"
+    assert best < limit, f"{path} took {best * 1000:.0f} ms (limit {limit * 1000:.0f} ms right now = 1 s on a cool M14)"
 
 
 def _timed(client, path) -> float:

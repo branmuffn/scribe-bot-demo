@@ -28,7 +28,7 @@ def review_page(request: Request, tab: str = "open", n: int = PAGE, conn: sqlite
 
 def _local_day(ts) -> str:
     try:
-        return datetime.fromisoformat(str(ts)).astimezone().date().isoformat()
+        return zone.local(datetime.fromisoformat(str(ts))).date().isoformat()
     except (TypeError, ValueError):
         return ""
 
@@ -219,7 +219,12 @@ def log_row(conn: sqlite3.Connection, r: sqlite3.Row) -> dict:
                                                               "AND deleted_at IS NULL", (payload["recording_id"],)).fetchone() or [None])[0])
     return {"id": r["id"], "what": what, "title": title, "did": did, "at": r["resolved_at"] or r["created_at"],
             "href": f"/conversations/{cid}" if cid else "/settings/glossary" if r["kind"] == "glossary" else None,
-            "status": r["status"]}
+            "status": r["status"],
+            "gone": bool(r["kind"] == "approval" and not r["conversation_id"] and r["ref_id"] and _sound_gone(conn, r["ref_id"]))}
+
+
+def _sound_gone(conn: sqlite3.Connection, rec_id: int) -> bool:
+    return conn.execute("SELECT 1 FROM recording WHERE id = ? AND audio_deleted_at IS NOT NULL", (rec_id,)).fetchone() is not None
 
 
 @router.post("/review/{rid}/later")
@@ -324,16 +329,25 @@ def inbox_bulk(request: Request, ids: str = Form(...), what: str = Form(...), me
         return RedirectResponse(f"/inbox-bulk/ai?ids={','.join(x.strip() for x in ids.split(',') if x.strip().isdecimal())}", status_code=303)
     if what != "skip" and (stop := demo_stop(request, "run", "/inbox")):
         return stop
-    for rec_id in _id_list(ids):
+    gone = []
+    for rec_id in dict.fromkeys(_id_list(ids)):
         ingest.backlog_to_review(conn, rec_id, request.app.state.cfg)   # does nothing unless it's an older recording
         r = conn.execute("SELECT id FROM review_item WHERE kind = 'approval' AND status = 'open' AND ref_id = ? "
                          "AND conversation_id IS NULL ORDER BY id DESC LIMIT 1", (rec_id,)).fetchone()
         if not r:
             continue
         if what == "skip":
-            review_dismiss(request, r["id"], conn)
+            gone += [("review_item", r["id"]), ("recording", rec_id)]
         else:
             review_approve(request, r["id"], ai="1" if what == "ai" else "0", confirm="1", meeting_type=meeting_type, conn=conn)
+    if gone:   # one Undo brings them all back (2027-01-01: it brought back only the last one)
+        n = len(gone) // 2
+        with db.transaction(conn):
+            undo.save(conn, "Moved to Trash" if n == 1 else f"{n} recordings moved to Trash", gone)
+            for table, i in gone:
+                conn.execute("UPDATE review_item SET status = 'dismissed', resolved_at = ? WHERE id = ?" if table == "review_item" else
+                             "UPDATE recording SET status = 'declined' WHERE id = ? AND status = 'awaiting_approval'",
+                             (db.now(), i) if table == "review_item" else (i,))
     return back(request, "/inbox", note=None if what == "skip" else "transcribing")
 
 
@@ -361,6 +375,8 @@ def review_restore(request: Request, rid: int, conn: sqlite3.Connection = Conn):
         raise HTTPException(400, "Only dismissed items can be restored")
     with db.transaction(conn):
         if r["kind"] == "approval" and not r["conversation_id"] and r["ref_id"]:
+            if _sound_gone(conn, r["ref_id"]):
+                raise HTTPException(409, "Its sound was deleted after 30 days, so it can't come back")
             if not conn.execute("UPDATE recording SET status = 'awaiting_approval' WHERE id = ? AND status = 'declined'",
                                 (r["ref_id"],)).rowcount:
                 raise HTTPException(409, "That recording has been processed since, so there's nothing to restore")

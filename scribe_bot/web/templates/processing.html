@@ -54,8 +54,8 @@
         <dt>Kind</dt><dd>{{ 'AI notes' if r.ai else 'Transcript only' }}</dd>
       </dl>
       {% if r.p %}<div class="card">{{ m.progress_item(r.p, ctl=False) }}</div>{% endif %}
-      {% if r.status == 'failed' %}<p class="meta">A step failed 3 times. Try again picks up at that step; the finished steps are kept.</p>{% endif %}
-      <div class="chips-row">{% if r.status == 'failed' %}<form method="post" action="/processing/{{ r.id }}/retry"><button class="chip chip-on">↻ Try again</button></form>{% endif %}
+      {% if r.status == 'failed' %}<p class="meta">{% if r.gone %}A step failed 3 times. You deleted this one for good, so its audio goes too.{% else %}A step failed 3 times. Try again picks up at that step; the finished steps are kept.{% endif %}</p>{% endif %}
+      <div class="chips-row">{% if r.status == 'failed' and not r.gone %}<form method="post" action="/processing/{{ r.id }}/retry"><button class="chip chip-on">↻ Try again</button></form>{% endif %}
         {% if r.cid %}<a class="chip chip-on" href="/conversations/{{ r.cid }}">Open the talk {{ m.icon_go() }}</a>{% endif %}</div>
     </div>
   </details>

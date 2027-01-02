@@ -340,14 +340,43 @@ def test_settings_rows_space_the_dot_evenly(demo):
 
 
 def test_schedules_last_ran_at_their_own_time(demo):
-    """F35: "Encrypted backup · daily 2:00 AM · last ran Wed Nov 25, 11:05 PM": each made-up run now sits at its job's time."""
+    """F35: "Encrypted backup · daily 2:00 AM · last ran Wed Nov 25, 11:05 PM": each made-up run now sits at its job's time.
+    In the week after the clocks go forward one run stands an hour later: that Sunday has no 2 AM (2027-01-01)."""
     import re
+    from datetime import datetime, timedelta
+    days = [datetime.now() - timedelta(days=d) for d in range(9)]
+    forward = any(d.replace(hour=1).astimezone().utcoffset() < d.replace(hour=4).astimezone().utcoffset() for d in days)
+    fine = lambda when, ran: ran == when or forward and when[:2] == "2:" and ran == "3:" + when[2:]  # noqa: E731
     html = demo.get("/settings/backups").text
     rows = re.findall(r"<span>(?:daily|monthly|Sundays) (\d+:\d\d [AP]M)</span>\s*<span>last ran [^<]*?, (\d+:\d\d [AP]M)</span>", html)
     assert len(rows) == 9
-    assert all(when == ran for when, ran in rows), rows
+    assert all(fine(when, ran) for when, ran in rows), rows
     backups = re.findall(r"<span>Backup</span> <span>[^<]*?, (\d+:\d\d [AP]M)</span>", html)
-    assert backups and set(backups) == {"2:00 AM"}
+    assert "2:00 AM" in backups and all(fine("2:00 AM", b) for b in backups), backups
+
+
+def test_schedules_keep_their_time_after_the_clocks_change(tmp_path, monkeypatch):
+    """A few days after March 14, 2027 the made-up runs stood an hour early (found 2026-12-31)."""
+    import time
+    from zoneinfo import ZoneInfo
+    from datetime import datetime
+    if hasattr(time, "tzset"):   # some Python builds have none
+        monkeypatch.setenv("TZ", "America/New_York"); time.tzset()
+    elif time.tzname != ("EST", "EDT"):
+        pytest.skip("no time.tzset() on this Python build, and the computer isn't on Eastern time")
+    try:
+        from scribe_bot import demo_data
+        from scribe_bot.core import db
+        monkeypatch.setattr(db, "now", lambda: "2027-03-18T16:30:00+00:00")
+        conn = db.connect(tmp_path / "d.db"); db.migrate(conn)
+        demo_data._seed_meetings(conn, None)
+        times = [r[0] for r in conn.execute("SELECT started_at FROM backup_run")]
+        clock = {datetime.fromisoformat(t).astimezone(ZoneInfo("America/New_York")).strftime("%H:%M") for t in times}
+        assert len(times) > 5 and clock <= {"02:00", "03:00"}, clock
+    finally:
+        monkeypatch.undo()
+        if hasattr(time, "tzset"):
+            time.tzset()
 
 
 def test_ai_spend_line_lines_up_with_its_name(demo):
@@ -483,3 +512,123 @@ def test_a_not_found_page_keeps_the_header_counts(demo):
     today, missing = demo.get("/").text, demo.get("/nope", headers={"accept": "text/html"})
     assert missing.status_code == 404 and "Not here" in missing.text
     assert header(missing.text) == header(today) and header(today)[2] and len(header(today)[1]) == 2
+
+
+# ---------- 7-1, 15-2 (2027-01-01): what one visitor does is gone for the next one ----------
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """The demo as Vercel serves it (index.py itself), with a clock the test can turn: site.clock[0] += seconds."""
+    import importlib.util
+    import time
+    from pathlib import Path
+    from types import SimpleNamespace
+    from fastapi.testclient import TestClient
+    from scribe_bot.core import db
+    from scribe_bot.web import app as web
+    for name, value in (("TZ", "UTC"), ("SCRIBE_BOT_DATA", str(tmp_path / "data")), ("SCRIBE_BOT_PUBLIC_DEMO", "1")):
+        monkeypatch.setenv(name, value)   # index.py sets TZ itself; this puts it back afterwards
+    monkeypatch.setitem(web.templates.env.globals, "public_demo", True)
+    spec = importlib.util.spec_from_file_location("demo_index", Path(__file__).resolve().parents[2] / "index.py")
+    index = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(index)
+    clock, built, real = [1000.0], [], index.app.build
+    index.app.clock = lambda: clock[0]
+    index.app.build = lambda: (built.append(clock[0]), real())
+    visitor = lambda: TestClient(index.app, headers={"origin": "http://testserver"})  # noqa: E731
+    yield SimpleNamespace(index=index, app=index.app, clock=clock, built=built, visitor=visitor, data=index.DATA,
+                          db=lambda: db.connect(index.DATA / "scribe-bot.db"))
+    monkeypatch.undo()
+    if hasattr(time, "tzset"):
+        time.tzset()
+
+
+def listed(client, talk=2):
+    return f'href="/conversations/{talk}"' in client.get("/conversations").text
+
+
+def test_demo_resets_itself(site):
+    """"Changes reset on their own" was only a promise: a change stayed until Vercel threw that copy away."""
+    a, b = site.visitor(), site.visitor()
+    assert listed(b)
+    assert a.post("/conversations/2/delete").status_code == 200
+    a.post("/capture/note", data={"text": "scribbled by a visitor"})
+    assert "scribbled" in b.get("/capture").text and not listed(b)
+    site.clock[0] += 29 * 60
+    assert "scribbled" in b.get("/capture").text and site.built == []      # not yet
+    site.clock[0] += 2 * 60
+    assert listed(b) and "scribbled" not in b.get("/capture").text
+    assert len(site.built) == 1 and not site.data.with_name("data-new").exists()
+    with site.db() as conn:
+        from pathlib import Path
+        sounds = [r[0] for r in conn.execute("SELECT vault_path FROM recording WHERE vault_path IS NOT NULL")]
+        assert sounds and all(Path(p).is_file() and Path(p).is_relative_to(site.data) for p in sounds)
+        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+def test_a_second_visitor_gets_a_fresh_demo(site):
+    a, b = site.visitor(), site.visitor()
+    with site.db() as conn:
+        name = conn.execute("SELECT name FROM person WHERE id = 2").fetchone()[0]
+    a.post("/conversations/2/delete")
+    a.post("/people/2/edit", data={"only": "name", "name": "Rude Word"})
+    assert "Rude Word" in a.get("/people/2").text
+    site.clock[0] += 31 * 60
+    page = b.get("/people/2").text
+    assert name in page and "Rude Word" not in page and listed(b)
+    a.post("/people/2/edit", data={"only": "name", "name": "Rude Word"})     # and every time again
+    site.clock[0] += 31 * 60
+    assert "Rude Word" not in b.get("/people/2").text and len(site.built) == 2
+
+
+def test_without_a_change_the_demo_is_not_built_again(site):
+    a = site.visitor()
+    for _ in range(3):
+        assert a.get("/").status_code == 200 and a.head("/conversations").status_code in (200, 405)
+        a.post("/perf", json=[])                                            # the page's own speed log changes nothing
+        site.clock[0] += 3600
+    assert site.built == []
+
+
+def test_many_at_once_reset_the_demo_once_also_while_a_page_is_being_read(site):
+    from concurrent.futures import ThreadPoolExecutor
+    site.visitor().post("/conversations/2/delete")
+    site.clock[0] += 31 * 60
+    reader = site.db()
+    reader.execute("BEGIN")
+    before = reader.execute("SELECT count(*) FROM conversation WHERE deleted_at IS NULL").fetchone()[0]
+    with ThreadPoolExecutor(6) as pool:
+        codes = list(pool.map(lambda _: site.visitor().get("/conversations/2").status_code, range(6)))
+    assert codes == [200] * 6 and len(site.built) == 1
+    assert reader.execute("SELECT count(*) FROM conversation WHERE deleted_at IS NULL").fetchone()[0] == before   # its own page stays whole
+    reader.execute("COMMIT")
+    assert reader.execute("SELECT count(*) FROM conversation WHERE deleted_at IS NULL").fetchone()[0] == before + 1
+    reader.close()
+
+
+def test_a_reset_that_fails_leaves_the_demo_running(site):
+    def full():
+        site.built.append(1)
+        raise OSError(28, "No space left on device")
+    site.app.build = full
+    a = site.visitor()
+    a.post("/conversations/2/delete")
+    site.clock[0] += 31 * 60
+    assert a.get("/").status_code == a.get("/conversations").status_code == 200
+    assert site.built == [1]                                                # not at every click: again in half an hour
+
+
+def test_sharing_a_picture_stores_nothing(demo, tmp_path):
+    n = demo.db().execute("SELECT count(*) FROM capture").fetchone()[0]
+    r = demo.post("/capture/share", files={"files": ("shot.png", b"made-up picture", "image/png")}, follow_redirects=False)
+    assert "note=demo-upload" in r.headers["location"]
+    assert demo.db().execute("SELECT count(*) FROM capture").fetchone()[0] == n
+    assert not [f for f in tmp_path.rglob("*") if f.is_file() and b"made-up picture" in f.read_bytes()]
+
+
+@pytest.mark.parametrize("tab", ["", "?tab=all", "?tab=dismissed"])
+def test_notifications_page_has_no_private_setup(demo, tab):
+    import re
+    page = re.sub(r'\sd="[^"]*"', "", demo.get("/notifications" + tab).text)   # without the icons' own numbers ("M14 2v6h6")
+    assert "Notifications" in page
+    assert [w for w in ("Discord", "Tailscale", "M14") if w in page] == []

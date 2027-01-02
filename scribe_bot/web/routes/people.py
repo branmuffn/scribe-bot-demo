@@ -1,6 +1,7 @@
 """Pages and actions: people (split out of routes.py, P4 2026-11-26)."""
 from scribe_bot.web.routes._shared import *  # noqa: F401,F403  (helpers, router, imports)
 from scribe_bot.web.routes._shared import _ids  # noqa: F401
+from scribe_bot.web.routes.talks import merge_same_person
 
 
 # ---------- People ----------
@@ -48,7 +49,7 @@ def people_page(request: Request, q: str = "", sort: str = "name", has: str = ""
     page, total = paged(conn, f"SELECT p.id, {TALKED} AS talked FROM person p WHERE {' AND '.join(where)} "
                               f"ORDER BY p.id = {ME} DESC, {PEOPLE_SORTS[sort][1]}", args, n)
     ids = [r["id"] for r in page]
-    ta = "" if area == "all" else " AND t.area = ?"     # task counts follow the toggle too
+    ta = "" if area == "all" else " AND (t.area = ? OR t.area IS NULL)"   # as area_clause: no area yet shows under both
     found = {r["id"]: r for r in conn.execute(
         f"SELECT p.*, {TALKED} AS talked, (SELECT count(*) FROM person_fact f WHERE f.person_id = p.id "
         f"AND coalesce(f.confirmed, 1) != 0 AND {live('f')}) AS n_facts, "
@@ -101,8 +102,10 @@ def people_mentioned(request: Request, name: str = Form(...), action: str = Form
         target = conn.execute("SELECT id, name, aliases FROM person WHERE id = ?", (person_id,)).fetchone()
         if not target:
             raise HTTPException(400, "Pick who it is")
-        undo.save(conn, f"{name} is {target['name']}", [("person_fact", i) for i in ids])   # Undo moves the facts back
+        # Undo moves the facts back and takes the nickname away again
+        uid = undo.save(conn, f"{name} is {target['name']}", [*(("person_fact", i) for i in ids), ("person", person_id)])
         people_svc.link_mentioned(conn, name, person_id, as_alias=True)
+        undo.after(conn, uid, "person", person_id)
     return back(request, "/people")
 
 
@@ -280,13 +283,21 @@ def speaker_color(request: Request, sid: int, color: str = Form(""), conn: sqlit
 
 @router.post("/people/{pid}/edit")
 def edit_person(request: Request, pid: int, name: str = Form(...), aliases: str = Form(""), area: str = Form("both"),
-                notes: str = Form(""), conn: sqlite3.Connection = Conn):
+                notes: str = Form(""), only: str = Form(""), conn: sqlite3.Connection = Conn):
+    """only: the fields changed on this page ("notes,area"); the others keep what they are now (2026-12-31: a page left
+    open put old ones back). Without it (no JavaScript, an older page) all are set."""
     if not name.strip():
         raise HTTPException(400, "A name is needed")
     alias_list = [a.strip() for a in aliases.split(",") if a.strip()]
-    p = conn.execute("SELECT name, stands_for_speaker FROM person WHERE id = ?", (pid,)).fetchone()
+    p = conn.execute("SELECT name, stands_for_speaker, aliases, area, notes FROM person WHERE id = ?", (pid,)).fetchone()
     if p is None:
         raise HTTPException(404, "That person isn't here any more (merged or deleted)")
+    if only:
+        mine = only.split(",")
+        name = name if "name" in mine else p["name"]
+        alias_list = alias_list if "aliases" in mine else json.loads(p["aliases"] or "[]")
+        area = area if "area" in mine else p["area"]
+        notes = notes if "notes" in mine else p["notes"] or ""
     named_speaker = None
     if p["stands_for_speaker"] and name.strip() != p["name"]:
         # A placeholder ("Speaker 2 from Budget sync on Oct 20") given a real name: that names the speaker, everywhere.
@@ -296,6 +307,7 @@ def edit_person(request: Request, pid: int, name: str = Form(...), aliases: str 
         if other is not None and other != pid:   # someone who already exists: their tasks, notes and decisions join them
             people_svc.merge(conn, pid, other)
             identify.enroll(conn, named_speaker, other, cfg=request.app.state.cfg)
+            merge_same_person(conn, cid, named_speaker, other)   # as naming them on the talk does
             extract.relabel_speakers(conn, cid)
             if request.headers.get("HX-Request"):   # Edit autosaves in the background: tell the page to go there itself
                 return Response(headers={"HX-Redirect": f"/people/{other}"})
@@ -364,9 +376,12 @@ def fact_person(request: Request, fid: int, person_id: OptId = None, new_name: s
     if f is None:
         raise HTTPException(404, "That note isn't here any more")
     with db.transaction(conn):
+        new = typed_new(conn, new_name)
         pid = person_from_form(conn, person_id, new_name)
         name = conn.execute("SELECT name FROM person WHERE id = ?", (pid,)).fetchone()[0]
-        undo.save(conn, f"Moved a note to {name}", [("person_fact", fid)])
+        uid = undo.save(conn, f"Moved a note to {name}", [("person_fact", fid)])
+        if new:
+            undo.created(conn, uid, "person", pid)
         conn.execute("UPDATE person_fact SET person_id = ?, person_name = ? WHERE id = ?", (pid, name, fid))
         index(conn, "fact", fid, f["conversation_id"], f"{name}: {f['value']}")   # search says the new name too
     return back(request)

@@ -127,7 +127,8 @@ def search_page(request: Request, q: str = "", type: str = "all", person: int | 
 
 
 def remembering(conn: sqlite3.Connection) -> bool:
-    return setting(conn, "search_history", "on") == "on"
+    """Not on the public demo: its visitors share one list, so each saw what the others searched (2027-01-01)."""
+    return setting(conn, "search_history", "on") == "on" and not public_demo()
 
 
 @router.get("/search/advanced", response_class=HTMLResponse)

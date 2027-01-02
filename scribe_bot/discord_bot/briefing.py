@@ -53,8 +53,8 @@ def _when(at: datetime) -> str:
 
 
 def month_spend(conn: sqlite3.Connection, at: datetime) -> float:
-    start = at.astimezone(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    return _one(conn, "SELECT sum(cost_usd) FROM ledger_entry WHERE time >= ?", (_utc(start),))
+    from scribe_bot.ai import ledger
+    return ledger.spend(conn, ledger.month_key(at))
 
 
 def _one_line(head: str, parts: list[str], empty: str) -> str:

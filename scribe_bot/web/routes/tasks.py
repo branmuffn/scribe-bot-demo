@@ -87,7 +87,15 @@ def task_or_404(conn: sqlite3.Connection, tid: int) -> sqlite3.Row:
     return row
 
 
-def _already_ticked(t: sqlite3.Row, done: bool, waited: str) -> bool:
+def live_task(conn: sqlite3.Connection, tid: int) -> sqlite3.Row:
+    """For changes from a page that may be old: a deleted task comes back only through Undo or Restore (2027-01-01)."""
+    t = task_or_404(conn, tid)
+    if t["status"] == "dropped":
+        raise HTTPException(410, "That task was deleted on another device")
+    return t
+
+
+def _already_ticked(conn: sqlite3.Connection, t: sqlite3.Row, done: bool, waited: str) -> bool:
     """Web review (2026-12-22): is there nothing left to change? Raises when this tick may not be made.
     A deleted task never comes back through a tick (Undo and Restore do that). `waited` comes only with a tick the phone
     kept while offline: seconds since he tapped it. It's sent once more when its answer got lost, so ticking what's
@@ -104,14 +112,15 @@ def _already_ticked(t: sqlite3.Row, done: bool, waited: str) -> bool:
         raise HTTPException(409, "That task was marked Not needed on another device")
     if (t["status"] == "done") == done:
         return True
-    if datetime.fromisoformat(t["updated_at"]) > datetime.now(timezone.utc) - timedelta(seconds=ago):
+    tapped = datetime.now(timezone.utc) - timedelta(seconds=ago)   # Undo puts an older updated_at back, so it's asked itself
+    if datetime.fromisoformat(t["updated_at"]) > tapped or undo.undone_since(conn, "task", t["id"], tapped.isoformat(timespec="seconds")):
         raise HTTPException(409, "That task was changed on another device after you ticked it")
     return False
 
 
 @router.post("/tasks/{tid}/done")
 def task_done(request: Request, tid: int, waited: str = Form(""), conn: sqlite3.Connection = Conn):
-    if _already_ticked(task_or_404(conn, tid), True, waited):
+    if _already_ticked(conn, task_or_404(conn, tid), True, waited):
         return back(request, "/tasks")
     with db.transaction(conn):
         undo.save(conn, "Marked done", [("task", tid)])
@@ -124,7 +133,7 @@ def task_done(request: Request, tid: int, waited: str = Form(""), conn: sqlite3.
 def task_not_needed(request: Request, tid: int, note: str = Form(""), conn: sqlite3.Connection = Conn):
     """N1 (Brian, 2026-11-20): closed without being done (the event passed...). Kept in history, marked "Not needed",
     never counted as finished, no rating for the AI (it wasn't wrong). Undo or Reopen brings it back."""
-    task_or_404(conn, tid)
+    live_task(conn, tid)
     with db.transaction(conn):
         undo.save(conn, "Marked not needed", [("task", tid)])
         conn.execute("UPDATE task SET status = 'done', closed_as = 'not_needed', closed_note = ?, updated_at = ? WHERE id = ?",
@@ -135,26 +144,32 @@ def task_not_needed(request: Request, tid: int, note: str = Form(""), conn: sqli
 @router.post("/tasks/{tid}/keep")
 def task_keep(request: Request, tid: int, conn: sqlite3.Connection = Conn):
     """"Still need it": answers the weekly cleanup's question (asked again only after another month untouched)."""
-    task_or_404(conn, tid)
+    live_task(conn, tid)
     conn.execute("UPDATE task SET kept = 1, updated_at = ? WHERE id = ?", (db.now(), tid))
     return back(request, "/tasks?show=old")
 
 
 @router.post("/tasks/{tid}/reopen")
 def task_reopen(request: Request, tid: int, waited: str = Form(""), conn: sqlite3.Connection = Conn):
-    if _already_ticked(task_or_404(conn, tid), False, waited):
+    if _already_ticked(conn, task_or_404(conn, tid), False, waited):
         return back(request, "/tasks")
     conn.execute("UPDATE task SET status = 'open', closed_as = NULL, closed_note = NULL, archived_at = NULL, kept = 1, updated_at = ? WHERE id = ?", (db.now(), tid))
     return back(request, "/tasks")
 
 
 @router.post("/tasks/{tid}/edit")
-def task_edit(request: Request, tid: int, title: str = Form(...), owner: int = Form(ME), due: str = Form(""),
-              conn: sqlite3.Connection = Conn):
-    t = task_or_404(conn, tid)
+def task_edit(request: Request, tid: int, title: str = Form(""), owner: int = Form(ME), due: str = Form(""),
+              only: str = Form(""), conn: sqlite3.Connection = Conn):
+    """only: the one field this form changes ("title" or "due"). The others stay as they are now, not as they were when the
+    page was drawn (2026-12-31: a page left open put an old owner back). Without it (an older page) all three are set."""
+    t = live_task(conn, tid)
+    if only:
+        title, due = title if only == "title" else t["title"], due if only == "due" else t["due"] or ""
     if not title.strip():
         raise HTTPException(400, "A task needs a title")
-    if not conn.execute("SELECT 1 FROM person WHERE id = ?", (owner,)).fetchone():   # R5-03: merged/deleted elsewhere
+    if only:
+        owner = t["owner_person_id"]
+    elif not conn.execute("SELECT 1 FROM person WHERE id = ?", (owner,)).fetchone():   # R5-03: merged/deleted elsewhere
         raise HTTPException(409, "That person was merged or removed on another device. Reload and pick again.")
     changed = (title.strip(), owner, due or None) != (t["title"], t["owner_person_id"], t["due"])
     with db.transaction(conn):
@@ -174,10 +189,13 @@ def task_owner(request: Request, tid: int, person_id: OptId = None, new_name: st
     """Change person: moves the task between You owe and They owe you. An AI task given to the wrong person counts as wrong."""
     t = task_or_404(conn, tid)
     with db.transaction(conn):
+        new = typed_new(conn, new_name)
         owner = person_from_form(conn, person_id, new_name)
         if owner != t["owner_person_id"]:
             name = conn.execute("SELECT name FROM person WHERE id = ?", (owner,)).fetchone()[0]
-            undo.save(conn, f"Moved to {'you' if owner == ME else name}", [("task", tid)])
+            uid = undo.save(conn, f"Moved to {'you' if owner == ME else name}", [("task", tid)])
+            if new:
+                undo.created(conn, uid, "person", owner)
             conn.execute("UPDATE task SET owner_person_id = ?, rated = ?, updated_at = ? WHERE id = ?",
                          (owner, "wrong" if t["conversation_id"] else t["rated"], db.now(), tid))
     return back(request, "/tasks")

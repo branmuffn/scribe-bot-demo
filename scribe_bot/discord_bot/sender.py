@@ -6,7 +6,7 @@ Keychain (scripts/setup/set_api_key.sh discord). #scribe-alerts uses "scribe-bot
 
 - Only rows enqueued for Discord are posted: alerts, and on #scribe-bot "waiting for your OK" and "Ready" (Brian 2026-10-22).
 - Batching: all deliverable rows of a channel go out together, as few messages as Discord's size limit allows.
-- Quiet hours (11 PM-7 AM local): #scribe-bot rows wait until 7 AM. Alerts still go out.
+- Quiet hours (11 PM-7 AM on his phone's clock, zone.py): #scribe-bot rows wait until 7 AM. Alerts still go out.
 - Discord unreachable: rows stay queued/held and are retried on the next call.
 - Content guard: a title over TITLE_MAX characters or with line breaks is never sent (it may contain content).
 """
@@ -20,11 +20,10 @@ import urllib.request
 from collections.abc import Callable
 from datetime import datetime
 
-from scribe_bot.core import secrets
+from scribe_bot.core import secrets, zone
 from scribe_bot.core.db import now as utc_now
-from scribe_bot.discord_bot.notify import DISCORD_CHANNELS
+from scribe_bot.discord_bot.notify import DISCORD_CHANNELS, TITLE_MAX
 
-TITLE_MAX = 150
 MESSAGE_MAX = 1900               # Discord's limit is 2000 characters
 QUIET_START, QUIET_END = 23, 7   # local hours
 QUIET_CHANNELS = {"bot"}
@@ -117,7 +116,7 @@ def send_pending(conn: sqlite3.Connection, at: datetime | None = None, post: Pos
             ready.append(r)
         if not ready:
             continue
-        if channel in QUIET_CHANNELS and in_quiet_hours(at):
+        if channel in QUIET_CHANNELS and in_quiet_hours(zone.on_phone(conn, at)):
             conn.execute(f"UPDATE notification SET status = 'held' WHERE id IN ({','.join('?' * len(ready))})",
                          [r["id"] for r in ready])
             result["held"] += len(ready)

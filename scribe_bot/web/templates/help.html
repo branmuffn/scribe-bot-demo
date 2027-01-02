@@ -22,14 +22,14 @@
       <dt>Read / + Transcript</dt><dd>Read a phone transcript that synced with it, or paste one in.</dd>
       <dt>Filter and sort</dt><dd>The ≡ button inside the search field on Inbox, Talks, People and Tasks. What is on shows as a chip under the field; tap the chip to take it off.</dd>
       <dt>Select</dt><dd>Long-press a row (or ⋯ above the list › Select). The top shows how many and <b>Select all</b>; the bottom bar has <b>Summarize</b>, <b>Transcribe</b>, <b>Merge</b> (one recording, in recorded order; Unmerge works until it's processed) and <b>Delete</b>. ✕ or a tap anywhere else stops selecting.</dd>
-      <dt>Swipe a row</dt><dd>On a phone, on every list: a short swipe shows its buttons; swipe past halfway and let go to do the first one at once. Undo brings it back.</dd>
+      <dt>Swipe a row</dt><dd>On a phone, in the Inbox, Talks, Tasks and Notifications: a short swipe shows its buttons; swipe past halfway and let go to do the first one at once. Undo brings it back.</dd>
     </dl>
     <h3>While something is processing</h3>
     <dl>
       <dt>❚❚ Pause</dt><dd>On Today, Talks, Status, Processing history and Settings. Stops at the next safe point (within about 30 s) so the computer is free. Nothing done so far is lost.</dd>
       <dt>▶ Resume now · ☾ Resume at 1 AM</dt><dd>Carries on from where it stopped, now or tonight.</dd>
       <dt>✕ Cancel</dt><dd>Only while paused: back to the Inbox as it was; the half-done files are deleted.</dd>
-      <dt>Processing history</dt><dd>More › Processing history (☰ on a phone, the side bar on a computer): Pause / Resume at the top, then everything you sent, when, how long it took, AI or not.</dd>
+      <dt>Processing history</dt><dd>More › Processing history (☰ on a phone, the side bar on a computer): Pause / Resume at the top, then everything that was processed: when, how long it took, AI or not.</dd>
       {# Second look (Brian, 2026-12-16): the public demo leaves out Speed, Hot Mac and Discord (Brian's own setup) #}
       {% if not public_demo %}<dt>Speed (Processing history)</dt><dd>How fast Scribe Bot itself works: <b>full speed</b> = all 4 cores, <b>half speed</b> = 2 cores (about twice as long, cooler). <b>Auto</b> (normal): full speed unless other apps keep the Mac busy: more than 2 of its 8 cores or under 20% memory free means half speed (back to full after 3 calm minutes); more than 6 cores means pause (resumes once they drop under 4). <b>Heat</b>: at 90 °C it drops to half the cores until the Mac cools under 80 °C; at 95 °C it pauses. <b>Overnight</b>: the Inbox is worked through oldest first, transcript only (no AI, no cost), one after another; recordings with a Process at time wait for it. Summarize any of them later. <b>Full</b>: always all 4 cores. <b>Gentle</b>: always half, about twice as long, cooler. <b>Night</b>: new recordings wait until 1 AM; nothing new starts after 7 AM.</dd>
       <dt>🌡️ Hot Mac</dt><dd>At 95 °C for 5 minutes processing pauses by itself (Discord says so) and carries on once the Mac has been under 80 °C for 5 minutes. After 2 hours it carries on with half the cores.</dd>{% endif %}
@@ -63,7 +63,7 @@
   <div class="card help-screens">
     {% for ic, title, href, text in [
       ("sun", "Today", "/", "Only what needs you. The chips on top count what needs you (to process, due, owed to you, unsure tasks); tap one to open that list. Your day shows what's late, then today's recordings and tasks in time order around a Now line. Below, one-line folds open in place: Needs you, Late promises to you, Recent talks, Your week. The clock on a Needs you item reminds you later; until then it waits under Snoozed. History keeps what you handled, with Restore."),
-      ("inbox", "Inbox", "/inbox", ("Recordings waiting for your OK; nothing is transcribed until you give it." if ask_first else "New recordings are transcribed on their own (free, on " ~ machine_label() ~ "), so this list is often empty. What still needs a choice waits here.") ~ " Quick titles come from the first 2 minutes or a synced transcript (no AI). Older recordings (on the phone before Scribe Bot was set up) work the same: Summarize, Transcribe or Delete, one at a time or several with Select."),
+      ("inbox", "Inbox", "/inbox", ("Recordings waiting for your OK; nothing is transcribed until you give it." if ask_first else "New recordings are transcribed on their own (free, on " ~ machine_label() ~ "), so only the ones that still need a choice wait here.") ~ " Quick titles come from the first 2 minutes or a synced transcript (no AI). Older recordings (on the phone before Scribe Bot was set up) work the same: Summarize, Transcribe or Delete, one at a time or several with Select."),
       ("chat", "Talks", "/conversations", "Lists show a short name; the talk page has the full one. "~"Every talk with its summary, tasks, decisions, notes and transcript. Trash (⋯ above the list) keeps removed talks and deleted Inbox recordings 30 days, then deletes them with their audio."),
       ("users", "People", "/people", "Everyone you've talked to, A to Z, with what you owe and what they owe you first. ⋯ adds a person. Names mentioned but not added, and voices not named yet, each wait in one row at the top."),
       ("check", "Tasks", "/tasks", "Open or Closed (done and not needed) beside the search field, then Mine, Owed to you (what others promised you), Unsure (the AI wasn't sure) and Decisions."),
@@ -80,8 +80,8 @@
 <details class="section help-sec">
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>Fixing mistakes</h2></summary>
   <div class="card pad stack">
-    <p><b>Remove</b> a wrong task, decision or note: tap it, then the trash can; an <b>Undo</b> bar shows for 5 seconds (it stays while your finger or the mouse is on it). <b>Who</b> moves a task to the right person.</p>
-    <p><b>Mis-heard words</b>: ✎ Fix words; <i>Also teach the glossary</i> fixes it in future AI runs.</p>
+    <p><b>Remove</b> something wrong: tap a task, then the trash can; tap a note, then <i>Delete</i>; for a decision, ⋯ › <i>Wrong, remove</i>. An <b>Undo</b> bar shows for 5 seconds (it stays while your finger or the mouse is on it). <b>Who</b> moves a task to the right person.</p>
+    <p><b>Mis-heard words</b>: ✎ Fix words. <i>Teach the glossary</i>, under the line's ⋯, fixes it in future AI runs.</p>
     <p><b>Nothing just disappears</b>: Trash keeps a talk or a deleted recording 30 days with Restore, then deletes it and its audio; dismissed items stay in History with Restore; Snoozed items come back at their time.</p>
   </div>
 </details>
@@ -90,7 +90,7 @@
   <summary><span class="chev">{{ m.icon("chev") }}</span><h2>On your phone, even offline</h2></summary>
   <div class="card pad stack">
     <p><b>Put it on your home screen</b>: open Scribe Bot on your phone while connected and wait about 10 seconds, so it saves a copy. Then use the browser's menu: Firefox ⋮ › <i>Install</i> (or <i>Add to Home screen</i>); Chrome ⋮ › <i>Add to Home screen</i>; iPhone Safari Share › <i>Add to Home Screen</i>. Already have the icon, but it doesn't open offline? Remove it and add it again once.</p>
-    <p><b>With no connection</b> (airplane mode, or the computer is off) you still get Today, your open tasks, all your talks with their transcripts, and People, as last saved, and you can search them. Work / Home works too. A yellow <b>📴 Offline</b> strip shows when it was saved; tap it to fold it to a thin band.</p>
+    <p><b>With no connection</b> (airplane mode, or the computer is off) you still get Today, your open tasks, all your talks with their transcripts, and People, as last saved, and you can search them. The area choice (All, Work, Home, School, Other) works too. A yellow <b>📴 Offline</b> strip shows when it was saved; tap it to fold it to a thin band.</p>
     <p><b>Ticking a task offline</b> keeps it on the phone, marked <i>⏳ will send</i>, and sends it once you're back online (the strip turns green for a moment). If it keeps failing, the task says <i>not sent yet</i> and has a <i>Remove this tick</i> button. If that task was deleted or changed on another device meanwhile, that change wins and a note tells you. Nothing else is changed offline.</p>
     <p>If you see <b>Saved copy</b> in yellow, you're back online but still looking at the copy: tap <i>Open Scribe Bot</i> in the strip for the live one.</p>
     <p>The saved copy refreshes by itself while you use the app online (at most every 10 minutes, and only what changed is downloaded). Firefox asks once whether Scribe Bot may store data: tap <i>Allow</i>, so it never deletes the copy when the phone is low on space.</p>

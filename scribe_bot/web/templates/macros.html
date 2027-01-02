@@ -8,7 +8,7 @@
 {% macro area_toggle(area, short=False, used=True) -%}
 {% set areas = [("all", "All"), ("work", "Work"), ("personal", "Home"), ("school", "School"), ("other", "Other")] %}
 {% if not used %}{# P2.7: greyed out on computers where it changes nothing; phones leave it out there, so the page name has room #}
-{% set why = "Work / Home doesn't change this page" %}
+{% set why = "Changes nothing on this page" %}
 {% if short %}<span class="area-pill area-off" aria-disabled="true" title="{{ why }}">{{ dict(areas)[area] }} ▾</span>
 {% else %}<span class="seg seg-areas area-off" role="group" aria-label="Areas ({{ why|lower }})" aria-disabled="true" title="{{ why }}">
   {% for a, label in areas %}<a class="{{ 'on' if area == a }}" aria-disabled="true">{{ label }}</a>{% endfor %}</span>{% endif %}{# an <a> with no href: the same look as the live switch, but not a link #}
@@ -131,7 +131,7 @@
 {% macro area_badge(a, unsorted=False) -%}
   {%- if a == 'work' %}<span class="badge badge-work">Work</span>{% elif a == 'personal' %}<span class="badge badge-personal">Home</span>
   {%- elif a in ('school', 'other') %}<span class="badge badge-{{ a }}">{{ 'School' if a == 'school' else 'Other' }}</span>
-  {%- elif unsorted %}<span class="badge badge-outline" title="Not filed as Work or Home yet">Not sorted</span>{% endif -%}
+  {%- elif unsorted %}<span class="badge badge-outline" title="Not filed under an area yet">Not sorted</span>{% endif -%}
 {%- endmacro %}
 
 {% macro privacy_badge(c) -%}
@@ -242,7 +242,7 @@ data-edit-url="{{ url }}" data-edit-field="{{ field }}"{% if not same %} data-ed
       {% if show_owner and t.owner_person_id != 1 %}<b>{{ t.owner_name|who }}</b>{% endif %}
       {{ due(t, plain=lead is not none) }}{% if more %}<a class="tl-more" href="{{ more[1] }}">{{ more[0] }}</a>{% endif %}
       {% if t.confidence is not none and t.confidence < 0.6 %}<form class="inline-form" {{ hx("/tasks/" ~ t.id ~ "/sure", tgt, oob) }} data-quick="stay">
-        <button class="badge badge-warn" title="The AI wasn't sure about this task. Tap if it looks right; ⋯ to fix or remove it.">Unsure {{ icon("check") }}</button></form>{% endif %}
+        <button class="badge badge-warn" title="The AI wasn't sure about this task. Tap here if it looks right; tap the task to fix or remove it.">Unsure {{ icon("check") }}</button></form>{% endif %}
       {% if t.remind_at and t.status == 'open' %}<span class="badge badge-outline" title="Reminder">{{ icon("clock") }}{{ 'now' if t.remind_at <= now_iso else t.remind_at|when_back }}</span>{% endif %}
       {% if show_conv and t.conv_title %}<a class="row-talk" href="/conversations/{{ t.conversation_id }}{% if t.line is number %}?tx=1#L{{ t.line }}{% endif %}">{{ t.conv_title }}</a>
       {% elif t.conversation_id and lead is none %}{{ line_link(t) }}{% endif %}{# the timeline row stays short (C2a) #}

@@ -315,7 +315,7 @@ def test_50_merging_people_says_that_undo_works(env):  # noqa: F811
     a, b = (conn.execute("INSERT INTO person (name, created_at) VALUES (?, '2026-12-01')", (n,)).lastrowid for n in ("Pat Made Up", "Sam Made Up"))
     for url in (f"/people/{a}/merge?into={b}", f"/people/merge-many?ids={a},{b}"):
         text = client.get(url).text.replace("&#39;", "'")
-        assert "You can Undo for 10 minutes" in text and "can't be undone" not in text, url
+        assert "An Undo bar follows" in text and "can't be undone" not in text, url
     for path, data in ((f"/people/{a}/merge", {"into": b}), ("/people/merge-many", {"ids": f"{a},{b}", "into": b})):
         assert client.post(path, headers=POST, data=data).status_code < 400
         assert one(conn, "SELECT count(*) FROM person WHERE id IN (?, ?)", a, b) == 1

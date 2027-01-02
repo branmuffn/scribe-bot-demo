@@ -97,7 +97,7 @@
     <span class="pick-n" aria-live="polite">0 selected</span><button type="button" class="linkish pk-all-in" data-pk-all aria-checked="false"><span class="row-cb" aria-hidden="true"></span><span class="pk-all-t">Select all</span></button></div>
   <div class="pk-bot">
     <button type="button" data-pk-go="/people/merge-many" data-pk-min="2" title="Same person: keep one name"><i class="pk-ic" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-merge"/></svg></i><span class="pk-l">Merge</span></button>
-    <button type="button" data-pk-post="/people/delete-many" data-pk-confirm="Remove these people? Undo works for 10 minutes." class="pk-danger"><i class="pk-ic" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></i><span class="pk-l">Remove</span></button>
+    <button type="button" data-pk-post="/people/delete-many" data-pk-confirm="Remove these people? An Undo bar follows." class="pk-danger"><i class="pk-ic" aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></i><span class="pk-l">Remove</span></button>
   </div></div>
 <div class="card" id="people-list" data-picker data-found="{{ total }}">
   {% set gs = namespace(g="", new="") %}{# S6 (Brian, 2026-12-24): by name, the letter stands beside its first name; the heading itself takes no room (the rail and screen readers use it) #}

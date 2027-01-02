@@ -32,11 +32,12 @@ someone else's cloud.
 - **Extracts** a title, summary, tasks with owners and due dates ("you owe" and "they owe you"), decisions, and notes
   about people, using Claude on the transcript text only. Meetings marked **Transcript only** never go to any AI
   (AI notes can still be made later, on request).
-- **Asks first.** Each new recording waits in the Inbox with its length, an estimated processing time, and an estimated
-  AI cost: AI notes, Transcript only, Remind me later, Delete, or Process at a set time. Overnight, recordings still
-  waiting get a transcript with no AI. Every outbound AI call is written to a Data Ledger, and spend has hard monthly caps.
+- **Asks before it spends.** A new recording is transcribed on its own, which is free. AI notes are made only when I
+  choose Summarize, with the estimated cost shown first. A recording that still needs a choice waits in the Inbox with
+  its length, estimated time and cost: Summarize, Transcribe, Process at a set time, Remind me or Delete. Overnight,
+  recordings still waiting get a transcript with no AI. Every outbound AI call is written to a Data Ledger, and spend has hard monthly caps.
 - **Web app** (installable on phone and desktop): Today (only what needs you: counts on top, your day in time order,
-  late promises), Conversations (click any line to play from that word), People, Tasks (swipe to finish or snooze),
+  late promises), Talks (tap any line to play from there), People, Tasks (swipe to finish or snooze),
   Search, Costs, Status, Settings. Exports to Markdown or PDF. A short tour shows new visitors around, and it works
   with a keyboard and screen readers.
 - **Stays up on its own:** every processing step saves its output, so jobs resume after a crash or power cut;
@@ -74,7 +75,7 @@ flowchart LR
 - Audio and speech processing stay on the server. Only transcript text of meetings chosen for AI notes goes to the AI, and
   only after the cost estimate passes the caps.
 - There are no open ports: phone and laptop reach the web app over Tailscale.
-- Discord gets alerts (server health, backups, spend, a new recording waiting), never meeting content.
+- Discord gets alerts (server health, backups, spend, a talk that is ready), never meeting content.
 
 ## Stack
 

@@ -146,7 +146,7 @@
   </details>
 {% else %}
   {% if total %}<div class="item"><div class="item-main meta">None match this filter. <a href="/inbox?sort={{ sort }}">Show all {{ total }}</a></div></div>
-  {% else %}{{ m.empty("check-circle", "Inbox is empty", "New recordings from the phone or this page show up here, waiting for your OK.") }}{% endif %}
+  {% else %}{{ m.empty("check-circle", "Inbox is empty", "New recordings show up here, waiting for your OK." if ask_first else "New recordings are transcribed on their own. Only the ones that still need a choice wait here.") }}{% endif %}
 {% endfor %}
 </div>
 {% if recordings_total and not chosen %}{# F32: "All 7: with AI ~80 min" sat under "9 waiting" and read as a miscount; say which ones and what the times are #}<p class="meta in-total">{# F57: named like the buttons #}To do {{ 'the new one' if n_ready == 1 else 'all ' ~ n_ready ~ ' new ones' }}: Summarize ~{{ recordings_total.ai_s|duration }} (~${{ '%.2f'|format(recordings_total.cost) }}), or Transcribe ~{{ recordings_total.local_s|duration }} (free)</p>{% endif %}

@@ -212,7 +212,7 @@
   document.addEventListener("click", function (e) {   // the top bar and the menu
     var t = e.target.closest ? e.target : null, a = t && t.closest("[data-area]");
     if (a) { document.cookie = "area=" + a.dataset.area + "; path=/; max-age=31536000; samesite=lax"; show(); return; }
-    if (t && t.closest(".ov-no") && window.sbOffline) { window.sbOffline.say("The Inbox needs the M14."); return; }
+    if (t && t.closest(".ov-no") && window.sbOffline) { window.sbOffline.say("The Inbox isn't saved for offline. Today, Talks, People and Tasks are."); return; }
     if (t && t.closest(".ov-search")) setTimeout(function () { var f = document.querySelector(".ov-find"); if (f) f.focus(); }, 60);   // once Talks is drawn
   });
   main.addEventListener("click", function (e) {
